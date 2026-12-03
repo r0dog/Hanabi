@@ -9,6 +9,8 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.client.resources.Language;
 import net.minecraft.client.resources.LanguageManager;
 import net.minecraft.client.settings.GameSettings;
+import net.optifine.Lang;
+import net.optifine.shaders.Shaders;
 
 public class GuiLanguage extends GuiScreen
 {
@@ -130,11 +132,24 @@ public class GuiLanguage extends GuiScreen
         protected void elementClicked(int slotIndex, boolean isDoubleClick, int mouseX, int mouseY)
         {
             Language language = (Language)this.languageMap.get(this.langCodeList.get(slotIndex));
+            if (language.getLanguageCode().equals(GuiLanguage.this.game_settings_3.language))
+            {
+                return;
+            }
+
             GuiLanguage.this.languageManager.setCurrentLanguage(language);
             GuiLanguage.this.game_settings_3.language = language.getLanguageCode();
-            this.mc.refreshResources();
+            GuiLanguage.this.languageManager.onResourceManagerReload(this.mc.getResourceManager());
+            Lang.resourcesReloaded();
+            Shaders.loadShaderPackTranslations();
             GuiLanguage.this.fontRendererObj.setUnicodeFlag(GuiLanguage.this.languageManager.isCurrentLocaleUnicode() || GuiLanguage.this.game_settings_3.forceUnicodeFont);
             GuiLanguage.this.fontRendererObj.setBidiFlag(GuiLanguage.this.languageManager.isCurrentLanguageBidirectional());
+            ScaledResolution resolution = new ScaledResolution(this.mc);
+            if (resolution.getScaledWidth() != GuiLanguage.this.width || resolution.getScaledHeight() != GuiLanguage.this.height)
+            {
+                GuiLanguage.this.setWorldAndResolution(this.mc, resolution.getScaledWidth(), resolution.getScaledHeight());
+                GuiLanguage.this.list.scrollBy(this.getAmountScrolled());
+            }
             GuiLanguage.this.confirmSettingsBtn.displayString = I18n.format("gui.done", new Object[0]);
             GuiLanguage.this.forceUnicodeFontBtn.displayString = GuiLanguage.this.game_settings_3.getKeyBinding(GameSettings.Options.FORCE_UNICODE_FONT);
             GuiLanguage.this.game_settings_3.saveOptions();

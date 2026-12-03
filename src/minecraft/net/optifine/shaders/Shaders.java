@@ -860,7 +860,7 @@ public class Shaders {
          clearDirectory(new File(shaderPacksDir, "debug"));
       }
 
-      loadShaderPackResources();
+      loadShaderPackTranslations();
       loadShaderPackDimensions();
       shaderPackOptions = loadShaderPackOptions();
       loadShaderPackProperties();
@@ -4570,7 +4570,7 @@ public class Shaders {
    }
 
    public static void resourcesReloaded() {
-      loadShaderPackResources();
+      loadShaderPackTranslations();
       if (shaderPackLoaded) {
          BlockAliases.resourcesReloaded();
          ItemAliases.resourcesReloaded();
@@ -4578,7 +4578,7 @@ public class Shaders {
       }
    }
 
-   private static void loadShaderPackResources() {
+   public static void loadShaderPackTranslations() {
       shaderPackResources = new HashMap<>();
       if (shaderPackLoaded) {
          List<String> listFiles = new ArrayList<>();

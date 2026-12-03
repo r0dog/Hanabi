@@ -640,9 +640,19 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
      */
     public void handleKeyboardInput() throws IOException
     {
+        char character = Keyboard.getEventCharacter();
+        int key = Keyboard.getEventKey();
+
+        // LWJGL 2 delivers IME commits as character-only events with no key-down state.
+        if (key == Keyboard.KEY_NONE && character >= ' ')
+        {
+            this.keyTyped(character, key);
+            return;
+        }
+
         if (Keyboard.getEventKeyState())
         {
-            this.keyTyped(Keyboard.getEventCharacter(), Keyboard.getEventKey());
+            this.keyTyped(character, key);
         }
 
         this.mc.dispatchKeypresses();
