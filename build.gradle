@@ -1,0 +1,206 @@
+import groovy.json.JsonSlurper
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+
+plugins {
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+}
+
+def manifestFile = file('gradle/minecraft-1.8.9.json')
+def minecraft = new JsonSlurper().parse(manifestFile)
+def gameDir = providers.gradleProperty('gameDir').map { file(it) }.getOrElse(file('jars'))
+def platformName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+def os = platformName.startsWith('windows') ? 'windows' : platformName.startsWith('mac') ? 'osx' : 'linux'
+def arch = System.getProperty('os.arch').contains('64') ? '64' : '32'
+def libraryFiles = [:]
+def nativeFiles = [:]
+
+minecraft.libraries.each { library ->
+    def rule = library.rules?.reverse()?.find { it.os == null || it.os.name == os }
+    if (library.rules == null || rule?.action == 'allow') {
+        def nativeClassifier = library.natives?.get(os)?.replace('${arch}', arch)
+        def artifact = nativeClassifier ? library.downloads.classifiers[nativeClassifier] : library.downloads.artifact
+        if (artifact != null) {
+            def destination = new File(gameDir, "libraries/${artifact.path}")
+            (nativeClassifier ? nativeFiles : libraryFiles).put(destination, artifact)
+        }
+    }
+}
+
+def clientJar = new File(gameDir, 'versions/1.8.9/1.8.9.jar')
+def serverJar = new File(gameDir, 'minecraft_server.jar')
+def assetIndex = new File(gameDir, "assets/indexes/${minecraft.assetIndex.id}.json")
+def logConfig = new File(gameDir, "assets/log_configs/${minecraft.logging.client.file.id}")
+def nativeDir = layout.buildDirectory.dir("natives/${os}-${arch}")
+
+def sha1 = { File source ->
+    def digest = MessageDigest.getInstance('SHA-1')
+    source.eachByte(65536) { buffer, size -> digest.update(buffer, 0, size) }
+    digest.digest().encodeHex().toString()
+}
+
+def download = { File destination, Map artifact ->
+    if (destination.isFile() && sha1(destination) == artifact.sha1) {
+        return
+    }
+    Files.createDirectories(destination.parentFile.toPath())
+    def temporary = Files.createTempFile(destination.parentFile.toPath(), destination.name, '.download')
+    try {
+        def connection = URI.create(artifact.url).toURL().openConnection()
+        connection.connectTimeout = 15000
+        connection.readTimeout = 30000
+        connection.inputStream.withCloseable { input ->
+            Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING)
+        }
+        if (sha1(temporary.toFile()) != artifact.sha1) {
+            throw new GradleException("Checksum mismatch for ${artifact.url}")
+        }
+        Files.move(temporary, destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        Files.deleteIfExists(temporary)
+    }
+}
+
+def downloadAll = { Map entries ->
+    def workers = Executors.newFixedThreadPool(8)
+    try {
+        workers.invokeAll(entries.collect { destination, artifact ->
+            { download(destination, artifact); null } as Callable<Void>
+        }).each { it.get() }
+    } finally {
+        workers.shutdownNow()
+    }
+}
+
+def prepareClientLibraries = tasks.register('prepareClientLibraries') {
+    inputs.file(manifestFile)
+    outputs.files(libraryFiles.keySet(), nativeFiles.keySet(), clientJar)
+    doLast {
+        downloadAll(libraryFiles + nativeFiles + [(clientJar): minecraft.downloads.client])
+    }
+}
+
+def prepareServer = tasks.register('prepareServer') {
+    inputs.file(manifestFile)
+    outputs.file(serverJar)
+    doLast {
+        download(serverJar, minecraft.downloads.server)
+    }
+}
+
+def prepareLogging = tasks.register('prepareLogging') {
+    inputs.file(manifestFile)
+    outputs.file(logConfig)
+    doLast {
+        download(logConfig, minecraft.logging.client.file)
+    }
+}
+
+def prepareClientAssets = tasks.register('prepareClientAssets') {
+    inputs.file(manifestFile)
+    doLast {
+        download(assetIndex, minecraft.assetIndex)
+        def objects = new JsonSlurper().parse(assetIndex).objects.values().collect { it.hash }.toSet()
+        downloadAll(objects.collectEntries { hash ->
+            def path = "${hash.substring(0, 2)}/${hash}"
+            [(new File(gameDir, "assets/objects/${path}")): [sha1: hash, url: "https://resources.download.minecraft.net/${path}"]]
+        })
+    }
+}
+
+def prepareClientNatives = tasks.register('prepareClientNatives', Sync) {
+    dependsOn prepareClientLibraries
+    nativeFiles.keySet().each { archive -> from({ zipTree(archive) }) }
+    exclude 'META-INF/**'
+    into nativeDir
+}
+
+sourceSets {
+    main {
+        java.setSrcDirs(['src/minecraft'])
+        resources.setSrcDirs(['src/minecraft'])
+        resources.exclude '**/*.java'
+    }
+    server {
+        java.setSrcDirs(['src/minecraft_server'])
+    }
+}
+
+configurations {
+    hotswapAgent {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
+}
+
+dependencies {
+    implementation files(libraryFiles.keySet()).builtBy(prepareClientLibraries)
+    runtimeOnly files(clientJar).builtBy(prepareClientLibraries)
+    serverImplementation files(serverJar).builtBy(prepareServer)
+    hotswapAgent 'org.hotswapagent:hotswap-agent-core:2.0.5'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 8
+    options.compilerArgs.add('-Xlint:-options')
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('serverClasses')
+}
+
+def localJbr = file('.jdks/jbr')
+def jbrHome = providers.gradleProperty('jbrHome')
+    .orElse(providers.environmentVariable('JBR_HOME'))
+    .getOrElse(localJbr.isDirectory() ? localJbr.path : System.getProperty('java.home'))
+def jbrJava = new File(jbrHome, os == 'windows' ? 'bin/java.exe' : 'bin/java')
+
+def configureClient = { JavaExec task ->
+    task.group = 'application'
+    task.dependsOn prepareClientAssets, prepareClientNatives, prepareLogging
+    task.classpath = sourceSets.main.runtimeClasspath
+    task.mainClass = 'Start'
+    task.workingDir = gameDir
+    task.minHeapSize = '256m'
+    task.maxHeapSize = '2g'
+    task.jvmArgs "-Djava.library.path=${nativeDir.get().asFile.absolutePath}",
+        "-Dlog4j.configurationFile=${logConfig.absolutePath}"
+}
+
+tasks.register('runClient', JavaExec) {
+    description = 'Run the Minecraft client.'
+    configureClient(delegate)
+}
+
+tasks.register('runClientHot', JavaExec) {
+    description = 'Run the Minecraft client with enhanced live class redefinition.'
+    configureClient(delegate)
+    executable = jbrJava.absolutePath
+    doFirst {
+        jvmArgs '-XX:+AllowEnhancedClassRedefinition', '-XX:HotswapAgent=external',
+            "-javaagent:${configurations.hotswapAgent.singleFile.absolutePath}=autoHotswap=true"
+    }
+}
+
+tasks.register('runServer', JavaExec) {
+    group = 'application'
+    description = 'Run the development server in console mode.'
+    dependsOn prepareLogging
+    classpath = sourceSets.server.runtimeClasspath
+    mainClass = 'net.minecraft.server.MinecraftServer'
+    workingDir = gameDir
+    minHeapSize = '256m'
+    maxHeapSize = '1g'
+    jvmArgs "-Dlog4j.configurationFile=${logConfig.absolutePath}"
+    args 'nogui'
+    standardInput = System.in
+}

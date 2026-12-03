@@ -1,11 +1,15 @@
-# MCP and Eclipse build outputs
+# Gradle build output and workspace JDK
+/.gradle/
+/.jdks/
+/build/
+
+# Legacy MCP build output
 /bin/
 /temp/
 /logs/
 /reobf/
 /modsrc/
-/eclipse/Client/bin/
-/eclipse/Server/bin/
+/eclipse/
 *.pyc
 
 # Local Minecraft installation, saves and runtime data
