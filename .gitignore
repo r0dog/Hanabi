@@ -1,0 +1,13 @@
+# MCP and Eclipse build outputs
+/bin/
+/temp/
+/logs/
+/reobf/
+/modsrc/
+/eclipse/Client/bin/
+/eclipse/Server/bin/
+*.pyc
+
+# Local Minecraft installation, saves and runtime data
+/jars/*
+!/jars/server.properties
