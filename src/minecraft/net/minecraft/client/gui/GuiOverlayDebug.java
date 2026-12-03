@@ -28,7 +28,7 @@ import net.optifine.SmartAnimations;
 import net.optifine.TextureAnimations;
 import net.optifine.util.MemoryMonitor;
 import net.optifine.util.NativeMemory;
-import org.lwjgl.opengl.Display;
+import net.minecraft.client.platform.GameWindow;
 import org.lwjgl.opengl.GL11;
 
 public class GuiOverlayDebug extends Gui {
@@ -273,7 +273,7 @@ public class GuiOverlayDebug extends Gui {
          "",
          String.format("CPU: %s", OpenGlHelper.getCpu()),
          "",
-         String.format("Display: %dx%d (%s)", Display.getWidth(), Display.getHeight(), GL11.glGetString(7936)),
+         String.format("Display: %dx%d (%s)", GameWindow.getWidth(), GameWindow.getHeight(), GL11.glGetString(7936)),
          GL11.glGetString(7937),
          GL11.glGetString(7938)
       );

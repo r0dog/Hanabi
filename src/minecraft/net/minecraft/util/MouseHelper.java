@@ -1,7 +1,7 @@
 package net.minecraft.util;
 
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
+import net.minecraft.client.platform.Mouse;
+import net.minecraft.client.platform.GameWindow;
 
 public class MouseHelper
 {
@@ -26,7 +26,7 @@ public class MouseHelper
      */
     public void ungrabMouseCursor()
     {
-        Mouse.setCursorPosition(Display.getWidth() / 2, Display.getHeight() / 2);
+        Mouse.setCursorPosition(GameWindow.getWidth() / 2, GameWindow.getHeight() / 2);
         Mouse.setGrabbed(false);
     }
 

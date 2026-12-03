@@ -61,14 +61,13 @@ import net.optifine.util.TimedEvent;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.LWJGLException;
-import org.lwjgl.Sys;
-import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.DisplayMode;
+import net.minecraft.client.platform.WindowException;
+import net.minecraft.client.platform.Platform;
+import net.minecraft.client.platform.GameWindow;
+import net.minecraft.client.platform.VideoMode;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GLContext;
-import org.lwjgl.opengl.PixelFormat;
+import org.lwjgl.opengl.GL;
 
 public class Config {
    public static final String OF_NAME = "OptiFine";
@@ -92,8 +91,8 @@ public class Config {
    private static Minecraft minecraft = Minecraft.getMinecraft();
    private static boolean initialized = false;
    private static Thread minecraftThread = null;
-   private static DisplayMode desktopDisplayMode = null;
-   private static DisplayMode[] displayModes = null;
+   private static VideoMode desktopDisplayMode = null;
+   private static VideoMode[] displayModes = null;
    private static int antialiasingLevel = 0;
    private static int availableProcessors = 0;
    public static boolean zoomMode = false;
@@ -101,7 +100,6 @@ public class Config {
    private static int texturePackClouds = 0;
    public static boolean waterOpacityChanged = false;
    private static boolean fullscreenModeChecked = false;
-   private static boolean desktopModeChecked = false;
    private static DefaultResourcePack defaultResourcePackLazy = null;
    public static final Float DEF_ALPHA_FUNC_LEVEL = 0.1F;
    private static final Logger LOGGER = LogManager.getLogger();
@@ -138,15 +136,13 @@ public class Config {
    public static void initGameSettings(GameSettings settings) {
       if (gameSettings == null) {
          gameSettings = settings;
-         desktopDisplayMode = Display.getDesktopDisplayMode();
+         desktopDisplayMode = GameWindow.getDesktopDisplayMode();
          updateAvailableProcessors();
       }
    }
 
    public static void initDisplay() {
       checkInitialized();
-      antialiasingLevel = gameSettings.ofAaLevel;
-      checkDisplaySettings();
       checkDisplayMode();
       minecraftThread = Thread.currentThread();
       updateThreadPriorities();
@@ -155,7 +151,7 @@ public class Config {
 
    public static void checkInitialized() {
       if (!initialized) {
-         if (Display.isCreated()) {
+         if (GameWindow.isCreated()) {
             initialized = true;
             checkOpenGlCaps();
             startVersionCheckThread();
@@ -170,22 +166,22 @@ public class Config {
       log("OS: " + System.getProperty("os.name") + " (" + System.getProperty("os.arch") + ") version " + System.getProperty("os.version"));
       log("Java: " + System.getProperty("java.version") + ", " + System.getProperty("java.vendor"));
       log("VM: " + System.getProperty("java.vm.name") + " (" + System.getProperty("java.vm.info") + "), " + System.getProperty("java.vm.vendor"));
-      log("LWJGL: " + Sys.getVersion());
+      log("LWJGL: " + Platform.getVersion());
       openGlVersion = GL11.glGetString(7938);
       openGlRenderer = GL11.glGetString(7937);
       openGlVendor = GL11.glGetString(7936);
       log("OpenGL: " + openGlRenderer + ", version " + openGlVersion + ", " + openGlVendor);
       log("OpenGL Version: " + getOpenGlVersionString());
-      if (!GLContext.getCapabilities().OpenGL12) {
+      if (!GL.getCapabilities().OpenGL12) {
          log("OpenGL Mipmap levels: Not available (GL12.GL_TEXTURE_MAX_LEVEL)");
       }
 
-      fancyFogAvailable = GLContext.getCapabilities().GL_NV_fog_distance;
+      fancyFogAvailable = GL.getCapabilities().GL_NV_fog_distance;
       if (!fancyFogAvailable) {
          log("OpenGL Fancy fog: Not available (GL_NV_fog_distance)");
       }
 
-      occlusionAvailable = GLContext.getCapabilities().GL_ARB_occlusion_query;
+      occlusionAvailable = GL.getCapabilities().GL_ARB_occlusion_query;
       if (!occlusionAvailable) {
          log("OpenGL Occlussion culling: Not available (GL_ARB_occlusion_query)");
       }
@@ -248,38 +244,38 @@ public class Config {
    }
 
    private static GlVersion getGlVersionLwjgl() {
-      if (GLContext.getCapabilities().OpenGL44) {
+      if (GL.getCapabilities().OpenGL44) {
          return new GlVersion(4, 4);
-      } else if (GLContext.getCapabilities().OpenGL43) {
+      } else if (GL.getCapabilities().OpenGL43) {
          return new GlVersion(4, 3);
-      } else if (GLContext.getCapabilities().OpenGL42) {
+      } else if (GL.getCapabilities().OpenGL42) {
          return new GlVersion(4, 2);
-      } else if (GLContext.getCapabilities().OpenGL41) {
+      } else if (GL.getCapabilities().OpenGL41) {
          return new GlVersion(4, 1);
-      } else if (GLContext.getCapabilities().OpenGL40) {
+      } else if (GL.getCapabilities().OpenGL40) {
          return new GlVersion(4, 0);
-      } else if (GLContext.getCapabilities().OpenGL33) {
+      } else if (GL.getCapabilities().OpenGL33) {
          return new GlVersion(3, 3);
-      } else if (GLContext.getCapabilities().OpenGL32) {
+      } else if (GL.getCapabilities().OpenGL32) {
          return new GlVersion(3, 2);
-      } else if (GLContext.getCapabilities().OpenGL31) {
+      } else if (GL.getCapabilities().OpenGL31) {
          return new GlVersion(3, 1);
-      } else if (GLContext.getCapabilities().OpenGL30) {
+      } else if (GL.getCapabilities().OpenGL30) {
          return new GlVersion(3, 0);
-      } else if (GLContext.getCapabilities().OpenGL21) {
+      } else if (GL.getCapabilities().OpenGL21) {
          return new GlVersion(2, 1);
-      } else if (GLContext.getCapabilities().OpenGL20) {
+      } else if (GL.getCapabilities().OpenGL20) {
          return new GlVersion(2, 0);
-      } else if (GLContext.getCapabilities().OpenGL15) {
+      } else if (GL.getCapabilities().OpenGL15) {
          return new GlVersion(1, 5);
-      } else if (GLContext.getCapabilities().OpenGL14) {
+      } else if (GL.getCapabilities().OpenGL14) {
          return new GlVersion(1, 4);
-      } else if (GLContext.getCapabilities().OpenGL13) {
+      } else if (GL.getCapabilities().OpenGL13) {
          return new GlVersion(1, 3);
-      } else if (GLContext.getCapabilities().OpenGL12) {
+      } else if (GL.getCapabilities().OpenGL12) {
          return new GlVersion(1, 2);
       } else {
-         return GLContext.getCapabilities().OpenGL11 ? new GlVersion(1, 1) : new GlVersion(1, 0);
+         return GL.getCapabilities().OpenGL11 ? new GlVersion(1, 1) : new GlVersion(1, 0);
       }
    }
 
@@ -1097,41 +1093,41 @@ public class Config {
       return list.toArray(new String[list.size()]);
    }
 
-   public static DisplayMode getDesktopDisplayMode() {
+   public static VideoMode getDesktopDisplayMode() {
       return desktopDisplayMode;
    }
 
-   public static DisplayMode[] getDisplayModes() {
+   public static VideoMode[] getDisplayModes() {
       if (displayModes == null) {
          try {
-            DisplayMode[] modes = Display.getAvailableDisplayModes();
+            VideoMode[] modes = GameWindow.getAvailableDisplayModes();
             Set<Dimension> setDimensions = getDisplayModeDimensions(modes);
-            List<DisplayMode> list = new ArrayList<>();
+            List<VideoMode> list = new ArrayList<>();
 
             for (Dimension dim : setDimensions) {
-               DisplayMode[] dimModes = getDisplayModes(modes, dim);
-               DisplayMode dm = getDisplayMode(dimModes, desktopDisplayMode);
+               VideoMode[] dimModes = getDisplayModes(modes, dim);
+               VideoMode dm = getDisplayMode(dimModes, desktopDisplayMode);
                if (dm != null) {
                   list.add(dm);
                }
             }
 
-            DisplayMode[] fsModes = list.toArray(new DisplayMode[list.size()]);
+            VideoMode[] fsModes = list.toArray(new VideoMode[list.size()]);
             Arrays.sort(fsModes, new DisplayModeComparator());
             return fsModes;
          } catch (Exception var7) {
             var7.printStackTrace();
-            displayModes = new DisplayMode[]{desktopDisplayMode};
+            displayModes = new VideoMode[]{desktopDisplayMode};
          }
       }
 
       return displayModes;
    }
 
-   public static DisplayMode getLargestDisplayMode() {
-      DisplayMode[] modes = getDisplayModes();
+   public static VideoMode getLargestDisplayMode() {
+      VideoMode[] modes = getDisplayModes();
       if (modes != null && modes.length >= 1) {
-         DisplayMode mode = modes[modes.length - 1];
+         VideoMode mode = modes[modes.length - 1];
          if (desktopDisplayMode.getWidth() > mode.getWidth()) {
             return desktopDisplayMode;
          } else {
@@ -1142,11 +1138,11 @@ public class Config {
       }
    }
 
-   private static Set<Dimension> getDisplayModeDimensions(DisplayMode[] modes) {
+   private static Set<Dimension> getDisplayModeDimensions(VideoMode[] modes) {
       Set<Dimension> set = new HashSet<>();
 
       for (int i = 0; i < modes.length; i++) {
-         DisplayMode mode = modes[i];
+         VideoMode mode = modes[i];
          Dimension dim = new Dimension(mode.getWidth(), mode.getHeight());
          set.add(dim);
       }
@@ -1154,23 +1150,23 @@ public class Config {
       return set;
    }
 
-   private static DisplayMode[] getDisplayModes(DisplayMode[] modes, Dimension dim) {
-      List<DisplayMode> list = new ArrayList<>();
+   private static VideoMode[] getDisplayModes(VideoMode[] modes, Dimension dim) {
+      List<VideoMode> list = new ArrayList<>();
 
       for (int i = 0; i < modes.length; i++) {
-         DisplayMode mode = modes[i];
+         VideoMode mode = modes[i];
          if ((double)mode.getWidth() == dim.getWidth() && (double)mode.getHeight() == dim.getHeight()) {
             list.add(mode);
          }
       }
 
-      return list.toArray(new DisplayMode[list.size()]);
+      return list.toArray(new VideoMode[list.size()]);
    }
 
-   private static DisplayMode getDisplayMode(DisplayMode[] modes, DisplayMode desktopMode) {
+   private static VideoMode getDisplayMode(VideoMode[] modes, VideoMode desktopMode) {
       if (desktopMode != null) {
          for (int i = 0; i < modes.length; i++) {
-            DisplayMode mode = modes[i];
+            VideoMode mode = modes[i];
             if (mode.getBitsPerPixel() == desktopMode.getBitsPerPixel() && mode.getFrequency() == desktopMode.getFrequency()) {
                return mode;
             }
@@ -1186,11 +1182,11 @@ public class Config {
    }
 
    public static String[] getDisplayModeNames() {
-      DisplayMode[] modes = getDisplayModes();
+      VideoMode[] modes = getDisplayModes();
       String[] names = new String[modes.length];
 
       for (int i = 0; i < modes.length; i++) {
-         DisplayMode mode = modes[i];
+         VideoMode mode = modes[i];
          String name = "" + mode.getWidth() + "x" + mode.getHeight();
          names[i] = name;
       }
@@ -1198,11 +1194,11 @@ public class Config {
       return names;
    }
 
-   public static DisplayMode getDisplayMode(Dimension dim) throws LWJGLException {
-      DisplayMode[] modes = getDisplayModes();
+   public static VideoMode getDisplayMode(Dimension dim) throws WindowException {
+      VideoMode[] modes = getDisplayModes();
 
       for (int i = 0; i < modes.length; i++) {
-         DisplayMode dm = modes[i];
+         VideoMode dm = modes[i];
          if (dm.getWidth() == dim.width && dm.getHeight() == dim.height) {
             return dm;
          }
@@ -1506,145 +1502,32 @@ public class Config {
       return s == null ? "" : s;
    }
 
-   public static void checkDisplaySettings() {
-      int samples = getAntialiasingLevel();
-      if (samples > 0) {
-         DisplayMode displayMode = Display.getDisplayMode();
-         dbg("FSAA Samples: " + samples);
-
-         try {
-            Display.destroy();
-            Display.setDisplayMode(displayMode);
-            Display.create(new PixelFormat().withDepthBits(24).withSamples(samples));
-            if (Util.getOSType() == Util.EnumOS.WINDOWS) {
-               Display.setResizable(false);
-               Display.setResizable(true);
-            }
-         } catch (LWJGLException var15) {
-            warn("Error setting FSAA: " + samples + "x");
-            var15.printStackTrace();
-
-            try {
-               Display.setDisplayMode(displayMode);
-               Display.create(new PixelFormat().withDepthBits(24));
-               if (Util.getOSType() == Util.EnumOS.WINDOWS) {
-                  Display.setResizable(false);
-                  Display.setResizable(true);
-               }
-            } catch (LWJGLException var14) {
-               var14.printStackTrace();
-
-               try {
-                  Display.setDisplayMode(displayMode);
-                  Display.create();
-                  if (Util.getOSType() == Util.EnumOS.WINDOWS) {
-                     Display.setResizable(false);
-                     Display.setResizable(true);
-                  }
-               } catch (LWJGLException var13) {
-                  var13.printStackTrace();
-               }
-            }
-         }
-
-         if (!Minecraft.isRunningOnMac && getDefaultResourcePack() != null) {
-            InputStream var2 = null;
-            InputStream var3 = null;
-
-            try {
-               var2 = getDefaultResourcePack().getInputStreamAssets(new ResourceLocation("icons/icon_16x16.png"));
-               var3 = getDefaultResourcePack().getInputStreamAssets(new ResourceLocation("icons/icon_32x32.png"));
-               if (var2 != null && var3 != null) {
-                  Display.setIcon(new ByteBuffer[]{readIconImage(var2), readIconImage(var3)});
-               }
-            } catch (IOException var11) {
-               warn("Error setting window icon: " + var11.getClass().getName() + ": " + var11.getMessage());
-            } finally {
-               IOUtils.closeQuietly(var2);
-               IOUtils.closeQuietly(var3);
-            }
-         }
-      }
-   }
-
-   private static ByteBuffer readIconImage(InputStream is) throws IOException {
-      BufferedImage var2 = ImageIO.read(is);
-      int[] var3 = var2.getRGB(0, 0, var2.getWidth(), var2.getHeight(), (int[])null, 0, var2.getWidth());
-      ByteBuffer var4 = ByteBuffer.allocate(4 * var3.length);
-
-      for (int var8 : var3) {
-         var4.putInt(var8 << 8 | var8 >> 24 & 0xFF);
-      }
-
-      ((Buffer)var4).flip();
-      return var4;
+   public static void setActiveAntialiasingLevel(int samples) {
+      antialiasingLevel = samples;
    }
 
    public static void checkDisplayMode() {
+      if (!minecraft.isFullScreen()) {
+         fullscreenModeChecked = false;
+         return;
+      }
+      if (fullscreenModeChecked) {
+         return;
+      }
+      fullscreenModeChecked = true;
+      Dimension preferred = getFullscreenDimension();
+      if (preferred == null) {
+         return;
+      }
       try {
-         if (minecraft.isFullScreen()) {
-            if (fullscreenModeChecked) {
-               return;
-            }
-
-            fullscreenModeChecked = true;
-            desktopModeChecked = false;
-            DisplayMode mode = Display.getDisplayMode();
-            Dimension dim = getFullscreenDimension();
-            if (dim == null) {
-               return;
-            }
-
-            if (mode.getWidth() == dim.width && mode.getHeight() == dim.height) {
-               return;
-            }
-
-            DisplayMode newMode = getDisplayMode(dim);
-            if (newMode == null) {
-               return;
-            }
-
-            Display.setDisplayMode(newMode);
-            minecraft.displayWidth = Display.getDisplayMode().getWidth();
-            minecraft.displayHeight = Display.getDisplayMode().getHeight();
-            if (minecraft.displayWidth <= 0) {
-               minecraft.displayWidth = 1;
-            }
-
-            if (minecraft.displayHeight <= 0) {
-               minecraft.displayHeight = 1;
-            }
-
-            if (minecraft.currentScreen != null) {
-               ScaledResolution sr = new ScaledResolution(minecraft);
-               int sw = sr.getScaledWidth();
-               int sh = sr.getScaledHeight();
-               minecraft.currentScreen.setWorldAndResolution(minecraft, sw, sh);
-            }
-
-            updateFramebufferSize();
-            Display.setFullscreen(true);
-            minecraft.gameSettings.updateVSync();
-            GlStateManager.enableTexture2D();
-         } else {
-            if (desktopModeChecked) {
-               return;
-            }
-
-            desktopModeChecked = true;
-            fullscreenModeChecked = false;
-            minecraft.gameSettings.updateVSync();
-            Display.update();
-            GlStateManager.enableTexture2D();
-            if (Util.getOSType() == Util.EnumOS.WINDOWS) {
-               Display.setResizable(false);
-               Display.setResizable(true);
-            }
+         VideoMode mode = getDisplayMode(preferred);
+         if (mode != null && !mode.equals(GameWindow.getDisplayMode())) {
+            GameWindow.setDisplayMode(mode);
+            gameSettings.updateVSync();
+            minecraft.updateDisplay();
          }
-      } catch (Exception var6) {
-         var6.printStackTrace();
-         gameSettings.ofFullscreenMode = "Default";
-         gameSettings.saveOfOptions();
+      } catch (WindowException e) {
+         warn("Couldn't set fullscreen mode: " + e.getMessage());
       }
    }
 

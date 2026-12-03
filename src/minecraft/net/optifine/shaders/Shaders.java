@@ -105,21 +105,21 @@ import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.ARBGeometryShader4;
 import org.lwjgl.opengl.ARBShaderObjects;
 import org.lwjgl.opengl.ARBVertexShader;
-import org.lwjgl.opengl.ContextCapabilities;
+import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.opengl.EXTFramebufferObject;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GLContext;
-import org.lwjgl.util.glu.GLU;
-import org.lwjgl.util.vector.Vector4f;
+import org.lwjgl.opengl.GL;
+import net.minecraft.client.platform.glu.GLU;
+import net.minecraft.client.platform.vector.Vector4f;
 
 public class Shaders {
    static Minecraft mc;
    static EntityRenderer entityRenderer;
    public static boolean isInitializedOnce = false;
    public static boolean isShaderPackInitialized = false;
-   public static ContextCapabilities capabilities;
+   public static GLCapabilities capabilities;
    public static String glVersionString;
    public static String glVendorString;
    public static String glRendererString;
@@ -1729,7 +1729,7 @@ public class Shaders {
    public static void startup(Minecraft mc) {
       Shaders.mc = mc;
       mc = Minecraft.getMinecraft();
-      capabilities = GLContext.getCapabilities();
+      capabilities = GL.getCapabilities();
       glVersionString = GL11.glGetString(7938);
       glVendorString = GL11.glGetString(7936);
       glRendererString = GL11.glGetString(7937);
@@ -2602,7 +2602,7 @@ public class Shaders {
 
    private static boolean printLogInfo(int obj, String name) {
       IntBuffer iVal = BufferUtils.createIntBuffer(1);
-      ARBShaderObjects.glGetObjectParameterARB(obj, 35716, iVal);
+      ARBShaderObjects.glGetObjectParameterivARB(obj, 35716, iVal);
       int length = iVal.get();
       if (length > 1) {
          ByteBuffer infoLog = BufferUtils.createByteBuffer(length);
@@ -3557,13 +3557,13 @@ public class Shaders {
       cameraPositionX = x - (double)cameraOffsetX;
       cameraPositionY = y;
       cameraPositionZ = z - (double)cameraOffsetZ;
-      GL11.glGetFloat(2983, (FloatBuffer)((Buffer)projection).position(0));
+      GL11.glGetFloatv(2983, (FloatBuffer)((Buffer)projection).position(0));
       SMath.invertMat4FBFA(
          (FloatBuffer)((Buffer)projectionInverse).position(0), (FloatBuffer)((Buffer)projection).position(0), faProjectionInverse, faProjection
       );
       ((Buffer)projection).position(0);
       ((Buffer)projectionInverse).position(0);
-      GL11.glGetFloat(2982, (FloatBuffer)((Buffer)modelView).position(0));
+      GL11.glGetFloatv(2982, (FloatBuffer)((Buffer)modelView).position(0));
       SMath.invertMat4FBFA((FloatBuffer)((Buffer)modelViewInverse).position(0), (FloatBuffer)((Buffer)modelView).position(0), faModelViewInverse, faModelView);
       ((Buffer)modelView).position(0);
       ((Buffer)modelViewInverse).position(0);
@@ -3599,13 +3599,13 @@ public class Shaders {
       cameraPositionX = x - (double)cameraOffsetX;
       cameraPositionY = y;
       cameraPositionZ = z - (double)cameraOffsetZ;
-      GL11.glGetFloat(2983, (FloatBuffer)((Buffer)projection).position(0));
+      GL11.glGetFloatv(2983, (FloatBuffer)((Buffer)projection).position(0));
       SMath.invertMat4FBFA(
          (FloatBuffer)((Buffer)projectionInverse).position(0), (FloatBuffer)((Buffer)projection).position(0), faProjectionInverse, faProjection
       );
       ((Buffer)projection).position(0);
       ((Buffer)projectionInverse).position(0);
-      GL11.glGetFloat(2982, (FloatBuffer)((Buffer)modelView).position(0));
+      GL11.glGetFloatv(2982, (FloatBuffer)((Buffer)modelView).position(0));
       SMath.invertMat4FBFA((FloatBuffer)((Buffer)modelViewInverse).position(0), (FloatBuffer)((Buffer)modelView).position(0), faModelViewInverse, faModelView);
       ((Buffer)modelView).position(0);
       ((Buffer)modelViewInverse).position(0);
@@ -3659,7 +3659,7 @@ public class Shaders {
       shadowLightPositionVector[1] = y2;
       shadowLightPositionVector[2] = z2;
       shadowLightPositionVector[3] = 0.0F;
-      GL11.glGetFloat(2983, (FloatBuffer)((Buffer)shadowProjection).position(0));
+      GL11.glGetFloatv(2983, (FloatBuffer)((Buffer)shadowProjection).position(0));
       SMath.invertMat4FBFA(
          (FloatBuffer)((Buffer)shadowProjectionInverse).position(0),
          (FloatBuffer)((Buffer)shadowProjection).position(0),
@@ -3668,7 +3668,7 @@ public class Shaders {
       );
       ((Buffer)shadowProjection).position(0);
       ((Buffer)shadowProjectionInverse).position(0);
-      GL11.glGetFloat(2982, (FloatBuffer)((Buffer)shadowModelView).position(0));
+      GL11.glGetFloatv(2982, (FloatBuffer)((Buffer)shadowModelView).position(0));
       SMath.invertMat4FBFA(
          (FloatBuffer)((Buffer)shadowModelViewInverse).position(0),
          (FloatBuffer)((Buffer)shadowModelView).position(0),
@@ -3699,7 +3699,7 @@ public class Shaders {
    public static void postCelestialRotate() {
       FloatBuffer modelView = tempMatrixDirectBuffer;
       ((Buffer)modelView).clear();
-      GL11.glGetFloat(2982, modelView);
+      GL11.glGetFloatv(2982, modelView);
       modelView.get(tempMat, 0, 16);
       SMath.multiplyMat4xVec4(sunPosition, tempMat, sunPosModelView);
       SMath.multiplyMat4xVec4(moonPosition, tempMat, moonPosModelView);
@@ -3717,7 +3717,7 @@ public class Shaders {
    public static void setUpPosition() {
       FloatBuffer modelView = tempMatrixDirectBuffer;
       ((Buffer)modelView).clear();
-      GL11.glGetFloat(2982, modelView);
+      GL11.glGetFloatv(2982, modelView);
       modelView.get(tempMat, 0, 16);
       SMath.multiplyMat4xVec4(upPosition, tempMat, upPosModelView);
       setProgramUniform3f(uniform_upPosition, upPosition[0], upPosition[1], upPosition[2]);

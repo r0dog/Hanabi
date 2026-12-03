@@ -1,6 +1,7 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.platform.GameWindow;
 import net.minecraft.util.MathHelper;
 
 public class ScaledResolution
@@ -13,8 +14,8 @@ public class ScaledResolution
 
     public ScaledResolution(Minecraft p_i46445_1_)
     {
-        this.scaledWidth = p_i46445_1_.displayWidth;
-        this.scaledHeight = p_i46445_1_.displayHeight;
+        this.scaledWidth = GameWindow.isCreated() ? GameWindow.getWidth() : p_i46445_1_.displayWidth;
+        this.scaledHeight = GameWindow.isCreated() ? GameWindow.getHeight() : p_i46445_1_.displayHeight;
         this.scaleFactor = 1;
         boolean flag = p_i46445_1_.isUnicode();
         int i = p_i46445_1_.gameSettings.guiScale;

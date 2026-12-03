@@ -11,9 +11,9 @@ import net.minecraft.util.Vec3i;
 import net.optifine.Config;
 import net.optifine.model.BlockModelUtils;
 import net.optifine.shaders.Shaders;
-import org.lwjgl.util.vector.Matrix4f;
-import org.lwjgl.util.vector.Vector3f;
-import org.lwjgl.util.vector.Vector4f;
+import net.minecraft.client.platform.vector.Matrix4f;
+import net.minecraft.client.platform.vector.Vector3f;
+import net.minecraft.client.platform.vector.Vector4f;
 
 public class FaceBakery {
    private static final float SCALE_ROTATION_22_5 = 1.0F / (float)Math.cos((float) (Math.PI / 8)) - 1.0F;

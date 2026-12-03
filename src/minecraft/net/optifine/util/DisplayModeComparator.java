@@ -1,13 +1,13 @@
 package net.optifine.util;
 
 import java.util.Comparator;
-import org.lwjgl.opengl.DisplayMode;
+import net.minecraft.client.platform.VideoMode;
 
 public class DisplayModeComparator implements Comparator {
    @Override
    public int compare(Object o1, Object o2) {
-      DisplayMode dm1 = (DisplayMode)o1;
-      DisplayMode dm2 = (DisplayMode)o2;
+      VideoMode dm1 = (VideoMode)o1;
+      VideoMode dm2 = (VideoMode)o2;
       if (dm1.getWidth() != dm2.getWidth()) {
          return dm1.getWidth() - dm2.getWidth();
       } else if (dm1.getHeight() != dm2.getHeight()) {

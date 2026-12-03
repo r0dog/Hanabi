@@ -48,10 +48,10 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.DisplayMode;
+import net.minecraft.client.platform.Keyboard;
+import net.minecraft.client.platform.Mouse;
+import net.minecraft.client.platform.GameWindow;
+import net.minecraft.client.platform.VideoMode;
 
 public class GameSettings {
    private static final Logger logger = LogManager.getLogger();
@@ -502,7 +502,7 @@ public class GameSettings {
             this.guiScale = 0;
          }
 
-         DisplayMode mode = Config.getLargestDisplayMode();
+         VideoMode mode = Config.getLargestDisplayMode();
          int maxScaleWidth = mode.getWidth() / 320;
          int maxScaleHeight = mode.getHeight() / 240;
          int maxGuiScale = Math.min(maxScaleWidth, maxScaleHeight);
@@ -614,7 +614,7 @@ public class GameSettings {
 
       if (settingsOption == GameSettings.Options.ENABLE_VSYNC) {
          this.enableVsync = !this.enableVsync;
-         Display.setVSyncEnabled(this.enableVsync);
+         GameWindow.setVSyncEnabled(this.enableVsync);
       }
 
       if (settingsOption == GameSettings.Options.USE_VBO) {
@@ -2715,7 +2715,7 @@ public class GameSettings {
    }
 
    public void updateVSync() {
-      Display.setVSyncEnabled(this.enableVsync);
+      GameWindow.setVSyncEnabled(this.enableVsync);
    }
 
    private void updateWaterOpacity() {

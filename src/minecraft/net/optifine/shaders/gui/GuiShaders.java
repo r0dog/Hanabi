@@ -16,7 +16,7 @@ import net.optifine.gui.TooltipProviderEnumShaderOptions;
 import net.optifine.shaders.Shaders;
 import net.optifine.shaders.ShadersTex;
 import net.optifine.shaders.config.EnumShaderOption;
-import org.lwjgl.Sys;
+import net.minecraft.client.platform.Platform;
 
 public class GuiShaders extends GuiScreenOF {
    protected GuiScreen parentGui;
@@ -149,7 +149,7 @@ public class GuiShaders extends GuiScreenOF {
 
                      if (var8) {
                         Config.dbg("Opening via system class!");
-                        Sys.openURL("file://" + Shaders.shaderPacksDir.getAbsolutePath());
+                        Platform.openURL("file://" + Shaders.shaderPacksDir.getAbsolutePath());
                      }
                      break;
                   case 202:

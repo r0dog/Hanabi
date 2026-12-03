@@ -40,8 +40,8 @@ import net.minecraft.util.IChatComponent;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
+import net.minecraft.client.platform.Keyboard;
+import net.minecraft.client.platform.Mouse;
 import tv.twitch.chat.ChatUserInfo;
 
 public abstract class GuiScreen extends Gui implements GuiYesNoCallback
@@ -643,7 +643,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
         char character = Keyboard.getEventCharacter();
         int key = Keyboard.getEventKey();
 
-        // LWJGL 2 delivers IME commits as character-only events with no key-down state.
+        // Text commits can arrive without a corresponding physical key.
         if (key == Keyboard.KEY_NONE && character >= ' ')
         {
             this.keyTyped(character, key);

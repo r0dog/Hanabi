@@ -19,7 +19,6 @@ import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.client.settings.GameSettings;
-import net.minecraft.realms.RealmsBridge;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
@@ -32,8 +31,8 @@ import org.apache.commons.io.Charsets;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GLContext;
-import org.lwjgl.util.glu.Project;
+import org.lwjgl.opengl.GL;
+import net.minecraft.client.platform.glu.Project;
 
 public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    private static final AtomicInteger field_175373_f = new AtomicInteger(0);
@@ -67,15 +66,11 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    private int field_92020_v;
    private int field_92019_w;
    private ResourceLocation backgroundTexture;
-   private GuiButton realmsButton;
-   private boolean field_183502_L;
-   private GuiScreen field_183503_M;
    private GuiButton modButton;
    private GuiScreen modUpdateNotification;
 
    public GuiMainMenu() {
       this.openGLWarning2 = field_96138_a;
-      this.field_183502_L = false;
       this.splashText = "missingno";
       BufferedReader bufferedreader = null;
 
@@ -110,23 +105,16 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
       this.updateCounter = RANDOM.nextFloat();
       this.openGLWarning1 = "";
-      if (!GLContext.getCapabilities().OpenGL20 && !OpenGlHelper.areShadersSupported()) {
+      if (!GL.getCapabilities().OpenGL20 && !OpenGlHelper.areShadersSupported()) {
          this.openGLWarning1 = I18n.format("title.oldgl1");
          this.openGLWarning2 = I18n.format("title.oldgl2");
          this.openGLWarningLink = "https://help.mojang.com/customer/portal/articles/325948?ref=game";
       }
    }
 
-   private boolean func_183501_a() {
-      return Minecraft.getMinecraft().gameSettings.getOptionOrdinalValue(GameSettings.Options.REALMS_NOTIFICATIONS) && this.field_183503_M != null;
-   }
-
    @Override
    public void updateScreen() {
       this.panoramaTimer++;
-      if (this.func_183501_a()) {
-         this.field_183503_M.updateScreen();
-      }
    }
 
    @Override
@@ -174,23 +162,12 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
       }
 
       this.mc.setConnectedToRealms(false);
-      if (Minecraft.getMinecraft().gameSettings.getOptionOrdinalValue(GameSettings.Options.REALMS_NOTIFICATIONS) && !this.field_183502_L) {
-         RealmsBridge realmsbridge = new RealmsBridge();
-         this.field_183503_M = realmsbridge.getNotificationScreen(this);
-         this.field_183502_L = true;
-      }
 
-      if (this.func_183501_a()) {
-         this.field_183503_M.setGuiSize(this.width, this.height);
-         this.field_183503_M.initGui();
-      }
    }
 
    private void addSingleplayerMultiplayerButtons(int p_73969_1_, int p_73969_2_) {
       this.buttonList.add(new GuiButton(1, this.width / 2 - 100, p_73969_1_, I18n.format("menu.singleplayer")));
       this.buttonList.add(new GuiButton(2, this.width / 2 - 100, p_73969_1_ + p_73969_2_ * 1, I18n.format("menu.multiplayer")));
-      this.buttonList
-         .add(this.realmsButton = new GuiButton(14, this.width / 2 - 100, p_73969_1_ + p_73969_2_ * 2, I18n.format("menu.online")));
 
    }
 
@@ -223,10 +200,6 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
          this.mc.displayGuiScreen(new GuiMultiplayer(this));
       }
 
-      if (button.id == 14 && this.realmsButton.visible) {
-         this.switchToRealms();
-      }
-
       if (button.id == 4) {
          this.mc.shutdown();
       }
@@ -243,11 +216,6 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
             this.mc.displayGuiScreen(guiyesno);
          }
       }
-   }
-
-   private void switchToRealms() {
-      RealmsBridge realmsbridge = new RealmsBridge();
-      realmsbridge.switchToRealms(this);
    }
 
    @Override
@@ -522,9 +490,6 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
       }
 
       super.drawScreen(mouseX, mouseY, partialTicks);
-      if (this.func_183501_a()) {
-         this.field_183503_M.drawScreen(mouseX, mouseY, partialTicks);
-      }
 
       if (this.modUpdateNotification != null) {
          this.modUpdateNotification.drawScreen(mouseX, mouseY, partialTicks);
@@ -546,17 +511,8 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
          }
       }
 
-      if (this.func_183501_a()) {
-         this.field_183503_M.mouseClicked(mouseX, mouseY, mouseButton);
-      }
    }
 
-   @Override
-   public void onGuiClosed() {
-      if (this.field_183503_M != null) {
-         this.field_183503_M.onGuiClosed();
-      }
-   }
 
    public void setSplashText(String splashText) {
       this.splashText = splashText;

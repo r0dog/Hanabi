@@ -347,7 +347,7 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
          }
 
          ((Buffer)this.brightnessBuffer).flip();
-         GL11.glTexEnv(8960, 8705, this.brightnessBuffer);
+         GL11.glTexEnvfv(8960, 8705, this.brightnessBuffer);
          GlStateManager.setActiveTexture(OpenGlHelper.GL_TEXTURE2);
          GlStateManager.enableTexture2D();
          GlStateManager.bindTexture(textureBrightness.getGlTextureId());

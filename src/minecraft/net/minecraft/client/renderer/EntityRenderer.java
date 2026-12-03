@@ -89,12 +89,12 @@ import net.optifine.util.TextureUtils;
 import net.optifine.util.TimedEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
+import net.minecraft.client.platform.Keyboard;
+import net.minecraft.client.platform.Mouse;
+import net.minecraft.client.platform.GameWindow;
 import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GLContext;
-import org.lwjgl.util.glu.Project;
+import org.lwjgl.opengl.GL;
+import net.minecraft.client.platform.glu.Project;
 
 public class EntityRenderer implements IResourceManagerReloadListener {
    private static final Logger logger = LogManager.getLogger();
@@ -967,7 +967,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
    public void updateCameraAndRender(float partialTicks, long nanoTime) {
       Config.renderPartialTicks = partialTicks;
       this.frameInit();
-      boolean flag = Display.isActive();
+      boolean flag = GameWindow.isActive();
       if (!flag && this.mc.gameSettings.pauseOnLostFocus && (!this.mc.gameSettings.touchscreen || !Mouse.isButtonDown(1))) {
          if (Minecraft.getSystemTime() - this.prevFrameTime > 500L) {
             this.mc.displayInGameMenu();
@@ -979,7 +979,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
       this.mc.mcProfiler.startSection("mouse");
       if (flag && Minecraft.isRunningOnMac && this.mc.inGameHasFocus && !Mouse.isInsideWindow()) {
          Mouse.setGrabbed(false);
-         Mouse.setCursorPosition(Display.getWidth() / 2, Display.getHeight() / 2);
+         Mouse.setCursorPosition(GameWindow.getWidth() / 2, GameWindow.getHeight() / 2);
          Mouse.setGrabbed(true);
       }
 
@@ -1941,7 +1941,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          flag = ((EntityPlayer)entity).capabilities.isCreativeMode;
       }
 
-      GL11.glFog(2918, this.setFogColorBuffer(this.fogColorRed, this.fogColorGreen, this.fogColorBlue, 1.0F));
+      GL11.glFogfv(2918, this.setFogColorBuffer(this.fogColorRed, this.fogColorGreen, this.fogColorBlue, 1.0F));
       GL11.glNormal3f(0.0F, -1.0F, 0.0F);
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
       Block block = ActiveRenderInfo.getBlockAtEntityViewpoint(this.mc.theWorld, entity, partialTicks);
@@ -1962,7 +1962,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             GlStateManager.setFogEnd(f1);
          }
 
-         if (GLContext.getCapabilities().GL_NV_fog_distance && Config.isFogFancy()) {
+         if (GL.getCapabilities().GL_NV_fog_distance && Config.isFogFancy()) {
             GL11.glFogi(34138, 34139);
          }
       } else if (this.cloudFog) {
@@ -1992,7 +1992,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             GlStateManager.setFogEnd(f);
          }
 
-         if (GLContext.getCapabilities().GL_NV_fog_distance) {
+         if (GL.getCapabilities().GL_NV_fog_distance) {
             if (Config.isFogFancy()) {
                GL11.glFogi(34138, 34139);
             }

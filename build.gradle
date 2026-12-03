@@ -22,7 +22,12 @@ def arch = System.getProperty('os.arch').contains('64') ? '64' : '32'
 def libraryFiles = [:]
 def nativeFiles = [:]
 
-minecraft.libraries.each { library ->
+minecraft.libraries.findAll { library ->
+    !library.name.startsWith('org.lwjgl.lwjgl:') &&
+        !library.name.startsWith('net.java.jinput:') &&
+        !library.name.startsWith('com.paulscode:librarylwjglopenal:') &&
+        !library.name.startsWith('com.mojang:realms:')
+}.each { library ->
     def rule = library.rules?.reverse()?.find { it.os == null || it.os.name == os }
     if (library.rules == null || rule?.action == 'allow') {
         def nativeClassifier = library.natives?.get(os)?.replace('${arch}', arch)
@@ -143,6 +148,19 @@ configurations {
 
 dependencies {
     implementation files(libraryFiles.keySet()).builtBy(prepareClientLibraries)
+    def lwjglVersion = '3.4.3'
+    def lwjglNatives = "natives-${os == 'osx' ? 'macos' : os}"
+    def cpu = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+    if (cpu == 'aarch64' || cpu == 'arm64') {
+        lwjglNatives += '-arm64'
+    } else if (os == 'windows' && arch == '32') {
+        lwjglNatives += '-x86'
+    }
+    ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl', 'lwjgl-openal'].each { module ->
+        implementation "org.lwjgl:${module}:${lwjglVersion}"
+        runtimeOnly "org.lwjgl:${module}:${lwjglVersion}:${lwjglNatives}"
+    }
+
     runtimeOnly files(clientJar).builtBy(prepareClientLibraries)
     serverImplementation files(serverJar).builtBy(prepareServer)
     hotswapAgent 'org.hotswapagent:hotswap-agent-core:2.0.5'
@@ -179,6 +197,10 @@ def configureClient = { JavaExec task ->
 tasks.register('runClient', JavaExec) {
     description = 'Run the Minecraft client.'
     configureClient(delegate)
+    def clientJavaHome = providers.gradleProperty('clientJavaHome').orNull
+    if (clientJavaHome != null) {
+        executable = new File(clientJavaHome, os == 'windows' ? 'bin/java.exe' : 'bin/java').absolutePath
+    }
 }
 
 tasks.register('runClientHot', JavaExec) {
