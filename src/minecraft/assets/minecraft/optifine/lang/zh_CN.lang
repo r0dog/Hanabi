@@ -780,3 +780,8 @@ of.options.CHAT_SHADOW=聊天阴影
 of.options.CHAT_SHADOW.tooltip.1=聊天阴影
 of.options.CHAT_SHADOW.tooltip.2=  开启 - 使用字体阴影
 of.options.CHAT_SHADOW.tooltip.3=  关闭 - 无字体阴影
+
+of.options.FONT_BATCHING=字体批处理
+of.options.FONT_BATCHING.shaderFallback=光影回退
+of.options.FONT_BATCHING.tooltip.1=合并同一纹理页的相邻字形绘制。
+of.options.FONT_BATCHING.tooltip.2=启用光影时沿用原字体渲染路径。

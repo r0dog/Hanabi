@@ -755,3 +755,8 @@ of.options.CHAT_SHADOW=Chat Shadow
 of.options.CHAT_SHADOW.tooltip.1=Chat Shadow
 of.options.CHAT_SHADOW.tooltip.2=  ON - use text shadow
 of.options.CHAT_SHADOW.tooltip.3=  OFF - no text shadow
+
+of.options.FONT_BATCHING=Font batching
+of.options.FONT_BATCHING.shaderFallback=Shader fallback
+of.options.FONT_BATCHING.tooltip.1=Groups nearby glyphs from the same texture page.
+of.options.FONT_BATCHING.tooltip.2=Uses legacy text rendering while shaders are active.

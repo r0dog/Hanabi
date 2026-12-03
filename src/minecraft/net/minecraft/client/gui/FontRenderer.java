@@ -8,13 +8,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Properties;
 import java.util.Random;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
+import net.minecraft.client.renderer.WorldVertexBufferUploader;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
@@ -30,6 +31,8 @@ import org.apache.commons.io.IOUtils;
 import org.lwjgl.opengl.GL11;
 
 public class FontRenderer implements IResourceManagerReloadListener {
+   private static final int GLYPHS_PER_BATCH = 256;
+   private static final WorldVertexBufferUploader GLYPH_UPLOADER = new WorldVertexBufferUploader();
    private static final ResourceLocation[] unicodePageLocations = new ResourceLocation[256];
    private final int[] charWidth = new int[256];
    public int FONT_HEIGHT = 9;
@@ -58,6 +61,9 @@ public class FontRenderer implements IResourceManagerReloadListener {
    private float[] charWidthFloat = new float[256];
    private boolean blend = false;
    private GlBlendState oldBlendState = new GlBlendState();
+   private WorldRenderer glyphBuffer;
+   private ResourceLocation glyphTexture;
+   private boolean batchGlyphs;
 
    public FontRenderer(GameSettings p_i1035_1_, ResourceLocation p_i1035_2_, TextureManager p_i1035_3_, boolean p_i1035_4_) {
       this.gameSettings = p_i1035_1_;
@@ -203,24 +209,11 @@ public class FontRenderer implements IResourceManagerReloadListener {
       }
    }
 
-   private float renderDefaultChar(int ch, boolean italic) {
-      int i = ch % 16 * 8;
-      int j = ch / 16 * 8;
-      int k = italic ? 1 : 0;
-      this.bindTexture(this.locationFontTexture);
-      float l = this.charWidthFloat[ch];
-      float f = 7.99F;
-      GL11.glBegin(5);
-      GL11.glTexCoord2f((float)i / 128.0F, (float)j / 128.0F);
-      GL11.glVertex3f(this.posX + (float)k, this.posY, 0.0F);
-      GL11.glTexCoord2f((float)i / 128.0F, ((float)j + 7.99F) / 128.0F);
-      GL11.glVertex3f(this.posX - (float)k, this.posY + 7.99F, 0.0F);
-      GL11.glTexCoord2f(((float)i + f - 1.0F) / 128.0F, (float)j / 128.0F);
-      GL11.glVertex3f(this.posX + f - 1.0F + (float)k, this.posY, 0.0F);
-      GL11.glTexCoord2f(((float)i + f - 1.0F) / 128.0F, ((float)j + 7.99F) / 128.0F);
-      GL11.glVertex3f(this.posX + f - 1.0F - (float)k, this.posY + 7.99F, 0.0F);
-      GL11.glEnd();
-      return l;
+   private float renderDefaultChar(int glyph, boolean italic) {
+      float u = (glyph % 16 * 8) / 128.0F;
+      float v = (glyph / 16 * 8) / 128.0F;
+      this.drawGlyph(this.locationFontTexture, 7.99F - 1.0F, italic, u, v, u + (7.99F - 1.0F) / 128.0F, v + 7.99F / 128.0F);
+      return this.charWidthFloat[glyph];
    }
 
    private ResourceLocation getUnicodePageLocation(int page) {
@@ -232,35 +225,78 @@ public class FontRenderer implements IResourceManagerReloadListener {
       return unicodePageLocations[page];
    }
 
-   private void loadGlyphTexture(int page) {
-      this.bindTexture(this.getUnicodePageLocation(page));
+   private float renderUnicodeChar(char glyph, boolean italic) {
+      if (this.glyphWidth[glyph] == 0) {
+         return 0.0F;
+      }
+
+      int left = this.glyphWidth[glyph] >>> 4;
+      int right = (this.glyphWidth[glyph] & 15) + 1;
+      float u = glyph % 16 * 16 + left;
+      float v = (glyph & 255) / 16 * 16;
+      float width = right - left - 0.02F;
+      this.drawGlyph(this.getUnicodePageLocation(glyph / 256), width / 2.0F, italic,
+         u / 256.0F, v / 256.0F, (u + width) / 256.0F, (v + 15.98F) / 256.0F);
+      return (right - left) / 2.0F + 1.0F;
    }
 
-   private float renderUnicodeChar(char ch, boolean italic) {
-      if (this.glyphWidth[ch] == 0) {
-         return 0.0F;
-      } else {
-         int i = ch / 256;
-         this.loadGlyphTexture(i);
-         int j = this.glyphWidth[ch] >>> 4;
-         int k = this.glyphWidth[ch] & 15;
-         float f = (float)j;
-         float f1 = (float)(k + 1);
-         float f2 = (float)(ch % 16 * 16) + f;
-         float f3 = (float)((ch & 255) / 16 * 16);
-         float f4 = f1 - f - 0.02F;
-         float f5 = italic ? 1.0F : 0.0F;
-         GL11.glBegin(5);
-         GL11.glTexCoord2f(f2 / 256.0F, f3 / 256.0F);
-         GL11.glVertex3f(this.posX + f5, this.posY, 0.0F);
-         GL11.glTexCoord2f(f2 / 256.0F, (f3 + 15.98F) / 256.0F);
-         GL11.glVertex3f(this.posX - f5, this.posY + 7.99F, 0.0F);
-         GL11.glTexCoord2f((f2 + f4) / 256.0F, f3 / 256.0F);
-         GL11.glVertex3f(this.posX + f4 / 2.0F + f5, this.posY, 0.0F);
-         GL11.glTexCoord2f((f2 + f4) / 256.0F, (f3 + 15.98F) / 256.0F);
-         GL11.glVertex3f(this.posX + f4 / 2.0F - f5, this.posY + 7.99F, 0.0F);
+   private void drawGlyph(ResourceLocation texture, float width, boolean italic, float u0, float v0, float u1, float v1) {
+      float shear = italic ? 1.0F : 0.0F;
+      float x0 = this.posX;
+      float x1 = x0 + width;
+      float y0 = this.posY;
+      float y1 = y0 + 7.99F;
+
+      if (!this.batchGlyphs) {
+         this.bindTexture(texture);
+         GL11.glBegin(GL11.GL_TRIANGLE_STRIP);
+         drawGlyphVertex(x0 + shear, y0, u0, v0);
+         drawGlyphVertex(x0 - shear, y1, u0, v1);
+         drawGlyphVertex(x1 + shear, y0, u1, v0);
+         drawGlyphVertex(x1 - shear, y1, u1, v1);
          GL11.glEnd();
-         return (f1 - f) / 2.0F + 1.0F;
+         return;
+      }
+
+      if (this.glyphTexture != texture || this.glyphBuffer.getVertexCount() == GLYPHS_PER_BATCH * 4) {
+         this.flushGlyphs();
+         this.glyphTexture = texture;
+         this.glyphBuffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+      }
+
+      this.glyphBuffer.pos(x0 + shear, y0, 0.0).tex(u0, v0).endVertex();
+      this.glyphBuffer.pos(x0 - shear, y1, 0.0).tex(u0, v1).endVertex();
+      this.glyphBuffer.pos(x1 - shear, y1, 0.0).tex(u1, v1).endVertex();
+      this.glyphBuffer.pos(x1 + shear, y0, 0.0).tex(u1, v0).endVertex();
+   }
+
+   private static void drawGlyphVertex(float x, float y, float u, float v) {
+      GL11.glTexCoord2f(u, v);
+      GL11.glVertex3f(x, y, 0.0F);
+   }
+
+   private void flushGlyphs() {
+      if (this.glyphTexture == null) {
+         return;
+      }
+
+      ResourceLocation texture = this.glyphTexture;
+      this.glyphTexture = null;
+      this.glyphBuffer.finishDrawing();
+      this.bindTexture(texture);
+      GL11.glPushClientAttrib(GL11.GL_CLIENT_VERTEX_ARRAY_BIT);
+      try {
+         if (OpenGlHelper.vboSupported) {
+            OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
+         }
+         GL11.glDisableClientState(GL11.GL_COLOR_ARRAY);
+         GL11.glDisableClientState(GL11.GL_NORMAL_ARRAY);
+         OpenGlHelper.setClientActiveTexture(OpenGlHelper.lightmapTexUnit);
+         GL11.glDisableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+         OpenGlHelper.setClientActiveTexture(OpenGlHelper.defaultTexUnit);
+         GLYPH_UPLOADER.draw(this.glyphBuffer);
+      } finally {
+         GL11.glPopClientAttrib();
       }
    }
 
@@ -318,7 +354,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
       for (int i = 0; i < text.length(); i++) {
          char c0 = text.charAt(i);
          if (c0 == 167 && i + 1 < text.length()) {
-            int i1 = "0123456789abcdefklmnor".indexOf(text.toLowerCase(Locale.ENGLISH).charAt(i + 1));
+            int i1 = "0123456789abcdefklmnor".indexOf(Character.toLowerCase(text.charAt(i + 1)));
             if (i1 < 16) {
                this.randomStyle = false;
                this.boldStyle = false;
@@ -416,6 +452,9 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    protected void doDraw(float p_doDraw_1_) {
+      if (this.strikethroughStyle || this.underlineStyle) {
+         this.flushGlyphs();
+      }
       if (this.strikethroughStyle) {
          Tessellator tessellator = Tessellator.getInstance();
          WorldRenderer vertexbuffer = tessellator.getWorldRenderer();
@@ -482,7 +521,21 @@ public class FontRenderer implements IResourceManagerReloadListener {
          this.setColor(this.red, this.blue, this.green, this.alpha);
          this.posX = x;
          this.posY = y;
-         this.renderStringAtPos(text, dropShadow);
+         this.batchGlyphs = this.gameSettings != null && this.gameSettings.ofFontBatching && !Config.isShaders() && text.length() >= 4;
+         if (this.batchGlyphs && this.glyphBuffer == null) {
+            this.glyphBuffer = new WorldRenderer(GLYPHS_PER_BATCH * 4 * (DefaultVertexFormats.POSITION_TEX.getNextOffset() / 4));
+         }
+         try {
+            this.renderStringAtPos(text, dropShadow);
+            this.flushGlyphs();
+         } finally {
+            this.batchGlyphs = false;
+            if (this.glyphTexture != null) {
+               this.glyphTexture = null;
+               this.glyphBuffer.finishDrawing();
+               this.glyphBuffer.reset();
+            }
+         }
          return (int)this.posX;
       }
    }
@@ -751,6 +804,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    protected void setColor(float p_setColor_1_, float p_setColor_2_, float p_setColor_3_, float p_setColor_4_) {
+      this.flushGlyphs();
       GlStateManager.color(p_setColor_1_, p_setColor_2_, p_setColor_3_, p_setColor_4_);
    }
 

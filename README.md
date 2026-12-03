@@ -36,3 +36,5 @@
 参考 [Gradle 9.9.3](https://docs.gradle.org/9.9.3/release-notes.html)、[Gradle 持续构建](https://docs.gradle.org/current/userguide/continuous_builds.html)、[JetBrains Runtime](https://github.com/JetBrains/JetBrainsRuntime)、[HotswapAgent](https://github.com/HotswapProjects/HotswapAgent/releases/tag/RELEASE-2.0.5) 和 [标准 JVM 类重定义限制](https://docs.oracle.com/en/java/javase/26/docs/specs/jvmti.html)。
 
 详细的 OptiFine 集成行为记录在 [OptiFine-1.8.9.md](docs/OptiFine-1.8.9.md)。
+
+字体批处理、光影回退和性能对比用法见 [渲染性能](docs/render-performance.md)。

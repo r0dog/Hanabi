@@ -203,6 +203,7 @@ public class GameSettings {
    public boolean ofLazyChunkLoading = Config.isSingleProcessor();
    public boolean ofRenderRegions = false;
    public boolean ofSmartAnimations = false;
+   public boolean ofFontBatching;
    public float ofAoLevel = 1.0F;
    public int ofAaLevel = 0;
    public int ofAfLevel = 1;
@@ -1792,6 +1793,10 @@ public class GameSettings {
          this.mc.renderGlobal.loadRenderers();
       }
 
+      if (p_setOptionValueOF_1_ == GameSettings.Options.FONT_BATCHING) {
+         this.ofFontBatching = !this.ofFontBatching;
+      }
+
       if (p_setOptionValueOF_1_ == GameSettings.Options.SMART_ANIMATIONS) {
          this.ofSmartAnimations = !this.ofSmartAnimations;
          this.mc.renderGlobal.loadRenderers();
@@ -2124,6 +2129,11 @@ public class GameSettings {
          return this.ofLazyChunkLoading ? var2 + Lang.getOn() : var2 + Lang.getOff();
       } else if (p_getKeyBindingOF_1_ == GameSettings.Options.RENDER_REGIONS) {
          return this.ofRenderRegions ? var2 + Lang.getOn() : var2 + Lang.getOff();
+      } else if (p_getKeyBindingOF_1_ == GameSettings.Options.FONT_BATCHING) {
+         if (this.ofFontBatching && Config.isShaders()) {
+            return var2 + Lang.get("of.options.FONT_BATCHING.shaderFallback");
+         }
+         return var2 + (this.ofFontBatching ? Lang.getOn() : Lang.getOff());
       } else if (p_getKeyBindingOF_1_ == GameSettings.Options.SMART_ANIMATIONS) {
          return this.ofSmartAnimations ? var2 + Lang.getOn() : var2 + Lang.getOff();
       } else if (p_getKeyBindingOF_1_ == GameSettings.Options.DYNAMIC_FOV) {
@@ -2444,6 +2454,10 @@ public class GameSettings {
                   this.ofRenderRegions = Boolean.valueOf(as[1]);
                }
 
+               if (as[0].equals("ofFontBatching") && as.length >= 2) {
+                  this.ofFontBatching = Boolean.parseBoolean(as[1]);
+               }
+
                if (as[0].equals("ofSmartAnimations") && as.length >= 2) {
                   this.ofSmartAnimations = Boolean.valueOf(as[1]);
                }
@@ -2577,6 +2591,7 @@ public class GameSettings {
          printwriter.println("ofLazyChunkLoading:" + this.ofLazyChunkLoading);
          printwriter.println("ofRenderRegions:" + this.ofRenderRegions);
          printwriter.println("ofSmartAnimations:" + this.ofSmartAnimations);
+         printwriter.println("ofFontBatching:" + this.ofFontBatching);
          printwriter.println("ofDynamicFov:" + this.ofDynamicFov);
          printwriter.println("ofAlternateBlocks:" + this.ofAlternateBlocks);
          printwriter.println("ofDynamicLights:" + this.ofDynamicLights);
@@ -2639,6 +2654,7 @@ public class GameSettings {
       this.ofMipmapType = 0;
       this.ofOcclusionFancy = false;
       this.ofSmartAnimations = false;
+      this.ofFontBatching = false;
       this.ofSmoothFps = false;
       Config.updateAvailableProcessors();
       this.ofSmoothWorld = Config.isSingleProcessor();
@@ -2893,7 +2909,8 @@ public class GameSettings {
       CUSTOM_GUIS("of.options.CUSTOM_GUIS", false, false),
       RENDER_REGIONS("of.options.RENDER_REGIONS", false, false),
       SHOW_GL_ERRORS("of.options.SHOW_GL_ERRORS", false, false),
-      SMART_ANIMATIONS("of.options.SMART_ANIMATIONS", false, false);
+      SMART_ANIMATIONS("of.options.SMART_ANIMATIONS", false, false),
+      FONT_BATCHING("of.options.FONT_BATCHING", false, false);
 
       private final boolean enumFloat;
       private final boolean enumBoolean;
