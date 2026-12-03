@@ -33,4 +33,8 @@ public class ModelHumanoidHead extends ModelSkeletonHead
         this.head.rotateAngleY = this.skeletonHead.rotateAngleY;
         this.head.rotateAngleX = this.skeletonHead.rotateAngleX;
     }
+
+   public ModelRenderer getHead() {
+      return this.head;
+   }
 }

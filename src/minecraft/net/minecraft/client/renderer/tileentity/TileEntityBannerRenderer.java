@@ -148,4 +148,8 @@ public class TileEntityBannerRenderer extends TileEntitySpecialRenderer<TileEnti
         {
         }
     }
+
+   public void setBannerModel(ModelBanner bannerModel) {
+      this.bannerModel = bannerModel;
+   }
 }

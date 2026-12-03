@@ -166,4 +166,8 @@ public class TileEntityEnchantmentTable extends TileEntity implements ITickable,
     {
         return "minecraft:enchanting_table";
     }
+
+   public String getRawCustomName() {
+      return this.customName;
+   }
 }

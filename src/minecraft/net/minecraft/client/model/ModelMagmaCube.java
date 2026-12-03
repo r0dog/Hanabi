@@ -68,4 +68,12 @@ public class ModelMagmaCube extends ModelBase
             this.segments[i].render(scale);
         }
     }
+
+   public ModelRenderer getCore() {
+      return this.core;
+   }
+
+   public ModelRenderer[] getSegments() {
+      return this.segments;
+   }
 }

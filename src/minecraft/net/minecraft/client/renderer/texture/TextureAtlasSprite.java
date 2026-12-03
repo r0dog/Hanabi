@@ -3,430 +3,638 @@ package net.minecraft.client.renderer.texture;
 import com.google.common.collect.Lists;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.util.Iterator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.data.AnimationFrame;
 import net.minecraft.client.resources.data.AnimationMetadataSection;
 import net.minecraft.crash.CrashReport;
 import net.minecraft.crash.CrashReportCategory;
 import net.minecraft.util.ReportedException;
 import net.minecraft.util.ResourceLocation;
+import net.optifine.Config;
+import net.optifine.SmartAnimations;
+import net.optifine.shaders.Shaders;
+import net.optifine.util.CounterInt;
+import net.optifine.util.TextureUtils;
 
-public class TextureAtlasSprite
-{
-    private final String iconName;
-    protected List<int[][]> framesTextureData = Lists.<int[][]>newArrayList();
-    protected int[][] interpolatedFrameData;
-    private AnimationMetadataSection animationMetadata;
-    protected boolean rotated;
-    protected int originX;
-    protected int originY;
-    protected int width;
-    protected int height;
-    private float minU;
-    private float maxU;
-    private float minV;
-    private float maxV;
-    protected int frameCounter;
-    protected int tickCounter;
-    private static String locationNameClock = "builtin/clock";
-    private static String locationNameCompass = "builtin/compass";
+public class TextureAtlasSprite {
+   private final String iconName;
+   protected List<int[][]> framesTextureData = Lists.newArrayList();
+   protected int[][] interpolatedFrameData;
+   private AnimationMetadataSection animationMetadata;
+   protected boolean rotated;
+   protected int originX;
+   protected int originY;
+   protected int width;
+   protected int height;
+   private float minU;
+   private float maxU;
+   private float minV;
+   private float maxV;
+   protected int frameCounter;
+   protected int tickCounter;
+   private static String locationNameClock = "builtin/clock";
+   private static String locationNameCompass = "builtin/compass";
+   private int indexInMap = -1;
+   public float baseU;
+   public float baseV;
+   public int sheetWidth;
+   public int sheetHeight;
+   public int glSpriteTextureId = -1;
+   public TextureAtlasSprite spriteSingle = null;
+   public boolean isSpriteSingle = false;
+   public int mipmapLevels = 0;
+   public TextureAtlasSprite spriteNormal = null;
+   public TextureAtlasSprite spriteSpecular = null;
+   public boolean isShadersSprite = false;
+   public boolean isEmissive = false;
+   public TextureAtlasSprite spriteEmissive = null;
+   private int animationIndex = -1;
+   private boolean animationActive = false;
 
-    protected TextureAtlasSprite(String spriteName)
-    {
-        this.iconName = spriteName;
-    }
+   private TextureAtlasSprite(String p_i7_1_, boolean p_i7_2_) {
+      this.iconName = p_i7_1_;
+      this.isSpriteSingle = p_i7_2_;
+   }
 
-    protected static TextureAtlasSprite makeAtlasSprite(ResourceLocation spriteResourceLocation)
-    {
-        String s = spriteResourceLocation.toString();
-        return (TextureAtlasSprite)(locationNameClock.equals(s) ? new TextureClock(s) : (locationNameCompass.equals(s) ? new TextureCompass(s) : new TextureAtlasSprite(s)));
-    }
+   public TextureAtlasSprite(String p_i1282_1_) {
+      this.iconName = p_i1282_1_;
+      if (Config.isMultiTexture()) {
+         this.spriteSingle = new TextureAtlasSprite(this.getIconName() + ".spriteSingle", true);
+      }
+   }
 
-    public static void setLocationNameClock(String clockName)
-    {
-        locationNameClock = clockName;
-    }
+   protected static TextureAtlasSprite makeAtlasSprite(ResourceLocation spriteResourceLocation) {
+      String s = spriteResourceLocation.toString();
+      return (TextureAtlasSprite)(locationNameClock.equals(s)
+         ? new TextureClock(s)
+         : (locationNameCompass.equals(s) ? new TextureCompass(s) : new TextureAtlasSprite(s)));
+   }
 
-    public static void setLocationNameCompass(String compassName)
-    {
-        locationNameCompass = compassName;
-    }
+   public static void setLocationNameClock(String clockName) {
+      locationNameClock = clockName;
+   }
 
-    public void initSprite(int inX, int inY, int originInX, int originInY, boolean rotatedIn)
-    {
-        this.originX = originInX;
-        this.originY = originInY;
-        this.rotated = rotatedIn;
-        float f = (float)(0.009999999776482582D / (double)inX);
-        float f1 = (float)(0.009999999776482582D / (double)inY);
-        this.minU = (float)originInX / (float)((double)inX) + f;
-        this.maxU = (float)(originInX + this.width) / (float)((double)inX) - f;
-        this.minV = (float)originInY / (float)inY + f1;
-        this.maxV = (float)(originInY + this.height) / (float)inY - f1;
-    }
+   public static void setLocationNameCompass(String compassName) {
+      locationNameCompass = compassName;
+   }
 
-    public void copyFrom(TextureAtlasSprite atlasSpirit)
-    {
-        this.originX = atlasSpirit.originX;
-        this.originY = atlasSpirit.originY;
-        this.width = atlasSpirit.width;
-        this.height = atlasSpirit.height;
-        this.rotated = atlasSpirit.rotated;
-        this.minU = atlasSpirit.minU;
-        this.maxU = atlasSpirit.maxU;
-        this.minV = atlasSpirit.minV;
-        this.maxV = atlasSpirit.maxV;
-    }
+   public void initSprite(int inX, int inY, int originInX, int originInY, boolean rotatedIn) {
+      this.originX = originInX;
+      this.originY = originInY;
+      this.rotated = rotatedIn;
+      float f = (float)(0.01F / (double)inX);
+      float f1 = (float)(0.01F / (double)inY);
+      this.minU = (float)originInX / (float)((double)inX) + f;
+      this.maxU = (float)(originInX + this.width) / (float)((double)inX) - f;
+      this.minV = (float)originInY / (float)inY + f1;
+      this.maxV = (float)(originInY + this.height) / (float)inY - f1;
+      this.baseU = Math.min(this.minU, this.maxU);
+      this.baseV = Math.min(this.minV, this.maxV);
+      if (this.spriteSingle != null) {
+         this.spriteSingle.initSprite(this.width, this.height, 0, 0, false);
+      }
 
-    /**
-     * Returns the X position of this icon on its texture sheet, in pixels.
-     */
-    public int getOriginX()
-    {
-        return this.originX;
-    }
+      if (this.spriteNormal != null) {
+         this.spriteNormal.copyFrom(this);
+      }
 
-    /**
-     * Returns the Y position of this icon on its texture sheet, in pixels.
-     */
-    public int getOriginY()
-    {
-        return this.originY;
-    }
+      if (this.spriteSpecular != null) {
+         this.spriteSpecular.copyFrom(this);
+      }
+   }
 
-    /**
-     * Returns the width of the icon, in pixels.
-     */
-    public int getIconWidth()
-    {
-        return this.width;
-    }
+   public void copyFrom(TextureAtlasSprite atlasSpirit) {
+      this.originX = atlasSpirit.originX;
+      this.originY = atlasSpirit.originY;
+      this.width = atlasSpirit.width;
+      this.height = atlasSpirit.height;
+      this.rotated = atlasSpirit.rotated;
+      this.minU = atlasSpirit.minU;
+      this.maxU = atlasSpirit.maxU;
+      this.minV = atlasSpirit.minV;
+      this.maxV = atlasSpirit.maxV;
+      if (atlasSpirit != Config.getTextureMap().getMissingSprite()) {
+         this.indexInMap = atlasSpirit.indexInMap;
+      }
 
-    /**
-     * Returns the height of the icon, in pixels.
-     */
-    public int getIconHeight()
-    {
-        return this.height;
-    }
+      this.baseU = atlasSpirit.baseU;
+      this.baseV = atlasSpirit.baseV;
+      this.sheetWidth = atlasSpirit.sheetWidth;
+      this.sheetHeight = atlasSpirit.sheetHeight;
+      this.glSpriteTextureId = atlasSpirit.glSpriteTextureId;
+      this.mipmapLevels = atlasSpirit.mipmapLevels;
+      if (this.spriteSingle != null) {
+         this.spriteSingle.initSprite(this.width, this.height, 0, 0, false);
+      }
 
-    /**
-     * Returns the minimum U coordinate to use when rendering with this icon.
-     */
-    public float getMinU()
-    {
-        return this.minU;
-    }
+      this.animationIndex = atlasSpirit.animationIndex;
+   }
 
-    /**
-     * Returns the maximum U coordinate to use when rendering with this icon.
-     */
-    public float getMaxU()
-    {
-        return this.maxU;
-    }
+   public int getOriginX() {
+      return this.originX;
+   }
 
-    /**
-     * Gets a U coordinate on the icon. 0 returns uMin and 16 returns uMax. Other arguments return in-between values.
-     */
-    public float getInterpolatedU(double u)
-    {
-        float f = this.maxU - this.minU;
-        return this.minU + f * (float)u / 16.0F;
-    }
+   public int getOriginY() {
+      return this.originY;
+   }
 
-    /**
-     * Returns the minimum V coordinate to use when rendering with this icon.
-     */
-    public float getMinV()
-    {
-        return this.minV;
-    }
+   public int getIconWidth() {
+      return this.width;
+   }
 
-    /**
-     * Returns the maximum V coordinate to use when rendering with this icon.
-     */
-    public float getMaxV()
-    {
-        return this.maxV;
-    }
+   public int getIconHeight() {
+      return this.height;
+   }
 
-    /**
-     * Gets a V coordinate on the icon. 0 returns vMin and 16 returns vMax. Other arguments return in-between values.
-     */
-    public float getInterpolatedV(double v)
-    {
-        float f = this.maxV - this.minV;
-        return this.minV + f * ((float)v / 16.0F);
-    }
+   public float getMinU() {
+      return this.minU;
+   }
 
-    public String getIconName()
-    {
-        return this.iconName;
-    }
+   public float getMaxU() {
+      return this.maxU;
+   }
 
-    public void updateAnimation()
-    {
-        ++this.tickCounter;
+   public float getInterpolatedU(double u) {
+      float f = this.maxU - this.minU;
+      return this.minU + f * (float)u / 16.0F;
+   }
 
-        if (this.tickCounter >= this.animationMetadata.getFrameTimeSingle(this.frameCounter))
-        {
+   public float getMinV() {
+      return this.minV;
+   }
+
+   public float getMaxV() {
+      return this.maxV;
+   }
+
+   public float getInterpolatedV(double v) {
+      float f = this.maxV - this.minV;
+      return this.minV + f * ((float)v / 16.0F);
+   }
+
+   public String getIconName() {
+      return this.iconName;
+   }
+
+   public void updateAnimation() {
+      if (this.animationMetadata != null) {
+         this.animationActive = SmartAnimations.isActive() ? SmartAnimations.isSpriteRendered(this.animationIndex) : true;
+         this.tickCounter++;
+         if (this.tickCounter >= this.animationMetadata.getFrameTimeSingle(this.frameCounter)) {
             int i = this.animationMetadata.getFrameIndex(this.frameCounter);
             int j = this.animationMetadata.getFrameCount() == 0 ? this.framesTextureData.size() : this.animationMetadata.getFrameCount();
             this.frameCounter = (this.frameCounter + 1) % j;
             this.tickCounter = 0;
             int k = this.animationMetadata.getFrameIndex(this.frameCounter);
-
-            if (i != k && k >= 0 && k < this.framesTextureData.size())
-            {
-                TextureUtil.uploadTextureMipmap((int[][])this.framesTextureData.get(k), this.width, this.height, this.originX, this.originY, false, false);
+            boolean texBlur = false;
+            boolean texClamp = this.isSpriteSingle;
+            if (!this.animationActive) {
+               return;
             }
-        }
-        else if (this.animationMetadata.isInterpolate())
-        {
+
+            if (i != k && k >= 0 && k < this.framesTextureData.size()) {
+               TextureUtil.uploadTextureMipmap(
+                  this.framesTextureData.get(k), this.width, this.height, this.originX, this.originY, texBlur, texClamp
+               );
+            }
+         } else if (this.animationMetadata.isInterpolate()) {
+            if (!this.animationActive) {
+               return;
+            }
+
             this.updateAnimationInterpolated();
-        }
-    }
+         }
+      }
+   }
 
-    private void updateAnimationInterpolated()
-    {
-        double d0 = 1.0D - (double)this.tickCounter / (double)this.animationMetadata.getFrameTimeSingle(this.frameCounter);
-        int i = this.animationMetadata.getFrameIndex(this.frameCounter);
-        int j = this.animationMetadata.getFrameCount() == 0 ? this.framesTextureData.size() : this.animationMetadata.getFrameCount();
-        int k = this.animationMetadata.getFrameIndex((this.frameCounter + 1) % j);
+   private void updateAnimationInterpolated() {
+      double d0 = 1.0 - (double)this.tickCounter / (double)this.animationMetadata.getFrameTimeSingle(this.frameCounter);
+      int i = this.animationMetadata.getFrameIndex(this.frameCounter);
+      int j = this.animationMetadata.getFrameCount() == 0 ? this.framesTextureData.size() : this.animationMetadata.getFrameCount();
+      int k = this.animationMetadata.getFrameIndex((this.frameCounter + 1) % j);
+      if (i != k && k >= 0 && k < this.framesTextureData.size()) {
+         int[][] aint = this.framesTextureData.get(i);
+         int[][] aint1 = this.framesTextureData.get(k);
+         if (this.interpolatedFrameData == null || this.interpolatedFrameData.length != aint.length) {
+            this.interpolatedFrameData = new int[aint.length][];
+         }
 
-        if (i != k && k >= 0 && k < this.framesTextureData.size())
-        {
-            int[][] aint = (int[][])this.framesTextureData.get(i);
-            int[][] aint1 = (int[][])this.framesTextureData.get(k);
-
-            if (this.interpolatedFrameData == null || this.interpolatedFrameData.length != aint.length)
-            {
-                this.interpolatedFrameData = new int[aint.length][];
+         for (int l = 0; l < aint.length; l++) {
+            if (this.interpolatedFrameData[l] == null) {
+               this.interpolatedFrameData[l] = new int[aint[l].length];
             }
 
-            for (int l = 0; l < aint.length; ++l)
-            {
-                if (this.interpolatedFrameData[l] == null)
-                {
-                    this.interpolatedFrameData[l] = new int[aint[l].length];
-                }
+            if (l < aint1.length && aint1[l].length == aint[l].length) {
+               for (int i1 = 0; i1 < aint[l].length; i1++) {
+                  int j1 = aint[l][i1];
+                  int k1 = aint1[l][i1];
+                  int l1 = (int)((double)((j1 & 0xFF0000) >> 16) * d0 + (double)((k1 & 0xFF0000) >> 16) * (1.0 - d0));
+                  int i2 = (int)((double)((j1 & 0xFF00) >> 8) * d0 + (double)((k1 & 0xFF00) >> 8) * (1.0 - d0));
+                  int j2 = (int)((double)(j1 & 0xFF) * d0 + (double)(k1 & 0xFF) * (1.0 - d0));
+                  this.interpolatedFrameData[l][i1] = j1 & 0xFF000000 | l1 << 16 | i2 << 8 | j2;
+               }
+            }
+         }
 
-                if (l < aint1.length && aint1[l].length == aint[l].length)
-                {
-                    for (int i1 = 0; i1 < aint[l].length; ++i1)
-                    {
-                        int j1 = aint[l][i1];
-                        int k1 = aint1[l][i1];
-                        int l1 = (int)((double)((j1 & 16711680) >> 16) * d0 + (double)((k1 & 16711680) >> 16) * (1.0D - d0));
-                        int i2 = (int)((double)((j1 & 65280) >> 8) * d0 + (double)((k1 & 65280) >> 8) * (1.0D - d0));
-                        int j2 = (int)((double)(j1 & 255) * d0 + (double)(k1 & 255) * (1.0D - d0));
-                        this.interpolatedFrameData[l][i1] = j1 & -16777216 | l1 << 16 | i2 << 8 | j2;
-                    }
-                }
+         TextureUtil.uploadTextureMipmap(this.interpolatedFrameData, this.width, this.height, this.originX, this.originY, false, false);
+      }
+   }
+
+   public int[][] getFrameTextureData(int index) {
+      return this.framesTextureData.get(index);
+   }
+
+   public int getFrameCount() {
+      return this.framesTextureData.size();
+   }
+
+   public void setIconWidth(int newWidth) {
+      this.width = newWidth;
+      if (this.spriteSingle != null) {
+         this.spriteSingle.setIconWidth(this.width);
+      }
+   }
+
+   public void setIconHeight(int newHeight) {
+      this.height = newHeight;
+      if (this.spriteSingle != null) {
+         this.spriteSingle.setIconHeight(this.height);
+      }
+   }
+
+   public void loadSprite(BufferedImage[] images, AnimationMetadataSection meta) throws IOException {
+      this.resetSprite();
+      int i = images[0].getWidth();
+      int j = images[0].getHeight();
+      this.width = i;
+      this.height = j;
+      if (this.spriteSingle != null) {
+         this.spriteSingle.width = this.width;
+         this.spriteSingle.height = this.height;
+      }
+
+      int[][] aint = new int[images.length][];
+
+      for (int k = 0; k < images.length; k++) {
+         BufferedImage bufferedimage = images[k];
+         if (bufferedimage != null) {
+            if (this.width >> k != bufferedimage.getWidth()) {
+               bufferedimage = TextureUtils.scaleImage(bufferedimage, this.width >> k);
             }
 
-            TextureUtil.uploadTextureMipmap(this.interpolatedFrameData, this.width, this.height, this.originX, this.originY, false, false);
-        }
-    }
-
-    public int[][] getFrameTextureData(int index)
-    {
-        return (int[][])this.framesTextureData.get(index);
-    }
-
-    public int getFrameCount()
-    {
-        return this.framesTextureData.size();
-    }
-
-    public void setIconWidth(int newWidth)
-    {
-        this.width = newWidth;
-    }
-
-    public void setIconHeight(int newHeight)
-    {
-        this.height = newHeight;
-    }
-
-    public void loadSprite(BufferedImage[] images, AnimationMetadataSection meta) throws IOException
-    {
-        this.resetSprite();
-        int i = images[0].getWidth();
-        int j = images[0].getHeight();
-        this.width = i;
-        this.height = j;
-        int[][] aint = new int[images.length][];
-
-        for (int k = 0; k < images.length; ++k)
-        {
-            BufferedImage bufferedimage = images[k];
-
-            if (bufferedimage != null)
-            {
-                if (k > 0 && (bufferedimage.getWidth() != i >> k || bufferedimage.getHeight() != j >> k))
-                {
-                    throw new RuntimeException(String.format("Unable to load miplevel: %d, image is size: %dx%d, expected %dx%d", new Object[] {Integer.valueOf(k), Integer.valueOf(bufferedimage.getWidth()), Integer.valueOf(bufferedimage.getHeight()), Integer.valueOf(i >> k), Integer.valueOf(j >> k)}));
-                }
-
-                aint[k] = new int[bufferedimage.getWidth() * bufferedimage.getHeight()];
-                bufferedimage.getRGB(0, 0, bufferedimage.getWidth(), bufferedimage.getHeight(), aint[k], 0, bufferedimage.getWidth());
-            }
-        }
-
-        if (meta == null)
-        {
-            if (j != i)
-            {
-                throw new RuntimeException("broken aspect ratio and not an animation");
+            if (k > 0 && (bufferedimage.getWidth() != i >> k || bufferedimage.getHeight() != j >> k)) {
+               throw new RuntimeException(
+                  String.format(
+                     "Unable to load miplevel: %d, image is size: %dx%d, expected %dx%d",
+                     k,
+                     bufferedimage.getWidth(),
+                     bufferedimage.getHeight(),
+                     i >> k,
+                     j >> k
+                  )
+               );
             }
 
-            this.framesTextureData.add(aint);
-        }
-        else
-        {
-            int j1 = j / i;
-            int k1 = i;
-            int l = i;
-            this.height = this.width;
+            aint[k] = new int[bufferedimage.getWidth() * bufferedimage.getHeight()];
+            bufferedimage.getRGB(0, 0, bufferedimage.getWidth(), bufferedimage.getHeight(), aint[k], 0, bufferedimage.getWidth());
+         }
+      }
 
-            if (meta.getFrameCount() > 0)
-            {
-                Iterator iterator = meta.getFrameIndexSet().iterator();
+      if (meta == null) {
+         if (j != i) {
+            throw new RuntimeException("broken aspect ratio and not an animation");
+         }
 
-                while (iterator.hasNext())
-                {
-                    int i1 = ((Integer)iterator.next()).intValue();
+         this.framesTextureData.add(aint);
+      } else {
+         int j1 = j / i;
+         int k1 = i;
+         int l = i;
+         this.height = this.width;
+         if (meta.getFrameCount() > 0) {
+            for (int i1 : meta.getFrameIndexSet()) {
+               if (i1 >= j1) {
+                  throw new RuntimeException("invalid frameindex " + i1);
+               }
 
-                    if (i1 >= j1)
-                    {
-                        throw new RuntimeException("invalid frameindex " + i1);
-                    }
-
-                    this.allocateFrameTextureData(i1);
-                    this.framesTextureData.set(i1, getFrameTextureData(aint, k1, l, i1));
-                }
-
-                this.animationMetadata = meta;
+               this.allocateFrameTextureData(i1);
+               this.framesTextureData.set(i1, getFrameTextureData(aint, k1, l, i1));
             }
-            else
-            {
-                List<AnimationFrame> list = Lists.<AnimationFrame>newArrayList();
 
-                for (int l1 = 0; l1 < j1; ++l1)
-                {
-                    this.framesTextureData.add(getFrameTextureData(aint, k1, l, l1));
-                    list.add(new AnimationFrame(l1, -1));
-                }
+            this.animationMetadata = meta;
+         } else {
+            List<AnimationFrame> list = Lists.newArrayList();
 
-                this.animationMetadata = new AnimationMetadataSection(list, this.width, this.height, meta.getFrameTime(), meta.isInterpolate());
+            for (int l1 = 0; l1 < j1; l1++) {
+               this.framesTextureData.add(getFrameTextureData(aint, k1, l, l1));
+               list.add(new AnimationFrame(l1, -1));
             }
-        }
-    }
 
-    public void generateMipmaps(int level)
-    {
-        List<int[][]> list = Lists.<int[][]>newArrayList();
+            this.animationMetadata = new AnimationMetadataSection(
+               list, this.width, this.height, meta.getFrameTime(), meta.isInterpolate()
+            );
+         }
+      }
 
-        for (int i = 0; i < this.framesTextureData.size(); ++i)
-        {
-            final int[][] aint = (int[][])this.framesTextureData.get(i);
+      if (!this.isShadersSprite) {
+         if (Config.isShaders()) {
+            this.loadShadersSprites();
+         }
 
-            if (aint != null)
-            {
-                try
-                {
-                    list.add(TextureUtil.generateMipmapData(level, this.width, aint));
-                }
-                catch (Throwable throwable)
-                {
-                    CrashReport crashreport = CrashReport.makeCrashReport(throwable, "Generating mipmaps for frame");
-                    CrashReportCategory crashreportcategory = crashreport.makeCategory("Frame being iterated");
-                    crashreportcategory.addCrashSection("Frame index", Integer.valueOf(i));
-                    crashreportcategory.addCrashSectionCallable("Frame sizes", new Callable<String>()
-                    {
-                        public String call() throws Exception
-                        {
-                            StringBuilder stringbuilder = new StringBuilder();
+         for (int x = 0; x < this.framesTextureData.size(); x++) {
+            int[][] datas = this.framesTextureData.get(x);
+            if (datas != null && !this.iconName.startsWith("minecraft:blocks/leaves_")) {
+               for (int di = 0; di < datas.length; di++) {
+                  int[] data = datas[di];
+                  this.fixTransparentColor(data);
+               }
+            }
+         }
 
-                            for (int[] aint1 : aint)
-                            {
-                                if (stringbuilder.length() > 0)
-                                {
-                                    stringbuilder.append(", ");
-                                }
+         if (this.spriteSingle != null) {
+            this.spriteSingle.loadSprite(images, meta);
+         }
+      }
+   }
 
-                                stringbuilder.append(aint1 == null ? "null" : Integer.valueOf(aint1.length));
-                            }
+   public void generateMipmaps(int level) {
+      List<int[][]> list = Lists.newArrayList();
 
-                            return stringbuilder.toString();
+      for (int i = 0; i < this.framesTextureData.size(); i++) {
+         final int[][] aint = this.framesTextureData.get(i);
+         if (aint != null) {
+            try {
+               list.add(TextureUtil.generateMipmapData(level, this.width, aint));
+            } catch (Throwable var8) {
+               CrashReport crashreport = CrashReport.makeCrashReport(var8, "Generating mipmaps for frame");
+               CrashReportCategory crashreportcategory = crashreport.makeCategory("Frame being iterated");
+               crashreportcategory.addCrashSection("Frame index", i);
+               crashreportcategory.addCrashSectionCallable("Frame sizes", new Callable<String>() {
+                  public String call() throws Exception {
+                     StringBuilder stringbuilder = new StringBuilder();
+
+                     for (int[] aint1 : aint) {
+                        if (stringbuilder.length() > 0) {
+                           stringbuilder.append(", ");
                         }
-                    });
-                    throw new ReportedException(crashreport);
-                }
+
+                        stringbuilder.append(aint1 == null ? "null" : aint1.length);
+                     }
+
+                     return stringbuilder.toString();
+                  }
+               });
+               throw new ReportedException(crashreport);
             }
-        }
+         }
+      }
 
-        this.setFramesTextureData(list);
-    }
+      this.setFramesTextureData(list);
+      if (this.spriteSingle != null) {
+         this.spriteSingle.generateMipmaps(level);
+      }
+   }
 
-    private void allocateFrameTextureData(int index)
-    {
-        if (this.framesTextureData.size() <= index)
-        {
-            for (int i = this.framesTextureData.size(); i <= index; ++i)
-            {
-                this.framesTextureData.add((int[][])null);
+   private void allocateFrameTextureData(int index) {
+      if (this.framesTextureData.size() <= index) {
+         for (int i = this.framesTextureData.size(); i <= index; i++) {
+            this.framesTextureData.add((int[][])null);
+         }
+      }
+
+      if (this.spriteSingle != null) {
+         this.spriteSingle.allocateFrameTextureData(index);
+      }
+   }
+
+   private static int[][] getFrameTextureData(int[][] data, int rows, int columns, int p_147962_3_) {
+      int[][] aint = new int[data.length][];
+
+      for (int i = 0; i < data.length; i++) {
+         int[] aint1 = data[i];
+         if (aint1 != null) {
+            aint[i] = new int[(rows >> i) * (columns >> i)];
+            System.arraycopy(aint1, p_147962_3_ * aint[i].length, aint[i], 0, aint[i].length);
+         }
+      }
+
+      return aint;
+   }
+
+   public void clearFramesTextureData() {
+      this.framesTextureData.clear();
+      if (this.spriteSingle != null) {
+         this.spriteSingle.clearFramesTextureData();
+      }
+   }
+
+   public boolean hasAnimationMetadata() {
+      return this.animationMetadata != null;
+   }
+
+   public void setFramesTextureData(List<int[][]> newFramesTextureData) {
+      this.framesTextureData = newFramesTextureData;
+      if (this.spriteSingle != null) {
+         this.spriteSingle.setFramesTextureData(newFramesTextureData);
+      }
+   }
+
+   private void resetSprite() {
+      this.animationMetadata = null;
+      this.setFramesTextureData(Lists.newArrayList());
+      this.frameCounter = 0;
+      this.tickCounter = 0;
+      if (this.spriteSingle != null) {
+         this.spriteSingle.resetSprite();
+      }
+   }
+
+   @Override
+   public String toString() {
+      return "TextureAtlasSprite{name='"
+         + this.iconName
+         + '\''
+         + ", frameCount="
+         + this.framesTextureData.size()
+         + ", rotated="
+         + this.rotated
+         + ", x="
+         + this.originX
+         + ", y="
+         + this.originY
+         + ", height="
+         + this.height
+         + ", width="
+         + this.width
+         + ", u0="
+         + this.minU
+         + ", u1="
+         + this.maxU
+         + ", v0="
+         + this.minV
+         + ", v1="
+         + this.maxV
+         + '}';
+   }
+
+   public boolean hasCustomLoader(IResourceManager p_hasCustomLoader_1_, ResourceLocation p_hasCustomLoader_2_) {
+      return false;
+   }
+
+   public boolean load(IResourceManager p_load_1_, ResourceLocation p_load_2_) {
+      return true;
+   }
+
+   public int getIndexInMap() {
+      return this.indexInMap;
+   }
+
+   public void setIndexInMap(int p_setIndexInMap_1_) {
+      this.indexInMap = p_setIndexInMap_1_;
+   }
+
+   public void updateIndexInMap(CounterInt p_updateIndexInMap_1_) {
+      if (this.indexInMap < 0) {
+         this.indexInMap = p_updateIndexInMap_1_.nextValue();
+      }
+   }
+
+   public int getAnimationIndex() {
+      return this.animationIndex;
+   }
+
+   public void setAnimationIndex(int p_setAnimationIndex_1_) {
+      this.animationIndex = p_setAnimationIndex_1_;
+      if (this.spriteNormal != null) {
+         this.spriteNormal.setAnimationIndex(p_setAnimationIndex_1_);
+      }
+
+      if (this.spriteSpecular != null) {
+         this.spriteSpecular.setAnimationIndex(p_setAnimationIndex_1_);
+      }
+   }
+
+   public boolean isAnimationActive() {
+      return this.animationActive;
+   }
+
+   private void fixTransparentColor(int[] p_fixTransparentColor_1_) {
+      if (p_fixTransparentColor_1_ != null) {
+         long redSum = 0L;
+         long greenSum = 0L;
+         long blueSum = 0L;
+         long count = 0L;
+
+         for (int i = 0; i < p_fixTransparentColor_1_.length; i++) {
+            int col = p_fixTransparentColor_1_[i];
+            int alpha = col >> 24 & 0xFF;
+            if (alpha >= 16) {
+               int red = col >> 16 & 0xFF;
+               int green = col >> 8 & 0xFF;
+               int blue = col & 0xFF;
+               redSum += (long)red;
+               greenSum += (long)green;
+               blueSum += (long)blue;
+               count++;
             }
-        }
-    }
+         }
 
-    private static int[][] getFrameTextureData(int[][] data, int rows, int columns, int p_147962_3_)
-    {
-        int[][] aint = new int[data.length][];
+         if (count > 0L) {
+            int redAvg = (int)(redSum / count);
+            int greenAvg = (int)(greenSum / count);
+            int blueAvg = (int)(blueSum / count);
+            int colAvg = redAvg << 16 | greenAvg << 8 | blueAvg;
 
-        for (int i = 0; i < data.length; ++i)
-        {
-            int[] aint1 = data[i];
-
-            if (aint1 != null)
-            {
-                aint[i] = new int[(rows >> i) * (columns >> i)];
-                System.arraycopy(aint1, p_147962_3_ * aint[i].length, aint[i], 0, aint[i].length);
+            for (int ix = 0; ix < p_fixTransparentColor_1_.length; ix++) {
+               int col = p_fixTransparentColor_1_[ix];
+               int alpha = col >> 24 & 0xFF;
+               if (alpha <= 16) {
+                  p_fixTransparentColor_1_[ix] = colAvg;
+               }
             }
-        }
+         }
+      }
+   }
 
-        return aint;
-    }
+   public double getSpriteU16(float p_getSpriteU16_1_) {
+      float dU = this.maxU - this.minU;
+      return (double)((p_getSpriteU16_1_ - this.minU) / dU * 16.0F);
+   }
 
-    public void clearFramesTextureData()
-    {
-        this.framesTextureData.clear();
-    }
+   public double getSpriteV16(float p_getSpriteV16_1_) {
+      float dV = this.maxV - this.minV;
+      return (double)((p_getSpriteV16_1_ - this.minV) / dV * 16.0F);
+   }
 
-    public boolean hasAnimationMetadata()
-    {
-        return this.animationMetadata != null;
-    }
+   public void bindSpriteTexture() {
+      if (this.glSpriteTextureId < 0) {
+         this.glSpriteTextureId = TextureUtil.glGenTextures();
+         TextureUtil.allocateTextureImpl(this.glSpriteTextureId, this.mipmapLevels, this.width, this.height);
+         TextureUtils.applyAnisotropicLevel();
+      }
 
-    public void setFramesTextureData(List<int[][]> newFramesTextureData)
-    {
-        this.framesTextureData = newFramesTextureData;
-    }
+      TextureUtils.bindTexture(this.glSpriteTextureId);
+   }
 
-    private void resetSprite()
-    {
-        this.animationMetadata = null;
-        this.setFramesTextureData(Lists.<int[][]>newArrayList());
-        this.frameCounter = 0;
-        this.tickCounter = 0;
-    }
+   public void deleteSpriteTexture() {
+      if (this.glSpriteTextureId >= 0) {
+         TextureUtil.deleteTexture(this.glSpriteTextureId);
+         this.glSpriteTextureId = -1;
+      }
+   }
 
-    public String toString()
-    {
-        return "TextureAtlasSprite{name=\'" + this.iconName + '\'' + ", frameCount=" + this.framesTextureData.size() + ", rotated=" + this.rotated + ", x=" + this.originX + ", y=" + this.originY + ", height=" + this.height + ", width=" + this.width + ", u0=" + this.minU + ", u1=" + this.maxU + ", v0=" + this.minV + ", v1=" + this.maxV + '}';
-    }
+   public float toSingleU(float p_toSingleU_1_) {
+      p_toSingleU_1_ -= this.baseU;
+      float ku = (float)this.sheetWidth / (float)this.width;
+      return p_toSingleU_1_ * ku;
+   }
+
+   public float toSingleV(float p_toSingleV_1_) {
+      p_toSingleV_1_ -= this.baseV;
+      float kv = (float)this.sheetHeight / (float)this.height;
+      return p_toSingleV_1_ * kv;
+   }
+
+   public List<int[][]> getFramesTextureData() {
+      List<int[][]> datas = new ArrayList<>();
+      datas.addAll(this.framesTextureData);
+      return datas;
+   }
+
+   public AnimationMetadataSection getAnimationMetadata() {
+      return this.animationMetadata;
+   }
+
+   public void setAnimationMetadata(AnimationMetadataSection p_setAnimationMetadata_1_) {
+      this.animationMetadata = p_setAnimationMetadata_1_;
+   }
+
+   private void loadShadersSprites() {
+      if (Shaders.configNormalMap) {
+         String nameNormal = this.iconName + "_n";
+         ResourceLocation locNormal = new ResourceLocation(nameNormal);
+         locNormal = Config.getTextureMap().completeResourceLocation(locNormal);
+         if (Config.hasResource(locNormal)) {
+            this.spriteNormal = new TextureAtlasSprite(nameNormal);
+            this.spriteNormal.isShadersSprite = true;
+            this.spriteNormal.copyFrom(this);
+            this.spriteNormal.generateMipmaps(this.mipmapLevels);
+         }
+      }
+
+      if (Shaders.configSpecularMap) {
+         String nameSpecular = this.iconName + "_s";
+         ResourceLocation locSpecular = new ResourceLocation(nameSpecular);
+         locSpecular = Config.getTextureMap().completeResourceLocation(locSpecular);
+         if (Config.hasResource(locSpecular)) {
+            this.spriteSpecular = new TextureAtlasSprite(nameSpecular);
+            this.spriteSpecular.isShadersSprite = true;
+            this.spriteSpecular.copyFrom(this);
+            this.spriteSpecular.generateMipmaps(this.mipmapLevels);
+         }
+      }
+   }
 }

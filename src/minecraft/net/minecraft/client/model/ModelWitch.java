@@ -60,4 +60,12 @@ public class ModelWitch extends ModelVillager
             this.villagerNose.offsetY = 0.1875F;
         }
     }
+
+   public ModelRenderer getField_82901_h() {
+      return this.field_82901_h;
+   }
+
+   public ModelRenderer getWitchHat() {
+      return this.witchHat;
+   }
 }

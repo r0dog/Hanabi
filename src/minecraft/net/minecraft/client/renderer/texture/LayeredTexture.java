@@ -8,48 +8,49 @@ import java.io.InputStream;
 import java.util.List;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.util.ResourceLocation;
+import net.optifine.Config;
+import net.optifine.shaders.ShadersTex;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-public class LayeredTexture extends AbstractTexture
-{
-    private static final Logger logger = LogManager.getLogger();
-    public final List<String> layeredTextureNames;
+public class LayeredTexture extends AbstractTexture {
+   private static final Logger logger = LogManager.getLogger();
+   public final List<String> layeredTextureNames;
+   private ResourceLocation textureLocation;
 
-    public LayeredTexture(String... textureNames)
-    {
-        this.layeredTextureNames = Lists.newArrayList(textureNames);
-    }
+   public LayeredTexture(String... p_i1274_1_) {
+      this.layeredTextureNames = Lists.newArrayList(p_i1274_1_);
+      if (p_i1274_1_.length > 0 && p_i1274_1_[0] != null) {
+         this.textureLocation = new ResourceLocation(p_i1274_1_[0]);
+      }
+   }
 
-    public void loadTexture(IResourceManager resourceManager) throws IOException
-    {
-        this.deleteGlTexture();
-        BufferedImage bufferedimage = null;
+   @Override
+   public void loadTexture(IResourceManager resourceManager) throws IOException {
+      this.deleteGlTexture();
+      BufferedImage bufferedimage = null;
 
-        try
-        {
-            for (String s : this.layeredTextureNames)
-            {
-                if (s != null)
-                {
-                    InputStream inputstream = resourceManager.getResource(new ResourceLocation(s)).getInputStream();
-                    BufferedImage bufferedimage1 = TextureUtil.readBufferedImage(inputstream);
+      try {
+         for (String s : this.layeredTextureNames) {
+            if (s != null) {
+               InputStream inputstream = resourceManager.getResource(new ResourceLocation(s)).getInputStream();
+               BufferedImage bufferedimage1 = TextureUtil.readBufferedImage(inputstream);
+               if (bufferedimage == null) {
+                  bufferedimage = new BufferedImage(bufferedimage1.getWidth(), bufferedimage1.getHeight(), 2);
+               }
 
-                    if (bufferedimage == null)
-                    {
-                        bufferedimage = new BufferedImage(bufferedimage1.getWidth(), bufferedimage1.getHeight(), 2);
-                    }
-
-                    bufferedimage.getGraphics().drawImage(bufferedimage1, 0, 0, (ImageObserver)null);
-                }
+               bufferedimage.getGraphics().drawImage(bufferedimage1, 0, 0, (ImageObserver)null);
             }
-        }
-        catch (IOException ioexception)
-        {
-            logger.error((String)"Couldn\'t load layered image", (Throwable)ioexception);
-            return;
-        }
+         }
+      } catch (IOException var7) {
+         logger.error("Couldn't load layered image", var7);
+         return;
+      }
 
-        TextureUtil.uploadTextureImage(this.getGlTextureId(), bufferedimage);
-    }
+      if (Config.isShaders()) {
+         ShadersTex.loadSimpleTexture(this.getGlTextureId(), bufferedimage, false, false, resourceManager, this.textureLocation, this.getMultiTexID());
+      } else {
+         TextureUtil.uploadTextureImage(this.getGlTextureId(), bufferedimage);
+      }
+   }
 }

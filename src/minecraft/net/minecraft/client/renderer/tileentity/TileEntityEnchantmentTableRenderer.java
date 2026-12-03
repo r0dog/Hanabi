@@ -65,4 +65,8 @@ public class TileEntityEnchantmentTableRenderer extends TileEntitySpecialRendere
         this.field_147541_c.render((Entity)null, f, f3, f4, f5, 0.0F, 0.0625F);
         GlStateManager.popMatrix();
     }
+
+   public void setBookModel(ModelBook field_147541_c) {
+      this.field_147541_c = field_147541_c;
+   }
 }

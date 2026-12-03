@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.MovingSoundMinecart;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.network.NetHandlerPlayClient;
-import net.minecraft.client.particle.EntityFirework;
+import net.minecraft.client.particle.EntityFirework.StarterFX;
 import net.minecraft.crash.CrashReport;
 import net.minecraft.crash.CrashReportCategory;
 import net.minecraft.entity.Entity;
@@ -24,459 +24,387 @@ import net.minecraft.util.BlockPos;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.BlockPos.MutableBlockPos;
 import net.minecraft.world.ChunkCoordIntPair;
 import net.minecraft.world.EnumDifficulty;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldProvider;
 import net.minecraft.world.WorldSettings;
+import net.minecraft.world.WorldSettings.GameType;
 import net.minecraft.world.chunk.Chunk;
 import net.minecraft.world.chunk.IChunkProvider;
 import net.minecraft.world.storage.SaveDataMemoryStorage;
 import net.minecraft.world.storage.SaveHandlerMP;
 import net.minecraft.world.storage.WorldInfo;
+import net.optifine.Config;
+import net.optifine.CustomGuis;
+import net.optifine.DynamicLights;
+import net.optifine.override.PlayerControllerOF;
 
-public class WorldClient extends World
-{
-    /** The packets that need to be sent to the server. */
-    private NetHandlerPlayClient sendQueue;
+public class WorldClient extends World {
+   private NetHandlerPlayClient sendQueue;
+   private ChunkProviderClient clientChunkProvider;
+   private final Set<Entity> entityList = Sets.newHashSet();
+   private final Set<Entity> entitySpawnQueue = Sets.newHashSet();
+   private final Minecraft mc = Minecraft.getMinecraft();
+   private final Set<ChunkCoordIntPair> previousActiveChunkSet = Sets.newHashSet();
+   private boolean playerUpdate = false;
 
-    /** The ChunkProviderClient instance */
-    private ChunkProviderClient clientChunkProvider;
-    private final Set<Entity> entityList = Sets.<Entity>newHashSet();
-    private final Set<Entity> entitySpawnQueue = Sets.<Entity>newHashSet();
-    private final Minecraft mc = Minecraft.getMinecraft();
-    private final Set<ChunkCoordIntPair> previousActiveChunkSet = Sets.<ChunkCoordIntPair>newHashSet();
+   public WorldClient(NetHandlerPlayClient p_i45063_1_, WorldSettings p_i45063_2_, int p_i45063_3_, EnumDifficulty p_i45063_4_, Profiler p_i45063_5_) {
+      super(new SaveHandlerMP(), new WorldInfo(p_i45063_2_, "MpServer"), WorldProvider.getProviderForDimension(p_i45063_3_), p_i45063_5_, true);
+      this.sendQueue = p_i45063_1_;
+      this.getWorldInfo().setDifficulty(p_i45063_4_);
+      this.provider.registerWorld(this);
+      this.setSpawnPoint(new BlockPos(8, 64, 8));
+      this.chunkProvider = this.createChunkProvider();
+      this.mapStorage = new SaveDataMemoryStorage();
+      this.calculateInitialSkylight();
+      this.calculateInitialWeather();
 
-    public WorldClient(NetHandlerPlayClient netHandler, WorldSettings settings, int dimension, EnumDifficulty difficulty, Profiler profilerIn)
-    {
-        super(new SaveHandlerMP(), new WorldInfo(settings, "MpServer"), WorldProvider.getProviderForDimension(dimension), profilerIn, true);
-        this.sendQueue = netHandler;
-        this.getWorldInfo().setDifficulty(difficulty);
-        this.setSpawnPoint(new BlockPos(8, 64, 8));
-        this.provider.registerWorld(this);
-        this.chunkProvider = this.createChunkProvider();
-        this.mapStorage = new SaveDataMemoryStorage();
-        this.calculateInitialSkylight();
-        this.calculateInitialWeather();
-    }
+      if (this.mc.playerController != null && this.mc.playerController.getClass() == PlayerControllerMP.class) {
+         this.mc.playerController = new PlayerControllerOF(this.mc, p_i45063_1_);
+         CustomGuis.setPlayerControllerOF((PlayerControllerOF)this.mc.playerController);
+      }
+   }
 
-    /**
-     * Runs a single tick for the world
-     */
-    public void tick()
-    {
-        super.tick();
-        this.setTotalWorldTime(this.getTotalWorldTime() + 1L);
+   @Override
+   public void tick() {
+      super.tick();
+      this.setTotalWorldTime(this.getTotalWorldTime() + 1L);
+      if (this.getGameRules().getBoolean("doDaylightCycle")) {
+         this.setWorldTime(this.getWorldTime() + 1L);
+      }
 
-        if (this.getGameRules().getBoolean("doDaylightCycle"))
-        {
-            this.setWorldTime(this.getWorldTime() + 1L);
-        }
+      this.theProfiler.startSection("reEntryProcessing");
 
-        this.theProfiler.startSection("reEntryProcessing");
+      for (int i = 0; i < 10 && !this.entitySpawnQueue.isEmpty(); i++) {
+         Entity entity = this.entitySpawnQueue.iterator().next();
+         this.entitySpawnQueue.remove(entity);
+         if (!this.loadedEntityList.contains(entity)) {
+            this.spawnEntityInWorld(entity);
+         }
+      }
 
-        for (int i = 0; i < 10 && !this.entitySpawnQueue.isEmpty(); ++i)
-        {
-            Entity entity = (Entity)this.entitySpawnQueue.iterator().next();
-            this.entitySpawnQueue.remove(entity);
+      this.theProfiler.endStartSection("chunkCache");
+      this.clientChunkProvider.unloadQueuedChunks();
+      this.theProfiler.endStartSection("blocks");
+      this.updateBlocks();
+      this.theProfiler.endSection();
+   }
 
-            if (!this.loadedEntityList.contains(entity))
-            {
-                this.spawnEntityInWorld(entity);
+   public void invalidateBlockReceiveRegion(int x1, int y1, int z1, int x2, int y2, int z2) {
+   }
+
+   @Override
+   protected IChunkProvider createChunkProvider() {
+      this.clientChunkProvider = new ChunkProviderClient(this);
+      return this.clientChunkProvider;
+   }
+
+   @Override
+   protected void updateBlocks() {
+      super.updateBlocks();
+      this.previousActiveChunkSet.retainAll(this.activeChunkSet);
+      if (this.previousActiveChunkSet.size() == this.activeChunkSet.size()) {
+         this.previousActiveChunkSet.clear();
+      }
+
+      int i = 0;
+
+      for (ChunkCoordIntPair chunkcoordintpair : this.activeChunkSet) {
+         if (!this.previousActiveChunkSet.contains(chunkcoordintpair)) {
+            int j = chunkcoordintpair.chunkXPos * 16;
+            int k = chunkcoordintpair.chunkZPos * 16;
+            this.theProfiler.startSection("getChunk");
+            Chunk chunk = this.getChunkFromChunkCoords(chunkcoordintpair.chunkXPos, chunkcoordintpair.chunkZPos);
+            this.playMoodSoundAndCheckLight(j, k, chunk);
+            this.theProfiler.endSection();
+            this.previousActiveChunkSet.add(chunkcoordintpair);
+            if (++i >= 10) {
+               return;
             }
-        }
+         }
+      }
+   }
 
-        this.theProfiler.endStartSection("chunkCache");
-        this.clientChunkProvider.unloadQueuedChunks();
-        this.theProfiler.endStartSection("blocks");
-        this.updateBlocks();
-        this.theProfiler.endSection();
-    }
+   public void doPreChunk(int chuncX, int chuncZ, boolean loadChunk) {
+      if (loadChunk) {
+         this.clientChunkProvider.loadChunk(chuncX, chuncZ);
+      } else {
+         this.clientChunkProvider.unloadChunk(chuncX, chuncZ);
+      }
 
-    /**
-     * Invalidates an AABB region of blocks from the receive queue, in the event that the block has been modified
-     * client-side in the intervening 80 receive ticks.
-     *  
-     * @param x1 X position of the block where the region begin
-     * @param y1 Y position of the block where the region begin
-     * @param z1 Z position of the block where the region begin
-     * @param x2 X position of the block where the region end
-     * @param y2 Y position of the block where the region end
-     * @param z2 Z position of the block where the region end
-     */
-    public void invalidateBlockReceiveRegion(int x1, int y1, int z1, int x2, int y2, int z2)
-    {
-    }
+      if (!loadChunk) {
+         this.markBlockRangeForRenderUpdate(chuncX * 16, 0, chuncZ * 16, chuncX * 16 + 15, 256, chuncZ * 16 + 15);
+      }
+   }
 
-    /**
-     * Creates the chunk provider for this world. Called in the constructor. Retrieves provider from worldProvider?
-     */
-    protected IChunkProvider createChunkProvider()
-    {
-        this.clientChunkProvider = new ChunkProviderClient(this);
-        return this.clientChunkProvider;
-    }
+   @Override
+   public boolean spawnEntityInWorld(Entity entityIn) {
+      boolean flag = super.spawnEntityInWorld(entityIn);
+      this.entityList.add(entityIn);
+      if (!flag) {
+         this.entitySpawnQueue.add(entityIn);
+      } else if (entityIn instanceof EntityMinecart) {
+         this.mc.getSoundHandler().playSound(new MovingSoundMinecart((EntityMinecart)entityIn));
+      }
 
-    protected void updateBlocks()
-    {
-        super.updateBlocks();
-        this.previousActiveChunkSet.retainAll(this.activeChunkSet);
+      return flag;
+   }
 
-        if (this.previousActiveChunkSet.size() == this.activeChunkSet.size())
-        {
-            this.previousActiveChunkSet.clear();
-        }
+   @Override
+   public void removeEntity(Entity entityIn) {
+      super.removeEntity(entityIn);
+      this.entityList.remove(entityIn);
+   }
 
-        int i = 0;
+   @Override
+   protected void onEntityAdded(Entity entityIn) {
+      super.onEntityAdded(entityIn);
+      if (this.entitySpawnQueue.contains(entityIn)) {
+         this.entitySpawnQueue.remove(entityIn);
+      }
+   }
 
-        for (ChunkCoordIntPair chunkcoordintpair : this.activeChunkSet)
-        {
-            if (!this.previousActiveChunkSet.contains(chunkcoordintpair))
-            {
-                int j = chunkcoordintpair.chunkXPos * 16;
-                int k = chunkcoordintpair.chunkZPos * 16;
-                this.theProfiler.startSection("getChunk");
-                Chunk chunk = this.getChunkFromChunkCoords(chunkcoordintpair.chunkXPos, chunkcoordintpair.chunkZPos);
-                this.playMoodSoundAndCheckLight(j, k, chunk);
-                this.theProfiler.endSection();
-                this.previousActiveChunkSet.add(chunkcoordintpair);
-                ++i;
-
-                if (i >= 10)
-                {
-                    return;
-                }
-            }
-        }
-    }
-
-    public void doPreChunk(int chuncX, int chuncZ, boolean loadChunk)
-    {
-        if (loadChunk)
-        {
-            this.clientChunkProvider.loadChunk(chuncX, chuncZ);
-        }
-        else
-        {
-            this.clientChunkProvider.unloadChunk(chuncX, chuncZ);
-        }
-
-        if (!loadChunk)
-        {
-            this.markBlockRangeForRenderUpdate(chuncX * 16, 0, chuncZ * 16, chuncX * 16 + 15, 256, chuncZ * 16 + 15);
-        }
-    }
-
-    /**
-     * Called when an entity is spawned in the world. This includes players.
-     */
-    public boolean spawnEntityInWorld(Entity entityIn)
-    {
-        boolean flag = super.spawnEntityInWorld(entityIn);
-        this.entityList.add(entityIn);
-
-        if (!flag)
-        {
+   @Override
+   protected void onEntityRemoved(Entity entityIn) {
+      super.onEntityRemoved(entityIn);
+      boolean flag = false;
+      if (this.entityList.contains(entityIn)) {
+         if (entityIn.isEntityAlive()) {
             this.entitySpawnQueue.add(entityIn);
-        }
-        else if (entityIn instanceof EntityMinecart)
-        {
-            this.mc.getSoundHandler().playSound(new MovingSoundMinecart((EntityMinecart)entityIn));
-        }
+            flag = true;
+         } else {
+            this.entityList.remove(entityIn);
+         }
+      }
+   }
 
-        return flag;
-    }
+   public void addEntityToWorld(int entityID, Entity entityToSpawn) {
+      Entity entity = this.getEntityByID(entityID);
+      if (entity != null) {
+         this.removeEntity(entity);
+      }
 
-    /**
-     * Schedule the entity for removal during the next tick. Marks the entity dead in anticipation.
-     */
-    public void removeEntity(Entity entityIn)
-    {
-        super.removeEntity(entityIn);
-        this.entityList.remove(entityIn);
-    }
+      this.entityList.add(entityToSpawn);
+      entityToSpawn.setEntityId(entityID);
+      if (!this.spawnEntityInWorld(entityToSpawn)) {
+         this.entitySpawnQueue.add(entityToSpawn);
+      }
 
-    protected void onEntityAdded(Entity entityIn)
-    {
-        super.onEntityAdded(entityIn);
+      this.entitiesById.addKey(entityID, entityToSpawn);
+   }
 
-        if (this.entitySpawnQueue.contains(entityIn))
-        {
-            this.entitySpawnQueue.remove(entityIn);
-        }
-    }
+   @Override
+   public Entity getEntityByID(int id) {
+      return (Entity)(id == this.mc.thePlayer.getEntityId() ? this.mc.thePlayer : super.getEntityByID(id));
+   }
 
-    protected void onEntityRemoved(Entity entityIn)
-    {
-        super.onEntityRemoved(entityIn);
-        boolean flag = false;
+   public Entity removeEntityFromWorld(int entityID) {
+      Entity entity = this.entitiesById.removeObject(entityID);
+      if (entity != null) {
+         this.entityList.remove(entity);
+         this.removeEntity(entity);
+      }
 
-        if (this.entityList.contains(entityIn))
-        {
-            if (entityIn.isEntityAlive())
-            {
-                this.entitySpawnQueue.add(entityIn);
-                flag = true;
-            }
-            else
-            {
-                this.entityList.remove(entityIn);
-            }
-        }
-    }
+      return entity;
+   }
 
-    /**
-     * Add an ID to Entity mapping to entityHashSet
-     *  
-     * @param entityID The ID to give to the entity to spawn
-     * @param entityToSpawn The Entity to spawn in the World
-     */
-    public void addEntityToWorld(int entityID, Entity entityToSpawn)
-    {
-        Entity entity = this.getEntityByID(entityID);
+   public boolean invalidateRegionAndSetBlock(BlockPos pos, IBlockState state) {
+      int i = pos.getX();
+      int j = pos.getY();
+      int k = pos.getZ();
+      this.invalidateBlockReceiveRegion(i, j, k, i, j, k);
+      return super.setBlockState(pos, state, 3);
+   }
 
-        if (entity != null)
-        {
-            this.removeEntity(entity);
-        }
+   @Override
+   public void sendQuittingDisconnectingPacket() {
+      this.sendQueue.getNetworkManager().closeChannel(new ChatComponentText("Quitting"));
+   }
 
-        this.entityList.add(entityToSpawn);
-        entityToSpawn.setEntityId(entityID);
+   @Override
+   protected void updateWeather() {
+   }
 
-        if (!this.spawnEntityInWorld(entityToSpawn))
-        {
-            this.entitySpawnQueue.add(entityToSpawn);
-        }
+   @Override
+   protected int getRenderDistanceChunks() {
+      return this.mc.gameSettings.renderDistanceChunks;
+   }
 
-        this.entitiesById.addKey(entityID, entityToSpawn);
-    }
+   public void doVoidFogParticles(int posX, int posY, int posZ) {
+      int i = 16;
+      Random random = new Random();
+      ItemStack itemstack = this.mc.thePlayer.getHeldItem();
+      boolean flag = this.mc.playerController.getCurrentGameType() == GameType.CREATIVE
+         && itemstack != null
+         && Block.getBlockFromItem(itemstack.getItem()) == Blocks.barrier;
+      MutableBlockPos blockpos$mutableblockpos = new MutableBlockPos();
 
-    /**
-     * Returns the Entity with the given ID, or null if it doesn't exist in this World.
-     */
-    public Entity getEntityByID(int id)
-    {
-        return (Entity)(id == this.mc.thePlayer.getEntityId() ? this.mc.thePlayer : super.getEntityByID(id));
-    }
+      for (int j = 0; j < 1000; j++) {
+         int k = posX + this.rand.nextInt(i) - this.rand.nextInt(i);
+         int l = posY + this.rand.nextInt(i) - this.rand.nextInt(i);
+         int i1 = posZ + this.rand.nextInt(i) - this.rand.nextInt(i);
+         blockpos$mutableblockpos.set(k, l, i1);
+         IBlockState iblockstate = this.getBlockState(blockpos$mutableblockpos);
+         iblockstate.getBlock().randomDisplayTick(this, blockpos$mutableblockpos, iblockstate, random);
+         if (flag && iblockstate.getBlock() == Blocks.barrier) {
+            this.spawnParticle(
+               EnumParticleTypes.BARRIER, (double)((float)k + 0.5F), (double)((float)l + 0.5F), (double)((float)i1 + 0.5F), 0.0, 0.0, 0.0, new int[0]
+            );
+         }
+      }
+   }
 
-    public Entity removeEntityFromWorld(int entityID)
-    {
-        Entity entity = (Entity)this.entitiesById.removeObject(entityID);
+   public void removeAllEntities() {
+      this.loadedEntityList.removeAll(this.unloadedEntityList);
 
-        if (entity != null)
-        {
-            this.entityList.remove(entity);
-            this.removeEntity(entity);
-        }
+      for (int i = 0; i < this.unloadedEntityList.size(); i++) {
+         Entity entity = this.unloadedEntityList.get(i);
+         int j = entity.chunkCoordX;
+         int k = entity.chunkCoordZ;
+         if (entity.addedToChunk && this.isChunkLoaded(j, k, true)) {
+            this.getChunkFromChunkCoords(j, k).removeEntity(entity);
+         }
+      }
 
-        return entity;
-    }
+      for (int l = 0; l < this.unloadedEntityList.size(); l++) {
+         this.onEntityRemoved(this.unloadedEntityList.get(l));
+      }
 
-    public boolean invalidateRegionAndSetBlock(BlockPos pos, IBlockState state)
-    {
-        int i = pos.getX();
-        int j = pos.getY();
-        int k = pos.getZ();
-        this.invalidateBlockReceiveRegion(i, j, k, i, j, k);
-        return super.setBlockState(pos, state, 3);
-    }
+      this.unloadedEntityList.clear();
 
-    /**
-     * If on MP, sends a quitting packet.
-     */
-    public void sendQuittingDisconnectingPacket()
-    {
-        this.sendQueue.getNetworkManager().closeChannel(new ChatComponentText("Quitting"));
-    }
-
-    /**
-     * Updates all weather states.
-     */
-    protected void updateWeather()
-    {
-    }
-
-    protected int getRenderDistanceChunks()
-    {
-        return this.mc.gameSettings.renderDistanceChunks;
-    }
-
-    public void doVoidFogParticles(int posX, int posY, int posZ)
-    {
-        int i = 16;
-        Random random = new Random();
-        ItemStack itemstack = this.mc.thePlayer.getHeldItem();
-        boolean flag = this.mc.playerController.getCurrentGameType() == WorldSettings.GameType.CREATIVE && itemstack != null && Block.getBlockFromItem(itemstack.getItem()) == Blocks.barrier;
-        BlockPos.MutableBlockPos blockpos$mutableblockpos = new BlockPos.MutableBlockPos();
-
-        for (int j = 0; j < 1000; ++j)
-        {
-            int k = posX + this.rand.nextInt(i) - this.rand.nextInt(i);
-            int l = posY + this.rand.nextInt(i) - this.rand.nextInt(i);
-            int i1 = posZ + this.rand.nextInt(i) - this.rand.nextInt(i);
-            blockpos$mutableblockpos.set(k, l, i1);
-            IBlockState iblockstate = this.getBlockState(blockpos$mutableblockpos);
-            iblockstate.getBlock().randomDisplayTick(this, blockpos$mutableblockpos, iblockstate, random);
-
-            if (flag && iblockstate.getBlock() == Blocks.barrier)
-            {
-                this.spawnParticle(EnumParticleTypes.BARRIER, (double)((float)k + 0.5F), (double)((float)l + 0.5F), (double)((float)i1 + 0.5F), 0.0D, 0.0D, 0.0D, new int[0]);
-            }
-        }
-    }
-
-    /**
-     * also releases skins.
-     */
-    public void removeAllEntities()
-    {
-        this.loadedEntityList.removeAll(this.unloadedEntityList);
-
-        for (int i = 0; i < this.unloadedEntityList.size(); ++i)
-        {
-            Entity entity = (Entity)this.unloadedEntityList.get(i);
-            int j = entity.chunkCoordX;
-            int k = entity.chunkCoordZ;
-
-            if (entity.addedToChunk && this.isChunkLoaded(j, k, true))
-            {
-                this.getChunkFromChunkCoords(j, k).removeEntity(entity);
-            }
-        }
-
-        for (int l = 0; l < this.unloadedEntityList.size(); ++l)
-        {
-            this.onEntityRemoved((Entity)this.unloadedEntityList.get(l));
-        }
-
-        this.unloadedEntityList.clear();
-
-        for (int i1 = 0; i1 < this.loadedEntityList.size(); ++i1)
-        {
-            Entity entity1 = (Entity)this.loadedEntityList.get(i1);
-
-            if (entity1.ridingEntity != null)
-            {
-                if (!entity1.ridingEntity.isDead && entity1.ridingEntity.riddenByEntity == entity1)
-                {
-                    continue;
-                }
-
-                entity1.ridingEntity.riddenByEntity = null;
-                entity1.ridingEntity = null;
+      for (int i1 = 0; i1 < this.loadedEntityList.size(); i1++) {
+         Entity entity1 = this.loadedEntityList.get(i1);
+         if (entity1.ridingEntity != null) {
+            if (!entity1.ridingEntity.isDead && entity1.ridingEntity.riddenByEntity == entity1) {
+               continue;
             }
 
-            if (entity1.isDead)
-            {
-                int j1 = entity1.chunkCoordX;
-                int k1 = entity1.chunkCoordZ;
+            entity1.ridingEntity.riddenByEntity = null;
+            entity1.ridingEntity = null;
+         }
 
-                if (entity1.addedToChunk && this.isChunkLoaded(j1, k1, true))
-                {
-                    this.getChunkFromChunkCoords(j1, k1).removeEntity(entity1);
-                }
-
-                this.loadedEntityList.remove(i1--);
-                this.onEntityRemoved(entity1);
+         if (entity1.isDead) {
+            int j1 = entity1.chunkCoordX;
+            int k1 = entity1.chunkCoordZ;
+            if (entity1.addedToChunk && this.isChunkLoaded(j1, k1, true)) {
+               this.getChunkFromChunkCoords(j1, k1).removeEntity(entity1);
             }
-        }
-    }
 
-    /**
-     * Adds some basic stats of the world to the given crash report.
-     */
-    public CrashReportCategory addWorldInfoToCrashReport(CrashReport report)
-    {
-        CrashReportCategory crashreportcategory = super.addWorldInfoToCrashReport(report);
-        crashreportcategory.addCrashSectionCallable("Forced entities", new Callable<String>()
-        {
-            public String call()
-            {
-                return WorldClient.this.entityList.size() + " total; " + WorldClient.this.entityList.toString();
-            }
-        });
-        crashreportcategory.addCrashSectionCallable("Retry entities", new Callable<String>()
-        {
-            public String call()
-            {
-                return WorldClient.this.entitySpawnQueue.size() + " total; " + WorldClient.this.entitySpawnQueue.toString();
-            }
-        });
-        crashreportcategory.addCrashSectionCallable("Server brand", new Callable<String>()
-        {
-            public String call() throws Exception
-            {
-                return WorldClient.this.mc.thePlayer.getClientBrand();
-            }
-        });
-        crashreportcategory.addCrashSectionCallable("Server type", new Callable<String>()
-        {
-            public String call() throws Exception
-            {
-                return WorldClient.this.mc.getIntegratedServer() == null ? "Non-integrated multiplayer server" : "Integrated singleplayer server";
-            }
-        });
-        return crashreportcategory;
-    }
+            this.loadedEntityList.remove(i1--);
+            this.onEntityRemoved(entity1);
+         }
+      }
+   }
 
-    /**
-     * Plays a sound at the specified position.
-     *  
-     * @param pos The position where to play the sound
-     * @param soundName The name of the sound to play
-     * @param volume The volume of the sound
-     * @param pitch The pitch of the sound
-     * @param distanceDelay True if the sound is delayed over distance
-     */
-    public void playSoundAtPos(BlockPos pos, String soundName, float volume, float pitch, boolean distanceDelay)
-    {
-        this.playSound((double)pos.getX() + 0.5D, (double)pos.getY() + 0.5D, (double)pos.getZ() + 0.5D, soundName, volume, pitch, distanceDelay);
-    }
+   @Override
+   public CrashReportCategory addWorldInfoToCrashReport(CrashReport report) {
+      CrashReportCategory crashreportcategory = super.addWorldInfoToCrashReport(report);
+      crashreportcategory.addCrashSectionCallable("Forced entities", new Callable<String>() {
+         public String call() {
+            return WorldClient.this.entityList.size() + " total; " + WorldClient.this.entityList.toString();
+         }
+      });
+      crashreportcategory.addCrashSectionCallable("Retry entities", new Callable<String>() {
+         public String call() {
+            return WorldClient.this.entitySpawnQueue.size() + " total; " + WorldClient.this.entitySpawnQueue.toString();
+         }
+      });
+      crashreportcategory.addCrashSectionCallable("Server brand", new Callable<String>() {
+         public String call() throws Exception {
+            return WorldClient.this.mc.thePlayer.getClientBrand();
+         }
+      });
+      crashreportcategory.addCrashSectionCallable("Server type", new Callable<String>() {
+         public String call() throws Exception {
+            return WorldClient.this.mc.getIntegratedServer() == null ? "Non-integrated multiplayer server" : "Integrated singleplayer server";
+         }
+      });
+      return crashreportcategory;
+   }
 
-    /**
-     * par8 is loudness, all pars passed to minecraftInstance.sndManager.playSound
-     */
-    public void playSound(double x, double y, double z, String soundName, float volume, float pitch, boolean distanceDelay)
-    {
-        double d0 = this.mc.getRenderViewEntity().getDistanceSq(x, y, z);
-        PositionedSoundRecord positionedsoundrecord = new PositionedSoundRecord(new ResourceLocation(soundName), volume, pitch, (float)x, (float)y, (float)z);
+   public void playSoundAtPos(BlockPos pos, String soundName, float volume, float pitch, boolean distanceDelay) {
+      this.playSound(
+         (double)pos.getX() + 0.5,
+         (double)pos.getY() + 0.5,
+         (double)pos.getZ() + 0.5,
+         soundName,
+         volume,
+         pitch,
+         distanceDelay
+      );
+   }
 
-        if (distanceDelay && d0 > 100.0D)
-        {
-            double d1 = Math.sqrt(d0) / 40.0D;
-            this.mc.getSoundHandler().playDelayedSound(positionedsoundrecord, (int)(d1 * 20.0D));
-        }
-        else
-        {
-            this.mc.getSoundHandler().playSound(positionedsoundrecord);
-        }
-    }
+   @Override
+   public void playSound(double x, double y, double z, String soundName, float volume, float pitch, boolean distanceDelay) {
+      double d0 = this.mc.getRenderViewEntity().getDistanceSq(x, y, z);
+      PositionedSoundRecord positionedsoundrecord = new PositionedSoundRecord(
+         new ResourceLocation(soundName), volume, pitch, (float)x, (float)y, (float)z
+      );
+      if (distanceDelay && d0 > 100.0) {
+         double d1 = Math.sqrt(d0) / 40.0;
+         this.mc.getSoundHandler().playDelayedSound(positionedsoundrecord, (int)(d1 * 20.0));
+      } else {
+         this.mc.getSoundHandler().playSound(positionedsoundrecord);
+      }
+   }
 
-    public void makeFireworks(double x, double y, double z, double motionX, double motionY, double motionZ, NBTTagCompound compund)
-    {
-        this.mc.effectRenderer.addEffect(new EntityFirework.StarterFX(this, x, y, z, motionX, motionY, motionZ, this.mc.effectRenderer, compund));
-    }
+   @Override
+   public void makeFireworks(
+      double x, double y, double z, double motionX, double motionY, double motionZ, NBTTagCompound compund
+   ) {
+      this.mc
+         .effectRenderer
+         .addEffect(
+            new StarterFX(this, x, y, z, motionX, motionY, motionZ, this.mc.effectRenderer, compund)
+         );
+   }
 
-    public void setWorldScoreboard(Scoreboard scoreboardIn)
-    {
-        this.worldScoreboard = scoreboardIn;
-    }
+   public void setWorldScoreboard(Scoreboard scoreboardIn) {
+      this.worldScoreboard = scoreboardIn;
+   }
 
-    /**
-     * Sets the world time.
-     */
-    public void setWorldTime(long time)
-    {
-        if (time < 0L)
-        {
-            time = -time;
-            this.getGameRules().setOrCreateGameRule("doDaylightCycle", "false");
-        }
-        else
-        {
-            this.getGameRules().setOrCreateGameRule("doDaylightCycle", "true");
-        }
+   @Override
+   public void setWorldTime(long time) {
+      if (time < 0L) {
+         time = -time;
+         this.getGameRules().setOrCreateGameRule("doDaylightCycle", "false");
+      } else {
+         this.getGameRules().setOrCreateGameRule("doDaylightCycle", "true");
+      }
 
-        super.setWorldTime(time);
-    }
+      super.setWorldTime(time);
+   }
+
+   @Override
+   public int getCombinedLight(BlockPos pos, int lightValue) {
+      int combinedLight = super.getCombinedLight(pos, lightValue);
+      if (Config.isDynamicLights()) {
+         combinedLight = DynamicLights.getCombinedLight(pos, combinedLight);
+      }
+
+      return combinedLight;
+   }
+
+   @Override
+   public boolean setBlockState(BlockPos pos, IBlockState newState, int flags) {
+      this.playerUpdate = this.isPlayerActing();
+      boolean res = super.setBlockState(pos, newState, flags);
+      this.playerUpdate = false;
+      return res;
+   }
+
+   private boolean isPlayerActing() {
+      if (this.mc.playerController instanceof PlayerControllerOF) {
+         PlayerControllerOF pcof = (PlayerControllerOF)this.mc.playerController;
+         return pcof.isActing();
+      } else {
+         return false;
+      }
+   }
+
+   public boolean isPlayerUpdate() {
+      return this.playerUpdate;
+   }
 }

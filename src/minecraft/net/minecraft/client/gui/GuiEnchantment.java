@@ -351,4 +351,8 @@ public class GuiEnchantment extends GuiContainer
         this.field_147081_y += (f1 - this.field_147081_y) * 0.9F;
         this.field_147071_v += this.field_147081_y;
     }
+
+   public IWorldNameable getNameable() {
+      return this.field_175380_I;
+   }
 }

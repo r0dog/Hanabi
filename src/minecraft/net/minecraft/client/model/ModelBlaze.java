@@ -75,4 +75,12 @@ public class ModelBlaze extends ModelBase
         this.blazeHead.rotateAngleY = netHeadYaw / (180F / (float)Math.PI);
         this.blazeHead.rotateAngleX = headPitch / (180F / (float)Math.PI);
     }
+
+   public ModelRenderer getBlazeHead() {
+      return this.blazeHead;
+   }
+
+   public ModelRenderer[] getBlazeSticks() {
+      return this.blazeSticks;
+   }
 }

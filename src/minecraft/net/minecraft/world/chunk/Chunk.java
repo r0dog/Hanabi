@@ -1703,4 +1703,8 @@ public class Chunk
         QUEUED,
         CHECK;
     }
+
+   public boolean getHasEntities() {
+      return this.hasEntities;
+   }
 }

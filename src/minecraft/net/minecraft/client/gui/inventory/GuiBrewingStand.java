@@ -90,4 +90,8 @@ public class GuiBrewingStand extends GuiContainer
             }
         }
     }
+
+   public IInventory getTileBrewingStand() {
+      return this.tileBrewingStand;
+   }
 }

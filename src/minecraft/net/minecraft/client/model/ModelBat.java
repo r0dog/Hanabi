@@ -108,4 +108,28 @@ public class ModelBat extends ModelBase
             this.batOuterLeftWing.rotateAngleY = -this.batRightWing.rotateAngleY * 0.5F;
         }
     }
+
+   public ModelRenderer getBatBody() {
+      return this.batBody;
+   }
+
+   public ModelRenderer getBatHead() {
+      return this.batHead;
+   }
+
+   public ModelRenderer getBatLeftWing() {
+      return this.batLeftWing;
+   }
+
+   public ModelRenderer getBatOuterLeftWing() {
+      return this.batOuterLeftWing;
+   }
+
+   public ModelRenderer getBatOuterRightWing() {
+      return this.batOuterRightWing;
+   }
+
+   public ModelRenderer getBatRightWing() {
+      return this.batRightWing;
+   }
 }

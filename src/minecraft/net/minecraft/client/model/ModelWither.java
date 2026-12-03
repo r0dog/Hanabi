@@ -85,4 +85,12 @@ public class ModelWither extends ModelBase
             this.field_82904_b[i].rotateAngleX = entitywither.func_82210_r(i - 1) / (180F / (float)Math.PI);
         }
     }
+
+   public ModelRenderer[] getField_82904_b() {
+      return this.field_82904_b;
+   }
+
+   public ModelRenderer[] getField_82905_a() {
+      return this.field_82905_a;
+   }
 }

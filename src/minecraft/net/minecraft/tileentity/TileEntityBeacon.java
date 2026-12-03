@@ -504,4 +504,8 @@ public class TileEntityBeacon extends TileEntityLockable implements ITickable, I
             return this.height;
         }
     }
+
+   public String getRawCustomName() {
+      return this.customName;
+   }
 }

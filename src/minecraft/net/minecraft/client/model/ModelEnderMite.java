@@ -54,4 +54,8 @@ public class ModelEnderMite extends ModelBase
             this.field_178713_d[i].rotationPointX = MathHelper.sin(ageInTicks * 0.9F + (float)i * 0.15F * (float)Math.PI) * (float)Math.PI * 0.1F * (float)Math.abs(i - 2);
         }
     }
+
+   public ModelRenderer[] getField_178713_d() {
+      return this.field_178713_d;
+   }
 }

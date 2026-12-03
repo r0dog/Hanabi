@@ -216,4 +216,18 @@ public class ModelOcelot extends ModelBase
             this.field_78163_i = 1;
         }
     }
+
+   public ModelRenderer getOptiFineModelPart(int index) {
+      switch (index) {
+         case 0: return this.ocelotBackLeftLeg;
+         case 1: return this.ocelotBackRightLeg;
+         case 2: return this.ocelotFrontLeftLeg;
+         case 3: return this.ocelotFrontRightLeg;
+         case 4: return this.ocelotTail;
+         case 5: return this.ocelotTail2;
+         case 6: return this.ocelotHead;
+         case 7: return this.ocelotBody;
+         default: return null;
+      }
+   }
 }

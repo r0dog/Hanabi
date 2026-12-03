@@ -56,4 +56,16 @@ public class ModelEnderCrystal extends ModelBase
         this.cube.render(scale);
         GlStateManager.popMatrix();
     }
+
+   public ModelRenderer getBase() {
+      return this.base;
+   }
+
+   public ModelRenderer getCube() {
+      return this.cube;
+   }
+
+   public ModelRenderer getGlass() {
+      return this.glass;
+   }
 }

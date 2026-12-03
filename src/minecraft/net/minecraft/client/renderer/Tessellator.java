@@ -1,34 +1,30 @@
 package net.minecraft.client.renderer;
 
-public class Tessellator
-{
-    private WorldRenderer worldRenderer;
-    private WorldVertexBufferUploader vboUploader = new WorldVertexBufferUploader();
+import net.optifine.SmartAnimations;
 
-    /** The static instance of the Tessellator. */
-    private static final Tessellator instance = new Tessellator(2097152);
+public class Tessellator {
+   private WorldRenderer worldRenderer;
+   private WorldVertexBufferUploader vboUploader = new WorldVertexBufferUploader();
+   private static final Tessellator instance = new Tessellator(2097152);
 
-    public static Tessellator getInstance()
-    {
-        return instance;
-    }
+   public static Tessellator getInstance() {
+      return instance;
+   }
 
-    public Tessellator(int bufferSize)
-    {
-        this.worldRenderer = new WorldRenderer(bufferSize);
-    }
+   public Tessellator(int p_i1250_1_) {
+      this.worldRenderer = new WorldRenderer(p_i1250_1_);
+   }
 
-    /**
-     * Draws the data set up in this tessellator and resets the state to prepare for new drawing.
-     */
-    public void draw()
-    {
-        this.worldRenderer.finishDrawing();
-        this.vboUploader.draw(this.worldRenderer);
-    }
+   public void draw() {
+      if (this.worldRenderer.animatedSprites != null) {
+         SmartAnimations.spritesRendered(this.worldRenderer.animatedSprites);
+      }
 
-    public WorldRenderer getWorldRenderer()
-    {
-        return this.worldRenderer;
-    }
+      this.worldRenderer.finishDrawing();
+      this.vboUploader.draw(this.worldRenderer);
+   }
+
+   public WorldRenderer getWorldRenderer() {
+      return this.worldRenderer;
+   }
 }

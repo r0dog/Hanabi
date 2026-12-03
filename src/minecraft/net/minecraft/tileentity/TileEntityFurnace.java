@@ -519,4 +519,8 @@ public class TileEntityFurnace extends TileEntityLockable implements ITickable, 
             this.furnaceItemStacks[i] = null;
         }
     }
+
+   public String getRawCustomName() {
+      return this.furnaceCustomName;
+   }
 }

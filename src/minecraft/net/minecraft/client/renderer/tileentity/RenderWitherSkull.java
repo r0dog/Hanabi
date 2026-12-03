@@ -13,7 +13,7 @@ public class RenderWitherSkull extends Render<EntityWitherSkull>
     private static final ResourceLocation witherTextures = new ResourceLocation("textures/entity/wither/wither.png");
 
     /** The Skeleton's head model. */
-    private final ModelSkeletonHead skeletonHeadModel = new ModelSkeletonHead();
+    private ModelSkeletonHead skeletonHeadModel = new ModelSkeletonHead();
 
     public RenderWitherSkull(RenderManager renderManagerIn)
     {
@@ -64,4 +64,8 @@ public class RenderWitherSkull extends Render<EntityWitherSkull>
     {
         return entity.isInvulnerable() ? invulnerableWitherTextures : witherTextures;
     }
+
+   public void setSkeletonHeadModel(ModelSkeletonHead skeletonHeadModel) {
+      this.skeletonHeadModel = skeletonHeadModel;
+   }
 }

@@ -570,4 +570,49 @@ public class ModelHorse extends ModelBase
         this.tailMiddle.rotateAngleX = f12;
         this.tailTip.rotateAngleX = -0.2618F + f12;
     }
+
+   public ModelRenderer getOptiFineModelPart(int index) {
+      switch (index) {
+         case 0: return this.head;
+         case 1: return this.field_178711_b;
+         case 2: return this.field_178712_c;
+         case 3: return this.horseLeftEar;
+         case 4: return this.horseRightEar;
+         case 5: return this.muleLeftEar;
+         case 6: return this.muleRightEar;
+         case 7: return this.neck;
+         case 8: return this.horseFaceRopes;
+         case 9: return this.mane;
+         case 10: return this.body;
+         case 11: return this.tailBase;
+         case 12: return this.tailMiddle;
+         case 13: return this.tailTip;
+         case 14: return this.backLeftLeg;
+         case 15: return this.backLeftShin;
+         case 16: return this.backLeftHoof;
+         case 17: return this.backRightLeg;
+         case 18: return this.backRightShin;
+         case 19: return this.backRightHoof;
+         case 20: return this.frontLeftLeg;
+         case 21: return this.frontLeftShin;
+         case 22: return this.frontLeftHoof;
+         case 23: return this.frontRightLeg;
+         case 24: return this.frontRightShin;
+         case 25: return this.frontRightHoof;
+         case 26: return this.muleLeftChest;
+         case 27: return this.muleRightChest;
+         case 28: return this.horseSaddleBottom;
+         case 29: return this.horseSaddleFront;
+         case 30: return this.horseSaddleBack;
+         case 31: return this.horseLeftSaddleRope;
+         case 32: return this.horseLeftSaddleMetal;
+         case 33: return this.horseRightSaddleRope;
+         case 34: return this.horseRightSaddleMetal;
+         case 35: return this.horseLeftFaceMetal;
+         case 36: return this.horseRightFaceMetal;
+         case 37: return this.horseLeftRein;
+         case 38: return this.horseRightRein;
+         default: return null;
+      }
+   }
 }

@@ -174,4 +174,12 @@ public class ModelWolf extends ModelBase
         this.wolfHeadMain.rotateAngleY = netHeadYaw / (180F / (float)Math.PI);
         this.wolfTail.rotateAngleX = ageInTicks;
     }
+
+   public ModelRenderer getWolfMane() {
+      return this.wolfMane;
+   }
+
+   public ModelRenderer getWolfTail() {
+      return this.wolfTail;
+   }
 }

@@ -49,4 +49,20 @@ public class ModelSlime extends ModelBase
             this.slimeMouth.render(scale);
         }
     }
+
+   public ModelRenderer getSlimeBodies() {
+      return this.slimeBodies;
+   }
+
+   public ModelRenderer getSlimeLeftEye() {
+      return this.slimeLeftEye;
+   }
+
+   public ModelRenderer getSlimeMouth() {
+      return this.slimeMouth;
+   }
+
+   public ModelRenderer getSlimeRightEye() {
+      return this.slimeRightEye;
+   }
 }

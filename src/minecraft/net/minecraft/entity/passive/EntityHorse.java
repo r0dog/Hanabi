@@ -1881,4 +1881,12 @@ public class EntityHorse extends EntityAnimal implements IInvBasic
             this.horseVariant = variant;
         }
     }
+
+   public static String[] getHorseTextures() {
+      return horseTextures.clone();
+   }
+
+   public static String[] getHorseTextureAbbreviations() {
+      return HORSE_TEXTURES_ABBR.clone();
+   }
 }

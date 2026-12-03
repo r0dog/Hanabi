@@ -445,4 +445,8 @@ public class TileEntityBrewingStand extends TileEntityLockable implements ITicka
             this.brewingItemStacks[i] = null;
         }
     }
+
+   public String getRawCustomName() {
+      return this.customName;
+   }
 }

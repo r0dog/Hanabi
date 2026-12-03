@@ -318,4 +318,8 @@ public class GuiBeacon extends GuiContainer
             GuiBeacon.this.drawCreativeTabHoveringText(s, mouseX, mouseY);
         }
     }
+
+   public IInventory getTileBeacon() {
+      return this.tileBeacon;
+   }
 }

@@ -3,6 +3,8 @@ package net.minecraft.client.renderer.texture;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import java.io.IOException;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -13,130 +15,167 @@ import net.minecraft.crash.CrashReport;
 import net.minecraft.crash.CrashReportCategory;
 import net.minecraft.util.ReportedException;
 import net.minecraft.util.ResourceLocation;
+import net.optifine.Config;
+import net.optifine.CustomGuis;
+import net.optifine.EmissiveTextures;
+import net.optifine.RandomEntities;
+import net.optifine.shaders.ShadersTex;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-public class TextureManager implements ITickable, IResourceManagerReloadListener
-{
-    private static final Logger logger = LogManager.getLogger();
-    private final Map<ResourceLocation, ITextureObject> mapTextureObjects = Maps.<ResourceLocation, ITextureObject>newHashMap();
-    private final List<ITickable> listTickables = Lists.<ITickable>newArrayList();
-    private final Map<String, Integer> mapTextureCounters = Maps.<String, Integer>newHashMap();
-    private IResourceManager theResourceManager;
+public class TextureManager implements ITickable, IResourceManagerReloadListener {
+   private static final Logger logger = LogManager.getLogger();
+   private final Map<ResourceLocation, ITextureObject> mapTextureObjects = Maps.newHashMap();
+   private final List<ITickable> listTickables = Lists.newArrayList();
+   private final Map<String, Integer> mapTextureCounters = Maps.newHashMap();
+   private IResourceManager theResourceManager;
+   private ITextureObject boundTexture;
+   private ResourceLocation boundTextureLocation;
 
-    public TextureManager(IResourceManager resourceManager)
-    {
-        this.theResourceManager = resourceManager;
-    }
+   public TextureManager(IResourceManager p_i1284_1_) {
+      this.theResourceManager = p_i1284_1_;
+   }
 
-    public void bindTexture(ResourceLocation resource)
-    {
-        ITextureObject itextureobject = (ITextureObject)this.mapTextureObjects.get(resource);
+   public void bindTexture(ResourceLocation resource) {
+      if (Config.isRandomEntities()) {
+         resource = RandomEntities.getTextureLocation(resource);
+      }
 
-        if (itextureobject == null)
-        {
-            itextureobject = new SimpleTexture(resource);
-            this.loadTexture(resource, itextureobject);
-        }
+      if (Config.isCustomGuis()) {
+         resource = CustomGuis.getTextureLocation(resource);
+      }
 
-        TextureUtil.bindTexture(itextureobject.getGlTextureId());
-    }
+      ITextureObject itextureobject = this.mapTextureObjects.get(resource);
+      if (EmissiveTextures.isActive()) {
+         itextureobject = EmissiveTextures.getEmissiveTexture(itextureobject, this.mapTextureObjects);
+      }
 
-    public boolean loadTickableTexture(ResourceLocation textureLocation, ITickableTextureObject textureObj)
-    {
-        if (this.loadTexture(textureLocation, textureObj))
-        {
-            this.listTickables.add(textureObj);
-            return true;
-        }
-        else
-        {
-            return false;
-        }
-    }
+      if (itextureobject == null) {
+         itextureobject = new SimpleTexture(resource);
+         this.loadTexture(resource, itextureobject);
+      }
 
-    public boolean loadTexture(ResourceLocation textureLocation, ITextureObject textureObj)
-    {
-        boolean flag = true;
+      if (Config.isShaders()) {
+         ShadersTex.bindTexture(itextureobject);
+      } else {
+         TextureUtil.bindTexture(itextureobject.getGlTextureId());
+      }
 
-        try
-        {
-            ((ITextureObject)textureObj).loadTexture(this.theResourceManager);
-        }
-        catch (IOException ioexception)
-        {
-            logger.warn((String)("Failed to load texture: " + textureLocation), (Throwable)ioexception);
-            textureObj = TextureUtil.missingTexture;
-            this.mapTextureObjects.put(textureLocation, (ITextureObject)textureObj);
-            flag = false;
-        }
-        catch (Throwable throwable)
-        {
-            final ITextureObject textureObjf = textureObj;
-            CrashReport crashreport = CrashReport.makeCrashReport(throwable, "Registering texture");
-            CrashReportCategory crashreportcategory = crashreport.makeCategory("Resource location being registered");
-            crashreportcategory.addCrashSection("Resource location", textureLocation);
-            crashreportcategory.addCrashSectionCallable("Texture object class", new Callable<String>()
-            {
-                public String call() throws Exception
-                {
-                    return textureObjf.getClass().getName();
-                }
-            });
-            throw new ReportedException(crashreport);
-        }
+      this.boundTexture = itextureobject;
+      this.boundTextureLocation = resource;
+   }
 
-        this.mapTextureObjects.put(textureLocation, (ITextureObject)textureObj);
-        return flag;
-    }
+   public boolean loadTickableTexture(ResourceLocation textureLocation, ITickableTextureObject textureObj) {
+      if (this.loadTexture(textureLocation, textureObj)) {
+         this.listTickables.add(textureObj);
+         return true;
+      } else {
+         return false;
+      }
+   }
 
-    public ITextureObject getTexture(ResourceLocation textureLocation)
-    {
-        return (ITextureObject)this.mapTextureObjects.get(textureLocation);
-    }
+   public boolean loadTexture(ResourceLocation textureLocation, final ITextureObject textureObj) {
+      try {
+         textureObj.loadTexture(this.theResourceManager);
+      } catch (IOException var8) {
+         logger.warn("Failed to load texture: " + textureLocation, var8);
+         this.mapTextureObjects.put(textureLocation, TextureUtil.missingTexture);
+         return false;
+      } catch (Throwable var9) {
+         CrashReport crashreport = CrashReport.makeCrashReport(var9, "Registering texture");
+         CrashReportCategory crashreportcategory = crashreport.makeCategory("Resource location being registered");
+         crashreportcategory.addCrashSection("Resource location", textureLocation);
+         crashreportcategory.addCrashSectionCallable("Texture object class", new Callable<String>() {
+            public String call() throws Exception {
+               return textureObj.getClass().getName();
+            }
+         });
+         throw new ReportedException(crashreport);
+      }
 
-    public ResourceLocation getDynamicTextureLocation(String name, DynamicTexture texture)
-    {
-        Integer integer = (Integer)this.mapTextureCounters.get(name);
+      this.mapTextureObjects.put(textureLocation, textureObj);
+      return true;
+   }
 
-        if (integer == null)
-        {
-            integer = Integer.valueOf(1);
-        }
-        else
-        {
-            integer = Integer.valueOf(integer.intValue() + 1);
-        }
+   public ITextureObject getTexture(ResourceLocation textureLocation) {
+      return this.mapTextureObjects.get(textureLocation);
+   }
 
-        this.mapTextureCounters.put(name, integer);
-        ResourceLocation resourcelocation = new ResourceLocation(String.format("dynamic/%s_%d", new Object[] {name, integer}));
-        this.loadTexture(resourcelocation, texture);
-        return resourcelocation;
-    }
+   public ResourceLocation getDynamicTextureLocation(String name, DynamicTexture texture) {
+      if (name.equals("logo")) {
+         texture = Config.getMojangLogoTexture(texture);
+      }
 
-    public void tick()
-    {
-        for (ITickable itickable : this.listTickables)
-        {
-            itickable.tick();
-        }
-    }
+      Integer integer = this.mapTextureCounters.get(name);
+      if (integer == null) {
+         integer = 1;
+      } else {
+         integer = integer + 1;
+      }
 
-    public void deleteTexture(ResourceLocation textureLocation)
-    {
-        ITextureObject itextureobject = this.getTexture(textureLocation);
+      this.mapTextureCounters.put(name, integer);
+      ResourceLocation resourcelocation = new ResourceLocation(String.format("dynamic/%s_%d", name, integer));
+      this.loadTexture(resourcelocation, texture);
+      return resourcelocation;
+   }
 
-        if (itextureobject != null)
-        {
-            TextureUtil.deleteTexture(itextureobject.getGlTextureId());
-        }
-    }
+   @Override
+   public void tick() {
+      for (ITickable itickable : this.listTickables) {
+         itickable.tick();
+      }
+   }
 
-    public void onResourceManagerReload(IResourceManager resourceManager)
-    {
-        for (Entry<ResourceLocation, ITextureObject> entry : this.mapTextureObjects.entrySet())
-        {
-            this.loadTexture((ResourceLocation)entry.getKey(), (ITextureObject)entry.getValue());
-        }
-    }
+   public void deleteTexture(ResourceLocation textureLocation) {
+      ITextureObject itextureobject = this.getTexture(textureLocation);
+      if (itextureobject != null) {
+         this.mapTextureObjects.remove(textureLocation);
+         TextureUtil.deleteTexture(itextureobject.getGlTextureId());
+      }
+   }
+
+   @Override
+   public void onResourceManagerReload(IResourceManager resourceManager) {
+      Config.dbg("*** Reloading textures ***");
+      Config.log("Resource packs: " + Config.getResourcePackNames());
+      Iterator it = this.mapTextureObjects.keySet().iterator();
+
+      while (it.hasNext()) {
+         ResourceLocation loc = (ResourceLocation)it.next();
+         String path = loc.getResourcePath();
+         if (path.startsWith("mcpatcher/") || path.startsWith("optifine/") || EmissiveTextures.isEmissive(loc)) {
+            ITextureObject tex = this.mapTextureObjects.get(loc);
+            if (tex instanceof AbstractTexture) {
+               AbstractTexture at = (AbstractTexture)tex;
+               at.deleteGlTexture();
+            }
+
+            it.remove();
+         }
+      }
+
+      EmissiveTextures.update();
+
+      for (Entry<ResourceLocation, ITextureObject> entry : new HashSet<>(this.mapTextureObjects.entrySet())) {
+         this.loadTexture(entry.getKey(), entry.getValue());
+      }
+   }
+
+   public void reloadBannerTextures() {
+      for (Entry<ResourceLocation, ITextureObject> entry : new HashSet<>(this.mapTextureObjects.entrySet())) {
+         ResourceLocation loc = entry.getKey();
+         ITextureObject tex = entry.getValue();
+         if (tex instanceof LayeredColorMaskTexture) {
+            this.loadTexture(loc, tex);
+         }
+      }
+   }
+
+   public ITextureObject getBoundTexture() {
+      return this.boundTexture;
+   }
+
+   public ResourceLocation getBoundTextureLocation() {
+      return this.boundTextureLocation;
+   }
 }

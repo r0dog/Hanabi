@@ -2,112 +2,77 @@ package net.minecraft.world;
 
 import net.minecraft.util.BlockPos;
 
-public class ChunkCoordIntPair
-{
-    /** The X position of this Chunk Coordinate Pair */
-    public final int chunkXPos;
+public class ChunkCoordIntPair {
+   public final int chunkXPos;
+   public final int chunkZPos;
+   private int cachedHashCode = 0;
 
-    /** The Z position of this Chunk Coordinate Pair */
-    public final int chunkZPos;
+   public ChunkCoordIntPair(int p_i1947_1_, int p_i1947_2_) {
+      this.chunkXPos = p_i1947_1_;
+      this.chunkZPos = p_i1947_2_;
+   }
 
-    public ChunkCoordIntPair(int x, int z)
-    {
-        this.chunkXPos = x;
-        this.chunkZPos = z;
-    }
+   public static long chunkXZ2Int(int x, int z) {
+      return (long)x & 4294967295L | ((long)z & 4294967295L) << 32;
+   }
 
-    /**
-     * converts a chunk coordinate pair to an integer (suitable for hashing)
-     */
-    public static long chunkXZ2Int(int x, int z)
-    {
-        return (long)x & 4294967295L | ((long)z & 4294967295L) << 32;
-    }
+   @Override
+   public int hashCode() {
+      if (this.cachedHashCode == 0) {
+         int ix = 1664525 * this.chunkXPos + 1013904223;
+         int iz = 1664525 * (this.chunkZPos ^ -559038737) + 1013904223;
+         this.cachedHashCode = ix ^ iz;
+      }
 
-    public int hashCode()
-    {
-        int i = 1664525 * this.chunkXPos + 1013904223;
-        int j = 1664525 * (this.chunkZPos ^ -559038737) + 1013904223;
-        return i ^ j;
-    }
+      return this.cachedHashCode;
+   }
 
-    public boolean equals(Object p_equals_1_)
-    {
-        if (this == p_equals_1_)
-        {
-            return true;
-        }
-        else if (!(p_equals_1_ instanceof ChunkCoordIntPair))
-        {
-            return false;
-        }
-        else
-        {
-            ChunkCoordIntPair chunkcoordintpair = (ChunkCoordIntPair)p_equals_1_;
-            return this.chunkXPos == chunkcoordintpair.chunkXPos && this.chunkZPos == chunkcoordintpair.chunkZPos;
-        }
-    }
+   @Override
+   public boolean equals(Object p_equals_1_) {
+      if (this == p_equals_1_) {
+         return true;
+      } else if (!(p_equals_1_ instanceof ChunkCoordIntPair)) {
+         return false;
+      } else {
+         ChunkCoordIntPair chunkcoordintpair = (ChunkCoordIntPair)p_equals_1_;
+         return this.chunkXPos == chunkcoordintpair.chunkXPos && this.chunkZPos == chunkcoordintpair.chunkZPos;
+      }
+   }
 
-    public int getCenterXPos()
-    {
-        return (this.chunkXPos << 4) + 8;
-    }
+   public int getCenterXPos() {
+      return (this.chunkXPos << 4) + 8;
+   }
 
-    public int getCenterZPosition()
-    {
-        return (this.chunkZPos << 4) + 8;
-    }
+   public int getCenterZPosition() {
+      return (this.chunkZPos << 4) + 8;
+   }
 
-    /**
-     * Get the first world X coordinate that belongs to this Chunk
-     */
-    public int getXStart()
-    {
-        return this.chunkXPos << 4;
-    }
+   public int getXStart() {
+      return this.chunkXPos << 4;
+   }
 
-    /**
-     * Get the first world Z coordinate that belongs to this Chunk
-     */
-    public int getZStart()
-    {
-        return this.chunkZPos << 4;
-    }
+   public int getZStart() {
+      return this.chunkZPos << 4;
+   }
 
-    /**
-     * Get the last world X coordinate that belongs to this Chunk
-     */
-    public int getXEnd()
-    {
-        return (this.chunkXPos << 4) + 15;
-    }
+   public int getXEnd() {
+      return (this.chunkXPos << 4) + 15;
+   }
 
-    /**
-     * Get the last world Z coordinate that belongs to this Chunk
-     */
-    public int getZEnd()
-    {
-        return (this.chunkZPos << 4) + 15;
-    }
+   public int getZEnd() {
+      return (this.chunkZPos << 4) + 15;
+   }
 
-    /**
-     * Get the World coordinates of the Block with the given Chunk coordinates relative to this chunk
-     */
-    public BlockPos getBlock(int x, int y, int z)
-    {
-        return new BlockPos((this.chunkXPos << 4) + x, y, (this.chunkZPos << 4) + z);
-    }
+   public BlockPos getBlock(int x, int y, int z) {
+      return new BlockPos((this.chunkXPos << 4) + x, y, (this.chunkZPos << 4) + z);
+   }
 
-    /**
-     * Get the coordinates of the Block in the center of this chunk with the given Y coordinate
-     */
-    public BlockPos getCenterBlock(int y)
-    {
-        return new BlockPos(this.getCenterXPos(), y, this.getCenterZPosition());
-    }
+   public BlockPos getCenterBlock(int y) {
+      return new BlockPos(this.getCenterXPos(), y, this.getCenterZPosition());
+   }
 
-    public String toString()
-    {
-        return "[" + this.chunkXPos + ", " + this.chunkZPos + "]";
-    }
+   @Override
+   public String toString() {
+      return "[" + this.chunkXPos + ", " + this.chunkZPos + "]";
+   }
 }

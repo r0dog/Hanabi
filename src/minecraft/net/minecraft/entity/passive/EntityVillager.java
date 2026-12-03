@@ -1081,4 +1081,20 @@ public class EntityVillager extends EntityAgeable implements IMerchant, INpc
             return ((Integer)this.getFirst()).intValue() >= ((Integer)this.getSecond()).intValue() ? ((Integer)this.getFirst()).intValue() : ((Integer)this.getFirst()).intValue() + rand.nextInt(((Integer)this.getSecond()).intValue() - ((Integer)this.getFirst()).intValue() + 1);
         }
     }
+
+   public int getCareerId() {
+      return this.careerId;
+   }
+
+   public void setCareerId(int careerId) {
+      this.careerId = careerId;
+   }
+
+   public int getCareerLevel() {
+      return this.careerLevel;
+   }
+
+   public void setCareerLevel(int careerLevel) {
+      this.careerLevel = careerLevel;
+   }
 }

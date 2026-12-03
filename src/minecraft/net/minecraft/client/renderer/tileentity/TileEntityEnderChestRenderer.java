@@ -79,4 +79,8 @@ public class TileEntityEnderChestRenderer extends TileEntitySpecialRenderer<Tile
             GlStateManager.matrixMode(5888);
         }
     }
+
+   public void setChestModel(ModelChest field_147521_c) {
+      this.field_147521_c = field_147521_c;
+   }
 }

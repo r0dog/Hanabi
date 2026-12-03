@@ -58,4 +58,12 @@ public class ModelSquid extends ModelBase
             this.squidTentacles[i].render(scale);
         }
     }
+
+   public ModelRenderer getSquidBody() {
+      return this.squidBody;
+   }
+
+   public ModelRenderer[] getSquidTentacles() {
+      return this.squidTentacles;
+   }
 }

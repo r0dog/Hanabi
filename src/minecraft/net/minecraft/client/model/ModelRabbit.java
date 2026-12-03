@@ -194,4 +194,22 @@ public class ModelRabbit extends ModelBase
     public void setLivingAnimations(EntityLivingBase entitylivingbaseIn, float p_78086_2_, float p_78086_3_, float partialTickTime)
     {
     }
+
+   public ModelRenderer getOptiFineModelPart(int index) {
+      switch (index) {
+         case 0: return this.rabbitLeftFoot;
+         case 1: return this.rabbitRightFoot;
+         case 2: return this.rabbitLeftThigh;
+         case 3: return this.rabbitRightThigh;
+         case 4: return this.rabbitBody;
+         case 5: return this.rabbitLeftArm;
+         case 6: return this.rabbitRightArm;
+         case 7: return this.rabbitHead;
+         case 8: return this.rabbitRightEar;
+         case 9: return this.rabbitLeftEar;
+         case 10: return this.rabbitTail;
+         case 11: return this.rabbitNose;
+         default: return null;
+      }
+   }
 }

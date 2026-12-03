@@ -1,19 +1,23 @@
 package net.minecraft.client.renderer;
 
 import net.minecraft.client.renderer.vertex.VertexBuffer;
+import net.optifine.Config;
 
-public class VertexBufferUploader extends WorldVertexBufferUploader
-{
-    private VertexBuffer vertexBuffer = null;
+public class VertexBufferUploader extends WorldVertexBufferUploader {
+   private VertexBuffer vertexBuffer = null;
 
-    public void draw(WorldRenderer p_181679_1_)
-    {
-        p_181679_1_.reset();
-        this.vertexBuffer.bufferData(p_181679_1_.getByteBuffer());
-    }
+   @Override
+   public void draw(WorldRenderer p_181679_1_) {
+      if (p_181679_1_.getDrawMode() == 7 && Config.isQuadsToTriangles()) {
+         p_181679_1_.quadsToTriangles();
+         this.vertexBuffer.setDrawMode(p_181679_1_.getDrawMode());
+      }
 
-    public void setVertexBuffer(VertexBuffer vertexBufferIn)
-    {
-        this.vertexBuffer = vertexBufferIn;
-    }
+      this.vertexBuffer.bufferData(p_181679_1_.getByteBuffer());
+      p_181679_1_.reset();
+   }
+
+   public void setVertexBuffer(VertexBuffer vertexBufferIn) {
+      this.vertexBuffer = vertexBufferIn;
+   }
 }

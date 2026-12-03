@@ -196,4 +196,12 @@ public class TileEntityChestRenderer extends TileEntitySpecialRenderer<TileEntit
             }
         }
     }
+
+   public void setLargeChest(ModelChest largeChest) {
+      this.largeChest = largeChest;
+   }
+
+   public void setSimpleChest(ModelChest simpleChest) {
+      this.simpleChest = simpleChest;
+   }
 }

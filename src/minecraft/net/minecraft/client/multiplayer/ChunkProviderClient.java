@@ -63,7 +63,7 @@ public class ChunkProviderClient implements IChunkProvider
 
     /**
      * loads or generates the chunk at the chunk location specified
-     *  
+     *
      * @param chunkX x coord of the chunk to load (block coord >> 4)
      * @param chunkZ z coord of the chunk to load (block coord >> 4)
      */
@@ -174,4 +174,8 @@ public class ChunkProviderClient implements IChunkProvider
     {
         return this.provideChunk(blockPosIn.getX() >> 4, blockPosIn.getZ() >> 4);
     }
+
+   public int getMappedChunkCount() {
+      return this.chunkMapping.getNumHashElements();
+   }
 }

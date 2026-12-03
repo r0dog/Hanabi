@@ -292,4 +292,12 @@ public class ModelBlock
     public static class LoopException extends RuntimeException
     {
     }
+
+   public void setParentLocation(ResourceLocation parentLocation) {
+      this.parentLocation = parentLocation;
+   }
+
+   public Map<String, String> getTextures() {
+      return this.textures;
+   }
 }
