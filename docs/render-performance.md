@@ -20,18 +20,23 @@
 
 比较时保持同一个光影包、视距和移动路线，用 `Alt+F3` 观察区块更新阶段的尖峰，同时留意区块出现的延迟。图上的区块上传计时也包含同步重建和任务调度。等上传队列清空后，在原地再比较一次，便于区分跑图尖峰和静止场景的开销。
 
+## 区块任务与绘制
+
+待编译任务跨帧保留，附近区块优先入队。区块槽位换位置时撤销旧任务，并在新位置重新标脏。重复标脏的待编译任务会读取开始编译时的最新方块数据。完整重建会顺便完成透明排序，同一区块正在执行的排序也可以先做完。玩家在近处放置或破坏方块仍会触发同步重建。
+
 ## 自动区块基准
 
 ```powershell
 .\gradlew.bat benchmarkChunks
 .\gradlew.bat benchmarkChunks "-PbenchmarkChunkUpdates=64" "-PbenchmarkHoldFrames=12"
 .\gradlew.bat benchmarkChunks "-PbenchmarkShaderPack=(internal)"
+.\gradlew.bat benchmarkChunks "-PbenchmarkRoute=flight"
 ```
 
 每次运行使用 `build/benchmark/chunks/` 下的独立游戏目录，固定种子、视角、12 区块视距和 854×480 窗口，启用 VBO 与区域渲染，关闭 VSync 与限帧。基准每 60 帧标记同一片地形重建，预热后按关、开、开、关各采集 1,200 帧，并自动退出客户端。压力轮提高区块更新数，并在每次重建后暂停 12 帧的队列上传，以便累积真实的待上传网格。可用 `-PbenchmarkOrder=on,off,off,on` 反转顺序，也可用 `-PbenchmarkFrames=2400` 增加每轮样本数，帧数需为 60 的倍数。光影参数也接受本地光影包 ZIP 路径。
 
 - `chunk-summary.csv` 记录每轮的帧时间分位数、超过 16.67 ms 的帧数、上传耗时、上传任务数和队列积压。
-- `chunk-frames.csv` 记录逐帧数据，可按上传任务数和上一轮重建后的帧数筛选。上传耗时是渲染线程执行队列的墙钟时间，包含驱动等待。帧时间包含交换缓冲。
+- `chunk-frames.csv` 记录逐帧数据，包括编译取消、调度、同步重建、绘制列表和 VBO 写入、搬运及扩容耗时。已上传的异步重建有入队到上传时间。调度耗时包含附近的同步重建。VBO 数据是渲染线程调用的墙钟时间，包含可能的驱动等待。总帧时间包含交换缓冲。
 - `chunk-buffers.csv` 记录 8 个区块构建器在初始化与用到全部渲染层时的 JDK 直接缓冲容量增量，用以比较按需分配和原先的全部预分配。
 - `environment.txt` 记录实际 GPU、分辨率、Java 版本、区块更新数和光影状态。
 

@@ -11,6 +11,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
@@ -33,7 +34,7 @@ public class ChunkRenderDispatcher {
    private static final Logger logger = LogManager.getLogger();
    private static final ThreadFactory threadFactory = new ThreadFactoryBuilder().setNameFormat("Chunk Batcher %d").setDaemon(true).build();
    private final List<ChunkRenderWorker> listThreadedWorkers = Lists.newArrayList();
-   private final BlockingQueue<ChunkCompileTaskGenerator> queueChunkUpdates = Queues.newArrayBlockingQueue(100);
+   private final LinkedBlockingDeque<ChunkCompileTaskGenerator> queueChunkUpdates = new LinkedBlockingDeque<>(100);
    private final BlockingQueue<RegionRenderCacheBuilder> queueFreeRenderBuilders;
    private final WorldVertexBufferUploader worldVertexUploader = new WorldVertexBufferUploader();
    private final VertexBufferUploader vertexUploader = new VertexBufferUploader();
@@ -115,11 +116,24 @@ public class ChunkRenderDispatcher {
       }
    }
 
-   public boolean updateChunkLater(RenderChunk chunkRenderer) {
+   public boolean updateChunkLater(RenderChunk chunkRenderer, boolean priority) {
       chunkRenderer.getLockCompileTask().lock();
 
-      boolean flag1;
       try {
+         ChunkCompileTaskGenerator pending = chunkRenderer.getCompileTask();
+         if (pending != null && pending.getType() == ChunkCompileTaskGenerator.Type.REBUILD_CHUNK) {
+            pending.getLock().lock();
+            try {
+               if (pending.getStatus() == ChunkCompileTaskGenerator.Status.PENDING) {
+                  // Pending rebuilds will read the latest block data when they start.
+                  chunkRenderer.setNeedsUpdate(false);
+                  return true;
+               }
+            } finally {
+               pending.getLock().unlock();
+            }
+         }
+
          final ChunkCompileTaskGenerator chunkcompiletaskgenerator = chunkRenderer.makeCompileTaskChunk();
          if (ChunkRenderBenchmark.rendering() != null) {
             chunkcompiletaskgenerator.benchmarkQueuedAt = System.nanoTime();
@@ -130,17 +144,23 @@ public class ChunkRenderDispatcher {
                ChunkRenderDispatcher.this.queueChunkUpdates.remove(chunkcompiletaskgenerator);
             }
          });
-         boolean flag = this.queueChunkUpdates.offer(chunkcompiletaskgenerator);
-         if (!flag) {
-            chunkcompiletaskgenerator.finish();
+         chunkcompiletaskgenerator.getLock().lock();
+         try {
+            boolean queued = priority
+               ? this.queueChunkUpdates.offerFirst(chunkcompiletaskgenerator)
+               : this.queueChunkUpdates.offerLast(chunkcompiletaskgenerator);
+            if (queued) {
+               chunkRenderer.setNeedsUpdate(false);
+            } else {
+               chunkcompiletaskgenerator.finish();
+            }
+            return queued;
+         } finally {
+            chunkcompiletaskgenerator.getLock().unlock();
          }
-
-         flag1 = flag;
       } finally {
          chunkRenderer.getLockCompileTask().unlock();
       }
-
-      return flag1;
    }
 
    public boolean updateChunkNow(RenderChunk chunkRenderer) {
@@ -151,6 +171,7 @@ public class ChunkRenderDispatcher {
       boolean flag;
       try {
          ChunkCompileTaskGenerator chunkcompiletaskgenerator = chunkRenderer.makeCompileTaskChunk();
+         chunkRenderer.setNeedsUpdate(false);
 
          try {
             this.renderWorker.processTask(chunkcompiletaskgenerator);
@@ -194,6 +215,18 @@ public class ChunkRenderDispatcher {
 
       boolean var4;
       try {
+         ChunkCompileTaskGenerator current = chunkRenderer.getCompileTask();
+         if (current != null) {
+            ChunkCompileTaskGenerator.Status status = current.getStatus();
+            if (status != ChunkCompileTaskGenerator.Status.DONE) {
+               // A pending sort or rebuild will sort using the camera position when it starts.
+               return status == ChunkCompileTaskGenerator.Status.PENDING
+                  || current.getType() == ChunkCompileTaskGenerator.Type.REBUILD_CHUNK;
+            }
+         }
+         if (chunkRenderer.isNeedsUpdate() || chunkRenderer.getCompiledChunk().getState() == null) {
+            return true;
+         }
          final ChunkCompileTaskGenerator chunkcompiletaskgenerator = chunkRenderer.makeCompileTaskTransparency();
          if (chunkcompiletaskgenerator != null) {
             chunkcompiletaskgenerator.addFinishRunnable(new Runnable() {
@@ -202,7 +235,11 @@ public class ChunkRenderDispatcher {
                   ChunkRenderDispatcher.this.queueChunkUpdates.remove(chunkcompiletaskgenerator);
                }
             });
-            return this.queueChunkUpdates.offer(chunkcompiletaskgenerator);
+            if (this.queueChunkUpdates.offerLast(chunkcompiletaskgenerator)) {
+               return true;
+            }
+            chunkcompiletaskgenerator.finish();
+            return false;
          }
 
          boolean flag = true;

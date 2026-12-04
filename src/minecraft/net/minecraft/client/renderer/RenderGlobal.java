@@ -131,7 +131,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
    private final TextureManager renderEngine;
    private final RenderManager renderManager;
    private WorldClient theWorld;
-   private Set<RenderChunk> chunksToUpdate = Sets.newLinkedHashSet();
+   private final Set<RenderChunk> chunksToUpdate = Sets.newLinkedHashSet();
    private List<RenderGlobal.ContainerLocalRenderInformation> renderInfos = Lists.newArrayListWithCapacity(69696);
    private final Set<TileEntity> setTileEntities = Sets.newHashSet();
    private ViewFrustum viewFrustum;
@@ -178,8 +178,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
    public boolean displayListEntitiesDirty = true;
    private CloudRenderer cloudRenderer;
    public Entity renderedEntity;
-   public Set chunksToResortTransparency = new LinkedHashSet();
-   public Set chunksToUpdateForced = new LinkedHashSet();
+   private final Set<RenderChunk> chunksToResortTransparency = new LinkedHashSet<>();
+   private final Set<RenderChunk> chunksToUpdateForced = new LinkedHashSet<>();
    private Deque visibilityDeque = new ArrayDeque();
    private List<RenderGlobal.ContainerLocalRenderInformation> renderInfosEntities = new ArrayList(1024);
    private List<RenderGlobal.ContainerLocalRenderInformation> renderInfosTileEntities = new ArrayList(1024);
@@ -462,11 +462,11 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          worldClientIn.addWorldAccess(this);
          this.loadRenderers();
       } else {
-         this.chunksToUpdate.clear();
          this.clearRenderInfos();
          if (this.viewFrustum != null) {
             this.viewFrustum.deleteGlResources();
          }
+         this.stopChunkUpdates();
 
          this.viewFrustum = null;
       }
@@ -526,7 +526,15 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
    protected void stopChunkUpdates() {
       this.chunksToUpdate.clear();
+      this.chunksToUpdateForced.clear();
+      this.chunksToResortTransparency.clear();
       this.renderDispatcher.stopChunkUpdates();
+   }
+
+   void removePendingChunkUpdates(RenderChunk chunk) {
+      this.chunksToUpdate.remove(chunk);
+      this.chunksToUpdateForced.remove(chunk);
+      this.chunksToResortTransparency.remove(chunk);
    }
 
    public void createBindEntityOutlineFbs(int width, int height) {
@@ -1012,14 +1020,11 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          this.mc.mcProfiler.endStartSection("rebuildNear");
          ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
          long scheduleStart = benchmark != null ? System.nanoTime() : 0L;
-         this.renderDispatcher.clearChunkUpdates();
-         Set<RenderChunk> set = this.chunksToUpdate;
-         this.chunksToUpdate = Sets.newLinkedHashSet();
          Lagometer.timerChunkUpdate.start();
 
          for (RenderGlobal.ContainerLocalRenderInformation renderglobal$containerlocalrenderinformation2 : this.renderInfos) {
             RenderChunk renderchunk4 = renderglobal$containerlocalrenderinformation2.renderChunk;
-            if (renderchunk4.isNeedsUpdate() || set.contains(renderchunk4)) {
+            if (renderchunk4.isNeedsUpdate()) {
                this.displayListEntitiesDirty = true;
                BlockPos posChunk = renderchunk4.getPosition();
                boolean flag3 = blockpos1.distanceSq(
@@ -1027,20 +1032,21 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                   )
                   < 768.0;
                if (!flag3) {
+                  this.chunksToUpdateForced.remove(renderchunk4);
                   this.chunksToUpdate.add(renderchunk4);
                } else if (!renderchunk4.isPlayerUpdate()) {
+                  this.chunksToUpdate.remove(renderchunk4);
                   this.chunksToUpdateForced.add(renderchunk4);
                } else {
+                  this.removePendingChunkUpdates(renderchunk4);
                   this.mc.mcProfiler.startSection("build near");
                   this.renderDispatcher.updateChunkNow(renderchunk4);
-                  renderchunk4.setNeedsUpdate(false);
                   this.mc.mcProfiler.endSection();
                }
             }
          }
 
          Lagometer.timerChunkUpdate.end();
-         this.chunksToUpdate.addAll(set);
          if (benchmark != null) {
             benchmark.record(Metric.SCHEDULE_NS, System.nanoTime() - scheduleStart);
          }
@@ -1977,25 +1983,23 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       long uploadDeadlineNano = limitUploadTime ? System.nanoTime() + 2_000_000L : finishTimeNano + 100_000_000L;
       this.displayListEntitiesDirty = this.displayListEntitiesDirty | this.renderDispatcher.runChunkUploads(uploadDeadlineNano);
       if (this.chunksToUpdateForced.size() > 0) {
-         Iterator itForced = this.chunksToUpdateForced.iterator();
+         Iterator<RenderChunk> itForced = this.chunksToUpdateForced.iterator();
 
          while (itForced.hasNext()) {
-            RenderChunk rc = (RenderChunk)itForced.next();
-            if (!this.renderDispatcher.updateChunkLater(rc)) {
+            RenderChunk rc = itForced.next();
+            if (!this.renderDispatcher.updateChunkLater(rc, true)) {
                break;
             }
 
-            rc.setNeedsUpdate(false);
             itForced.remove();
-            this.chunksToUpdate.remove(rc);
             this.chunksToResortTransparency.remove(rc);
          }
       }
 
       if (this.chunksToResortTransparency.size() > 0) {
-         Iterator itTransparency = this.chunksToResortTransparency.iterator();
+         Iterator<RenderChunk> itTransparency = this.chunksToResortTransparency.iterator();
          if (itTransparency.hasNext()) {
-            RenderChunk renderChunk = (RenderChunk)itTransparency.next();
+            RenderChunk renderChunk = itTransparency.next();
             if (this.renderDispatcher.updateTransparencyLater(renderChunk)) {
                itTransparency.remove();
             }
@@ -2014,15 +2018,15 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
             if (empty) {
                flag = this.renderDispatcher.updateChunkNow(renderchunk);
             } else {
-               flag = this.renderDispatcher.updateChunkLater(renderchunk);
+               flag = this.renderDispatcher.updateChunkLater(renderchunk, false);
             }
 
             if (!flag) {
                break;
             }
 
-            renderchunk.setNeedsUpdate(false);
             iterator.remove();
+            this.chunksToResortTransparency.remove(renderchunk);
             if (!empty) {
                double weight = 2.0 * RenderChunkUtils.getRelativeBufferSize(renderchunk);
                weightTotal += weight;

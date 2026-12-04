@@ -93,6 +93,7 @@ public class ViewFrustum {
                   BlockPos blockpos = new BlockPos(i1, i2, k1);
                   if (!blockpos.equals(renderchunk.getPosition())) {
                      renderchunk.setPosition(blockpos);
+                     this.renderGlobal.removePendingChunkUpdates(renderchunk);
                   }
                }
             }

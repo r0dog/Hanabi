@@ -50,7 +50,7 @@ public class RenderChunk {
    private final RenderGlobal renderGlobal;
    public static int renderChunksUpdated;
    private BlockPos position;
-   public CompiledChunk compiledChunk = CompiledChunk.DUMMY;
+   public volatile CompiledChunk compiledChunk = CompiledChunk.DUMMY;
    private final ReentrantLock lockCompileTask = new ReentrantLock();
    private final ReentrantLock lockCompiledChunk = new ReentrantLock();
    private ChunkCompileTaskGenerator compileTask = null;
@@ -108,6 +108,8 @@ public class RenderChunk {
    public void setPosition(BlockPos pos) {
       this.stopCompileTask();
       this.position = pos;
+      this.needsUpdate = true;
+      this.playerUpdate = false;
       int bits = 8;
       this.regionX = pos.getX() >> bits << bits;
       this.regionZ = pos.getZ() >> bits << bits;
@@ -264,6 +266,10 @@ public class RenderChunk {
       return this.lockCompileTask;
    }
 
+   ChunkCompileTaskGenerator getCompileTask() {
+      return this.compileTask;
+   }
+
    public ChunkCompileTaskGenerator makeCompileTaskChunk() {
       this.lockCompileTask.lock();
 
@@ -284,13 +290,8 @@ public class RenderChunk {
 
       ChunkCompileTaskGenerator var2;
       try {
-         if (this.compileTask != null && this.compileTask.getStatus() == Status.PENDING) {
-            return null;
-         }
-
          if (this.compileTask != null && this.compileTask.getStatus() != Status.DONE) {
-            this.compileTask.finish();
-            this.compileTask = null;
+            return null;
          }
 
          this.compileTask = new ChunkCompileTaskGenerator(this, Type.RESORT_TRANSPARENCY);
