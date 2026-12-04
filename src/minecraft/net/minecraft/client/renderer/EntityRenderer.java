@@ -1195,6 +1195,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          this.renderWorldPass(2, partialTicks, finishTimeNano);
       }
 
+      this.mc.mcProfiler.endStartSection("vboCompact");
+      this.mc.renderGlobal.compactVboRegions();
       this.mc.mcProfiler.endSection();
    }
 

@@ -42,6 +42,7 @@ public final class ChunkRenderBenchmark {
     private final int chunkUpdates;
     private final int holdFrames;
     private final boolean flight;
+    private final boolean useVbo = Boolean.parseBoolean(System.getProperty("mcp.chunkBenchmark.vbo", "true"));
     private final long startTime = System.nanoTime();
     private boolean joinedWorld;
     private int trialIndex;
@@ -97,8 +98,8 @@ public final class ChunkRenderBenchmark {
     private void startWorld() {
         GameSettings settings = this.minecraft.gameSettings;
         settings.renderDistanceChunks = 12;
-        settings.useVbo = true;
-        settings.ofRenderRegions = true;
+        settings.useVbo = this.useVbo;
+        settings.ofRenderRegions = this.useVbo;
         settings.ofChunkUpdates = this.chunkUpdates;
         settings.ofChunkUpdatesDynamic = false;
         settings.enableVsync = false;
@@ -108,7 +109,7 @@ public final class ChunkRenderBenchmark {
         settings.hideGUI = true;
         settings.difficulty = EnumDifficulty.PEACEFUL;
         GameWindow.setVSyncEnabled(false);
-        if (!OpenGlHelper.useVbo()) {
+        if (this.useVbo && !OpenGlHelper.useVbo()) {
             throw new IllegalStateException("Chunk benchmark requires VBO and render region support");
         }
 
@@ -140,6 +141,7 @@ public final class ChunkRenderBenchmark {
                 "Chunk updates: " + this.chunkUpdates,
                 "Upload hold frames: " + this.holdFrames,
                 "Route: " + (this.flight ? "flight" : "fixed"),
+                "VBO: " + OpenGlHelper.useVbo(),
                 "Seed: " + SEED,
                 "Camera: " + CAMERA,
                 "Java: " + System.getProperty("java.version")
@@ -209,6 +211,7 @@ public final class ChunkRenderBenchmark {
         this.frameInWorld = false;
         this.sampling = false;
         if (++this.frame == this.sampleFrames) {
+            this.minecraft.renderGlobal.validateVboRegions();
             Trial trial = this.trials.get(this.trialIndex);
             long totalUploads = Arrays.stream(trial.uploadJobs).sum();
             if (totalUploads == 0L) {

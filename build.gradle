@@ -235,6 +235,7 @@ tasks.register('benchmarkChunks', JavaExec) {
         systemProperty 'mcp.chunkBenchmark.chunkUpdates', providers.gradleProperty('benchmarkChunkUpdates').getOrElse('5')
         systemProperty 'mcp.chunkBenchmark.holdFrames', providers.gradleProperty('benchmarkHoldFrames').getOrElse('0')
         systemProperty 'mcp.chunkBenchmark.route', providers.gradleProperty('benchmarkRoute').getOrElse('fixed')
+        systemProperty 'mcp.chunkBenchmark.vbo', providers.gradleProperty('benchmarkVbo').getOrElse('true')
         def shaderPack = providers.gradleProperty('benchmarkShaderPack').orNull
         if (shaderPack != null) {
             if (shaderPack != '(internal)') {

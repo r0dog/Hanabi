@@ -15,6 +15,7 @@ import net.optifine.util.LinkedList;
 
 public class VboRegion {
    private static final int INITIAL_DRAW_CAPACITY = 32;
+   private static final int MAX_COMPACTION_SCAN = 32;
    private EnumWorldBlockLayer layer = null;
    private int glBufferId = OpenGlHelper.glGenBuffers();
    private int capacity = 4096;
@@ -39,28 +40,27 @@ public class VboRegion {
       int posOld = range.getPosition();
       int sizeOld = range.getSize();
       int sizeNew = this.toVertex((long)data.limit());
+      boolean wasTail = posOld >= 0 && range.getPositionNext() == this.positionTop;
       if (sizeNew <= 0) {
          if (posOld >= 0) {
             range.setPosition(-1);
             range.setSize(0);
             this.rangeList.remove(range.getNode());
             this.sizeUsed -= sizeOld;
+            if (wasTail) {
+               this.trimTail();
+            }
          }
       } else {
-         if (sizeNew > sizeOld) {
-            range.setPosition(this.positionTop);
-            range.setSize(sizeNew);
-            this.positionTop += sizeNew;
-            if (posOld >= 0) {
-               this.rangeList.remove(range.getNode());
-            }
-
-            this.rangeList.addLast(range.getNode());
+         if (wasTail) {
+            this.checkVboSize(posOld + sizeNew);
+            this.positionTop = posOld + sizeNew;
+         } else if (sizeNew > sizeOld) {
+            this.allocateRange(range, sizeNew);
          }
 
          range.setSize(sizeNew);
          this.sizeUsed += sizeNew - sizeOld;
-         this.checkVboSize(range.getPositionNext());
          long positionBytes = this.toBytes(range.getPosition());
          ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
          long begin = benchmark != null ? System.nanoTime() : 0L;
@@ -70,67 +70,102 @@ public class VboRegion {
          if (benchmark != null) {
             benchmark.record(Metric.VBO_WRITE_NS, System.nanoTime() - begin);
          }
-         if (this.positionTop > this.sizeUsed * 11 / 10) {
-            this.compactRanges(1);
-         }
       }
    }
 
-   private void compactRanges(int countMax) {
-      if (!this.rangeList.isEmpty()) {
-         VboRange range = this.compactRangeLast;
-         if (range == null || !this.rangeList.contains(range.getNode())) {
-            range = this.rangeList.getFirst().getItem();
-         }
-
-         int posCompact = range.getPosition();
-         VboRange rangePrev = range.getPrev();
-         if (rangePrev == null) {
-            posCompact = 0;
-         } else {
-            posCompact = rangePrev.getPositionNext();
-         }
-
-         int count = 0;
-
-         while (range != null && count < countMax) {
-            count++;
-            if (range.getPosition() == posCompact) {
-               posCompact += range.getSize();
-               range = range.getNext();
-            } else {
-               int sizeFree = range.getPosition() - posCompact;
-               if (range.getSize() <= sizeFree) {
-                  this.copyVboData(range.getPosition(), posCompact, range.getSize());
-                  range.setPosition(posCompact);
-                  posCompact += range.getSize();
-                  range = range.getNext();
-               } else {
-                  this.checkVboSize(this.positionTop + range.getSize());
-                  this.copyVboData(range.getPosition(), this.positionTop, range.getSize());
-                  range.setPosition(this.positionTop);
-                  this.positionTop = this.positionTop + range.getSize();
-                  VboRange rangeNext = range.getNext();
-                  this.rangeList.remove(range.getNode());
-                  this.rangeList.addLast(range.getNode());
-                  range = rangeNext;
-               }
+   private void allocateRange(VboRange range, int size) {
+      LinkedList.Node<VboRange> previous = this.rangeList.getLast();
+      int position = this.positionTop;
+      if (size > this.capacity - position && size <= this.capacity - this.sizeUsed + range.getSize()) {
+         LinkedList.Node<VboRange> precedingGap = null;
+         int gapStart = 0;
+         for (LinkedList.Node<VboRange> node : this.rangeList) {
+            VboRange occupied = node.getItem();
+            if (occupied == range) {
+               continue;
             }
+            if (size <= occupied.getPosition() - gapStart) {
+               previous = precedingGap;
+               position = gapStart;
+               break;
+            }
+            precedingGap = node;
+            gapStart = occupied.getPositionNext();
          }
-
-         if (range == null) {
-            this.positionTop = this.rangeList.getLast().getItem().getPositionNext();
-         }
-
-         this.compactRangeLast = range;
       }
+
+      this.checkVboSize(position + size);
+      if (range.getPosition() >= 0) {
+         this.rangeList.remove(range.getNode());
+      }
+      range.setPosition(position);
+      this.rangeList.addAfter(previous, range.getNode());
+      this.positionTop = Math.max(this.positionTop, position + size);
    }
 
-   private void checkRanges() {
+   public long compact(long byteBudget, boolean allowOversized) {
+      if (this.rangeList.isEmpty() || this.positionTop <= (long)this.sizeUsed * 11 / 10) {
+         return 0L;
+      }
+
+      VboRange range = this.compactRangeLast;
+      if (range == null || !this.rangeList.contains(range.getNode())) {
+         range = this.rangeList.getFirst().getItem();
+      }
+
+      long moved = 0L;
+      for (int scanned = 0; range != null && scanned < MAX_COMPACTION_SCAN && moved < byteBudget; scanned++) {
+         VboRange previous = range.getPrev();
+         VboRange next = range.getNext();
+         int destination = previous == null ? 0 : previous.getPositionNext();
+         int gap = range.getPosition() - destination;
+         int vertices = range.getSize();
+         if (gap == 0) {
+            range = next;
+            continue;
+         }
+
+         boolean moveToTail = vertices > gap;
+         if (moveToTail) {
+            // Moving to the tail opens the gap for later ranges without an overlapping copy.
+            if (next == null || vertices > this.capacity - this.positionTop) {
+               range = next;
+               continue;
+            }
+            destination = this.positionTop;
+         }
+
+         long bytes = this.toBytes(vertices);
+         if (bytes > byteBudget - moved && (!allowOversized || moved != 0L)) {
+            break;
+         }
+         this.copyVboData(range.getPosition(), destination, vertices);
+         range.setPosition(destination);
+         if (moveToTail) {
+            this.positionTop += vertices;
+            this.rangeList.remove(range.getNode());
+            this.rangeList.addLast(range.getNode());
+         } else if (next == null) {
+            this.trimTail();
+         }
+         moved += bytes;
+         range = next;
+      }
+      this.compactRangeLast = range;
+      return moved;
+   }
+
+   private void trimTail() {
+      LinkedList.Node<VboRange> last = this.rangeList.getLast();
+      this.positionTop = last == null ? 0 : last.getItem().getPositionNext();
+   }
+
+   public void validateRanges() {
       int count = 0;
       int size = 0;
 
-      for (VboRange range = this.rangeList.getFirst().getItem(); range != null; range = range.getNext()) {
+      for (LinkedList.Node<VboRange> node : this.rangeList) {
+         VboRange range = node.getItem();
          count++;
          size += range.getSize();
          if (range.getPosition() < 0 || range.getSize() <= 0 || range.getPositionNext() > this.positionTop) {
@@ -152,6 +187,11 @@ public class VboRegion {
          throw new RuntimeException("Invalid count: " + count + " <> " + this.rangeList.getSize());
       } else if (size != this.sizeUsed) {
          throw new RuntimeException("Invalid size: " + size + " <> " + this.sizeUsed);
+      }
+      LinkedList.Node<VboRange> last = this.rangeList.getLast();
+      int end = last == null ? 0 : last.getItem().getPositionNext();
+      if (this.positionTop != end || this.positionTop > this.capacity) {
+         throw new IllegalStateException("Invalid VBO end for " + this.layer + ": " + this.positionTop + " <> " + end);
       }
    }
 
@@ -188,25 +228,27 @@ public class VboRegion {
          capacityNew = capacityNew * 6 / 4;
       }
 
-      long capacityBytes = this.toBytes(this.capacity);
+      long copyBytes = this.toBytes(this.positionTop);
       long capacityNewBytes = this.toBytes(capacityNew);
       int glBufferIdNew = OpenGlHelper.glGenBuffers();
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, glBufferIdNew);
       OpenGlHelper.glBufferData(OpenGlHelper.GL_ARRAY_BUFFER, capacityNewBytes, OpenGlHelper.GL_STATIC_DRAW);
       Config.checkGlError("Expand VBO");
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
-      OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, this.glBufferId);
-      OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, glBufferIdNew);
-      OpenGlHelper.glCopyBufferSubData(OpenGlHelper.GL_COPY_READ_BUFFER, OpenGlHelper.GL_COPY_WRITE_BUFFER, 0L, 0L, capacityBytes);
-      Config.checkGlError("Copy VBO: " + capacityNewBytes);
-      OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, 0);
-      OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, 0);
+      if (copyBytes != 0L) {
+         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, this.glBufferId);
+         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, glBufferIdNew);
+         OpenGlHelper.glCopyBufferSubData(OpenGlHelper.GL_COPY_READ_BUFFER, OpenGlHelper.GL_COPY_WRITE_BUFFER, 0L, 0L, copyBytes);
+         Config.checkGlError("Copy VBO: " + copyBytes);
+         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, 0);
+         OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, 0);
+      }
       OpenGlHelper.glDeleteBuffers(this.glBufferId);
       this.glBufferId = glBufferIdNew;
       this.capacity = capacityNew;
       if (benchmark != null) {
          benchmark.record(Metric.VBO_GROW_NS, System.nanoTime() - begin);
-         benchmark.record(Metric.VBO_GROW_BYTES, capacityBytes);
+         benchmark.record(Metric.VBO_GROW_BYTES, copyBytes);
       }
    }
 
@@ -215,6 +257,9 @@ public class VboRegion {
    }
 
    public void drawArrays(int drawMode, VboRange range) {
+      if (range.getSize() == 0) {
+         return;
+      }
       if (this.drawMode != drawMode) {
          if (this.bufferIndexVertex.position() > 0) {
             throw new IllegalArgumentException("Mixed region draw modes: " + this.drawMode + " != " + drawMode);
@@ -240,6 +285,9 @@ public class VboRegion {
    }
 
    public void finishDraw(VboRenderList vboRenderList) {
+      if (this.bufferIndexVertex.position() == 0) {
+         return;
+      }
       this.bindBuffer();
       vboRenderList.setupArrayPointers();
       ((Buffer)this.bufferIndexVertex).flip();
@@ -247,9 +295,6 @@ public class VboRegion {
       GlStateManager.glMultiDrawArrays(this.drawMode, this.bufferIndexVertex, this.bufferCountVertex);
       ((Buffer)this.bufferIndexVertex).clear();
       ((Buffer)this.bufferCountVertex).clear();
-      if (this.positionTop > this.sizeUsed * 11 / 10) {
-         this.compactRanges(1);
-      }
    }
 
    public void unbindBuffer() {

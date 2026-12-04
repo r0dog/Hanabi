@@ -541,6 +541,18 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       this.chunksToResortTransparency.remove(chunk);
    }
 
+   void compactVboRegions() {
+      if (this.viewFrustum != null) {
+         this.viewFrustum.compactVboRegions();
+      }
+   }
+
+   public void validateVboRegions() {
+      if (this.viewFrustum != null) {
+         this.viewFrustum.validateVboRegions();
+      }
+   }
+
    public void createBindEntityOutlineFbs(int width, int height) {
       if (OpenGlHelper.shadersSupported && this.entityOutlineShader != null) {
          this.entityOutlineShader.createBindFramebuffers(width, height);

@@ -1,6 +1,8 @@
 package net.minecraft.client.renderer;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.renderer.chunk.IRenderChunkFactory;
 import net.minecraft.client.renderer.chunk.RenderChunk;
@@ -14,13 +16,16 @@ import net.optifine.Config;
 import net.optifine.render.VboRegion;
 
 public class ViewFrustum {
+   private static final long VBO_COMPACTION_BYTES_PER_FRAME = 1024L * 1024L;
    protected final RenderGlobal renderGlobal;
    protected final World world;
    protected int countChunksY;
    protected int countChunksX;
    protected int countChunksZ;
    public RenderChunk[] renderChunks;
-   private Map<ChunkCoordIntPair, VboRegion[]> mapVboRegions = new HashMap<>();
+   private final Map<ChunkCoordIntPair, VboRegion[]> mapVboRegions = new HashMap<>();
+   private final List<VboRegion> vboRegions = new ArrayList<>();
+   private int nextVboRegion;
 
    public ViewFrustum(World p_i46246_1_, int p_i46246_2_, RenderGlobal p_i46246_3_, IRenderChunkFactory p_i46246_4_) {
       this.renderGlobal = p_i46246_3_;
@@ -179,6 +184,7 @@ public class ViewFrustum {
 
          for (int ix = 0; ix < layers.length; ix++) {
             regions[ix] = new VboRegion(layers[ix]);
+            this.vboRegions.add(regions[ix]);
          }
 
          this.mapVboRegions.put(cp, regions);
@@ -192,20 +198,34 @@ public class ViewFrustum {
       }
    }
 
-   public void deleteVboRegions() {
-      for (ChunkCoordIntPair cp : this.mapVboRegions.keySet()) {
-         VboRegion[] vboRegions = this.mapVboRegions.get(cp);
-
-         for (int i = 0; i < vboRegions.length; i++) {
-            VboRegion vboRegion = vboRegions[i];
-            if (vboRegion != null) {
-               vboRegion.deleteGlBuffers();
-            }
-
-            vboRegions[i] = null;
-         }
+   void compactVboRegions() {
+      int count = this.vboRegions.size();
+      if (count == 0) {
+         return;
       }
+      int start = this.nextVboRegion;
+      int index = start;
+      long moved = 0L;
+      for (int visited = 0; visited < count && moved < VBO_COMPACTION_BYTES_PER_FRAME; visited++) {
+         VboRegion region = this.vboRegions.get(index);
+         moved += region.compact(VBO_COMPACTION_BYTES_PER_FRAME - moved, moved == 0L);
+         index = (index + 1) % count;
+      }
+      this.nextVboRegion = index == start ? (start + 1) % count : index;
+   }
 
+   void validateVboRegions() {
+      for (VboRegion region : this.vboRegions) {
+         region.validateRanges();
+      }
+   }
+
+   public void deleteVboRegions() {
+      for (VboRegion region : this.vboRegions) {
+         region.deleteGlBuffers();
+      }
+      this.nextVboRegion = 0;
+      this.vboRegions.clear();
       this.mapVboRegions.clear();
    }
 }

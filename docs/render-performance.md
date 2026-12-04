@@ -26,6 +26,8 @@
 
 主视图和光影阴影各自在第一次绘制地形时，从可见区块一次生成各层的绘制列表。透明层保持原有的反向绘制顺序，重排序从最近的 15 个非空透明区块中选取。会改变绘制列表成员的编译结果在渲染线程发布。
 
+区域 VBO 在一帧的世界绘制完成后轮流整理，共用 1 MiB 的搬运目标。若本帧尚未搬运，可处理一个超过目标的大块，避免长期积压。整理使用现有空间。实际上传需要更多空间时先找可以复用的空洞，再扩容。位于缓冲末尾的区块网格可就地调整大小，扩容只复制到已占用区域的末尾。
+
 ## 自动区块基准
 
 ```powershell
@@ -33,6 +35,7 @@
 .\gradlew.bat benchmarkChunks "-PbenchmarkChunkUpdates=64" "-PbenchmarkHoldFrames=12"
 .\gradlew.bat benchmarkChunks "-PbenchmarkShaderPack=(internal)"
 .\gradlew.bat benchmarkChunks "-PbenchmarkRoute=flight"
+.\gradlew.bat benchmarkChunks "-PbenchmarkVbo=false"
 ```
 
 每次运行使用 `build/benchmark/chunks/` 下的独立游戏目录，固定种子、视角、12 区块视距和 854×480 窗口，启用 VBO 与区域渲染，关闭 VSync 与限帧。基准每 60 帧标记同一片地形重建，预热后按关、开、开、关各采集 1,200 帧，并自动退出客户端。压力轮提高区块更新数，并在每次重建后暂停 12 帧的队列上传，以便累积真实的待上传网格。可用 `-PbenchmarkOrder=on,off,off,on` 反转顺序，也可用 `-PbenchmarkFrames=2400` 增加每轮样本数，帧数需为 60 的倍数。光影参数也接受本地光影包 ZIP 路径。
@@ -41,6 +44,8 @@
 - `chunk-frames.csv` 记录逐帧数据，包括编译取消、调度、同步重建、绘制列表和 VBO 写入、搬运及扩容耗时。已上传的异步重建有入队到上传时间。调度耗时包含附近的同步重建。VBO 数据是渲染线程调用的墙钟时间，包含可能的驱动等待。总帧时间包含交换缓冲。
 - `chunk-buffers.csv` 记录 8 个区块构建器在初始化与用到全部渲染层时的 JDK 直接缓冲容量增量，用以比较按需分配和原先的全部预分配。
 - `environment.txt` 记录实际 GPU、分辨率、Java 版本、区块更新数和光影状态。
+
+飞行场景每 600 帧往返经过同一地形，可用于比较移动时的调度和绘制列表。显示列表验证轮使用 `benchmarkVbo=false`。区域 VBO 路径每轮结束后检查显存区间的边界、重叠和占用量。
 
 ### 本机结果
 
