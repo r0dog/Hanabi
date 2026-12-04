@@ -53,6 +53,19 @@ public class WeightedRandom
         return getRandomItem(random, collection, getTotalWeight(collection));
     }
 
+    public static <T extends WeightedRandom.Item> T getRandomItem(T[] items, int weight)
+    {
+        for (T item : items)
+        {
+            weight -= item.itemWeight;
+            if (weight < 0)
+            {
+                return item;
+            }
+        }
+        return null;
+    }
+
     public static class Item
     {
         protected int itemWeight;

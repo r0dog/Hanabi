@@ -2,6 +2,7 @@ package net.optifine.override;
 
 import java.util.Arrays;
 import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.renderer.RegionRenderCache;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
@@ -13,7 +14,7 @@ import net.optifine.Config;
 import net.optifine.DynamicLights;
 import net.optifine.util.ArrayCache;
 
-public class ChunkCacheOF implements IBlockAccess {
+public class ChunkCacheOF implements IBlockAccess, AutoCloseable {
    private final ChunkCache chunkCache;
    private final int posX;
    private final int posY;
@@ -116,11 +117,15 @@ public class ChunkCacheOF implements IBlockAccess {
       Arrays.fill(this.blockStates, null);
    }
 
-   public void renderFinish() {
+   @Override
+   public void close() {
       cacheCombinedLights.free(this.combinedLights);
       this.combinedLights = null;
       cacheBlockStates.free(this.blockStates);
       this.blockStates = null;
+      if (this.chunkCache instanceof RegionRenderCache) {
+         ((RegionRenderCache)this.chunkCache).freeBuffers();
+      }
    }
 
    @Override

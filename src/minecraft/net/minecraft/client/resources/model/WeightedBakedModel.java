@@ -13,12 +13,12 @@ import net.minecraft.util.WeightedRandom;
 public class WeightedBakedModel implements IBakedModel
 {
     private final int totalWeight;
-    private final List<WeightedBakedModel.MyWeighedRandomItem> models;
+    private final MyWeighedRandomItem[] models;
     private final IBakedModel baseModel;
 
     public WeightedBakedModel(List<WeightedBakedModel.MyWeighedRandomItem> p_i46073_1_)
     {
-        this.models = p_i46073_1_;
+        this.models = p_i46073_1_.toArray(new MyWeighedRandomItem[p_i46073_1_.size()]);
         this.totalWeight = WeightedRandom.getTotalWeight(p_i46073_1_);
         this.baseModel = ((WeightedBakedModel.MyWeighedRandomItem)p_i46073_1_.get(0)).model;
     }
@@ -60,7 +60,7 @@ public class WeightedBakedModel implements IBakedModel
 
     public IBakedModel getAlternativeModel(long p_177564_1_)
     {
-        return ((WeightedBakedModel.MyWeighedRandomItem)WeightedRandom.getRandomItem(this.models, Math.abs((int)p_177564_1_ >> 16) % this.totalWeight)).model;
+        return WeightedRandom.getRandomItem(this.models, Math.abs((int)p_177564_1_ >> 16) % this.totalWeight).model;
     }
 
     public static class Builder
