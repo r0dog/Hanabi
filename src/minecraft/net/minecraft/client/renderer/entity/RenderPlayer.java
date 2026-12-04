@@ -154,6 +154,21 @@ public class RenderPlayer extends RendererLivingEntity<AbstractClientPlayer>
         super.renderOffsetLivingLabel(entityIn, x, y, z, str, p_177069_9_, p_177069_10_);
     }
 
+    /** The knife skeleton supplies the arm rotation at the exported hand anchor. */
+    public void renderAnchoredArm(AbstractClientPlayer player, boolean right) {
+        this.setModelVisibilities(player);
+        ModelPlayer model = this.getMainModel();
+        net.minecraft.client.model.ModelRenderer arm = right ? model.bipedRightArm : model.bipedLeftArm;
+        net.minecraft.client.model.ModelRenderer sleeve = right ? model.bipedRightArmwear : model.bipedLeftArmwear;
+        arm.rotateAngleX = arm.rotateAngleY = arm.rotateAngleZ = 0;
+        arm.rotationPointX = right ? -5 : 5;
+        arm.rotationPointZ = 0;
+        arm.rotationPointY = "slim".equals(player.getSkinType()) ? 2.5F : 2F;
+        net.minecraft.client.model.ModelBase.copyModelAngles(arm, sleeve);
+        if (right) model.renderRightArm();
+        else model.renderLeftArm();
+    }
+
     public void renderRightArm(AbstractClientPlayer clientPlayer)
     {
         float f = 1.0F;

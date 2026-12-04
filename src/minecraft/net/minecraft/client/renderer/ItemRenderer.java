@@ -50,6 +50,9 @@ public class ItemRenderer {
 
    public void renderItem(EntityLivingBase entityIn, ItemStack heldStack, TransformType transform) {
       if (heldStack != null) {
+         if (transform == TransformType.THIRD_PERSON && entityIn == this.mc.thePlayer
+               && !(heldStack.getItem() instanceof net.minecraft.item.ItemBow && this.mc.thePlayer.isUsingItem())
+               && this.mc.getHanabi().knives().display(heldStack, "thirdperson_righthand")) return;
          Item item = heldStack.getItem();
          Block block = Block.getBlockFromItem(item);
          GlStateManager.pushMatrix();
@@ -282,7 +285,8 @@ public class ItemRenderer {
          this.rotateWithPlayerRotations((EntityPlayerSP)abstractclientplayer, partialTicks);
          GlStateManager.enableRescaleNormal();
          GlStateManager.pushMatrix();
-         if (this.itemToRender != null) {
+         boolean knifeDrawn = this.mc.getHanabi().knives().firstPerson(this.mc, this.itemToRender, partialTicks, f);
+         if (this.itemToRender != null && !knifeDrawn) {
             if (this.itemToRender.getItem() instanceof ItemMap) {
                this.renderItemMap(abstractclientplayer, f2, f, f1);
             } else if (abstractclientplayer.getItemInUseCount() > 0) {
@@ -310,7 +314,7 @@ public class ItemRenderer {
             }
 
             this.renderItem(abstractclientplayer, this.itemToRender, TransformType.FIRST_PERSON);
-         } else if (!abstractclientplayer.isInvisible()) {
+         } else if (!knifeDrawn && !abstractclientplayer.isInvisible()) {
             this.renderPlayerArm(abstractclientplayer, f, f1);
          }
 

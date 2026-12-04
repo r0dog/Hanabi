@@ -108,7 +108,9 @@ public class RenderEntityItem extends Render<EntityItem>
         IBakedModel ibakedmodel = this.itemRenderer.getItemModelMesher().getItemModel(itemstack);
         int i = this.func_177077_a(entity, x, y, z, partialTicks, ibakedmodel);
 
-        for (int j = 0; j < i; ++j)
+        cn.hanabi.knife.KnifeSkins knives = cn.hanabi.knife.KnifeSkins.current();
+        boolean knifeDrawn = knives != null && knives.display(itemstack, "ground");
+        for (int j = 0; !knifeDrawn && j < i; ++j)
         {
             if (ibakedmodel.isGui3d())
             {

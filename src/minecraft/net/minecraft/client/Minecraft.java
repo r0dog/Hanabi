@@ -473,6 +473,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     {
         this.gameSettings = new GameSettings(this, this.mcDataDir);
         this.defaultResourcePacks.add(this.mcDefaultResourcePack);
+        List<String> externalKnives = cn.hanabi.knife.KnifePack.mount(this.defaultResourcePacks, this.mcDataDir);
         this.startTimerHackThread();
 
         if (this.gameSettings.overrideHeight > 0 && this.gameSettings.overrideWidth > 0)
@@ -575,7 +576,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.checkGLError("Post startup");
         this.startupScreen.show(Stage.CLIENT);
         this.ingameGUI = new GuiIngame(this);
-        this.hanabi = new Hanabi(this.mcDataDir.toPath());
+        this.hanabi = new Hanabi(this.mcDataDir.toPath(), externalKnives);
+        this.mcResourceManager.registerReloadListener(this.hanabi.knives());
         this.startupScreen.show(Stage.INTERFACE);
 
         if (this.serverName != null)
@@ -1391,7 +1393,9 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                 if (this.theWorld.getBlockState(blockpos).getBlock().getMaterial() != Material.air && this.playerController.onPlayerDamageBlock(blockpos, this.objectMouseOver.sideHit))
                 {
                     this.effectRenderer.addBlockHitEffects(blockpos, this.objectMouseOver.sideHit);
+                    int previousSwing = this.thePlayer.swingProgressInt;
                     this.thePlayer.swingItem();
+                    if (previousSwing != -1 && this.thePlayer.swingProgressInt == -1) this.hanabi.knives().swing(this, null);
                 }
             }
             else
@@ -1406,6 +1410,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         if (this.leftClickCounter <= 0)
         {
             this.thePlayer.swingItem();
+            this.hanabi.knives().swing(this, this.objectMouseOver == null ? null : this.objectMouseOver.entityHit);
 
             if (this.objectMouseOver == null)
             {
@@ -2025,6 +2030,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
             this.sendClickBlockToController(this.currentScreen == null && this.gameSettings.keyBindAttack.isKeyDown() && this.inGameHasFocus);
         }
+
+        if (this.hanabi != null) this.hanabi.knives().tick(this);
 
         if (this.theWorld != null)
         {

@@ -1,0 +1,218 @@
+{
+  "entity.player.flash.hit": {
+    "category": "player",
+    "sounds": [
+      "wtyj:hit"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_melee_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_melee_1"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_melee_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_melee_2"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_rotate_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_rotate_1"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_melee_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_melee_3"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_draw": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_draw"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_draw_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_draw_1"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_inspect_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_inspect_1"
+    ]
+  },
+  "melee/survival_dagger/survival_dagger_inspect_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/survival_dagger/survival_dagger_inspect_2"
+    ]
+  },
+  "melee/eternal_axe/eternal_axe_draw": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_axe/eternal_axe_draw"
+    ]
+  },
+  "melee/eternal_axe/eternal_axe_melee_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_axe/eternal_axe_melee_1"
+    ]
+  },
+  "melee/eternal_axe/eternal_axe_melee_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_axe/eternal_axe_melee_2"
+    ]
+  },
+  "melee/eternal_axe/eternal_axe_melee_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_axe/eternal_axe_melee_3"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_inspect_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_inspect_1"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_inspect_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_inspect_2"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_inspect_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_inspect_3"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_rotate_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_rotate_1"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_melee_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_melee_1"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_melee_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_melee_2"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_melee_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_melee_3"
+    ]
+  },
+  "melee/eternal_karambit/eternal_karambit_draw": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/eternal_karambit/eternal_karambit_draw"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_melee_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_melee_1"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_rotate_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_rotate_1"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_melee_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_melee_2"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_rotate_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_rotate_2"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_melee_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_melee_3"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_rotate_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_rotate_3"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_draw": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_draw"
+    ]
+  },
+  "melee/future_butterfly/future_butterfly_inspect": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_butterfly/future_butterfly_inspect"
+    ]
+  },
+  "melee/future_dagger/future_dagger_draw": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_draw"
+    ]
+  },
+  "melee/future_dagger/future_dagger_draw_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_draw_1"
+    ]
+  },
+  "melee/future_dagger/future_dagger_melee_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_melee_1"
+    ]
+  },
+  "melee/future_dagger/future_dagger_melee_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_melee_2"
+    ]
+  },
+  "melee/future_dagger/future_dagger_inspect_1": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_inspect_1"
+    ]
+  },
+  "melee/future_dagger/future_dagger_inspect_2": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_inspect_2"
+    ]
+  },
+  "melee/future_dagger/future_dagger_inspect_3": {
+    "category": "player",
+    "sounds": [
+      "wtyj:melee/future_dagger/future_dagger_inspect_3"
+    ]
+  }
+}

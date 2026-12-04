@@ -223,6 +223,29 @@ tasks.register('runClient', JavaExec) {
     }
 }
 
+tasks.register('checkWeaponSkins', JavaExec) {
+    configureClient(delegate)
+    group = 'verification'
+    description = 'Exercise weapon skin mappings, animation previews and rendering in an isolated client.'
+    def binary = tasks.named('jar', Jar)
+    dependsOn testClasses, binary
+    classpath = files(sourceSets.test.output, binary.flatMap { it.archiveFile }) + configurations.testRuntimeClasspath
+    mainClass = 'cn.hanabi.features.KnifeSkinSmoke'
+    timeout = java.time.Duration.ofMinutes(3)
+    args '--version', '1.8.9', '--accessToken', '0', '--assetsDir', new File(gameDir, 'assets').absolutePath,
+        '--assetIndex', minecraft.assetIndex.id, '--username', 'Hanabi', '--userProperties', '{}',
+        '--width', '800', '--height', '500'
+    doFirst {
+        def runs = layout.buildDirectory.dir('weapon-skin-checks').get().asFile
+        runs.mkdirs()
+        workingDir = Files.createTempDirectory(runs.toPath(), 'run-').toFile()
+        new File(workingDir, 'options.txt').setText('lang:zh_CN\nguiScale:2\nmaxFps:60\nenableVsync:false\npauseOnLostFocus:false\nrenderDistance:3\n', 'UTF-8')
+    }
+    doLast {
+        if (!new File(workingDir, 'verified').isFile()) throw new GradleException("Weapon skin checks failed in ${workingDir}")
+    }
+}
+
 tasks.register('runClientHot', JavaExec) {
     description = 'Run the Minecraft client with enhanced live class redefinition.'
     configureClient(delegate, true)

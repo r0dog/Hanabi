@@ -1035,6 +1035,7 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
             else
             {
                 entity.handleStatusUpdate(packetIn.getOpCode());
+                if (packetIn.getOpCode() == 2) this.gameController.getHanabi().knives().hurt(entity);
             }
         }
     }

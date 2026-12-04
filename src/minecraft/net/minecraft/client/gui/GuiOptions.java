@@ -82,6 +82,7 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback
             this.buttonList.add(guioptionbutton1);
         }
 
+        this.buttonList.add(new GuiButton(211, this.width / 2 - 155, this.height / 6 + 14, 310, 20, I18n.format("hanabi.knife.title")));
         this.buttonList.add(new GuiButton(110, this.width / 2 - 155, this.height / 6 + 48 - 6, 150, 20, I18n.format("options.skinCustomisation", new Object[0])));
         this.buttonList.add(new GuiButton(8675309, this.width / 2 + 5, this.height / 6 + 48 - 6, 150, 20, "Super Secret Settings...")
         {
@@ -135,6 +136,10 @@ public class GuiOptions extends GuiScreen implements GuiYesNoCallback
     {
         if (button.enabled)
         {
+            if (button.id == 211) {
+                this.mc.displayGuiScreen(new cn.hanabi.ui.WeaponSkinScreen(this));
+                return;
+            }
             if (button.id < 100 && button instanceof GuiOptionButton)
             {
                 GameSettings.Options gamesettings$options = ((GuiOptionButton)button).returnEnumOptions();

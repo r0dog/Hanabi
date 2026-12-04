@@ -73,6 +73,18 @@ public final class ConfigManager {
                 }
             }
         }
+        JsonElement oldKnifeEnabled = modules.remove("knife_skins");
+        JsonElement oldKnifeSettings = settings.remove("knife_skins");
+        if (oldKnifeEnabled != null || oldKnifeSettings != null) {
+            JsonObject mappings = object(root, "weaponSkins");
+            if (!mappings.has("swords") && oldKnifeEnabled != null && oldKnifeEnabled.isJsonPrimitive()
+                    && oldKnifeEnabled.getAsBoolean()) {
+                JsonElement skin = oldKnifeSettings != null && oldKnifeSettings.isJsonObject()
+                    ? oldKnifeSettings.getAsJsonObject().get("knife_skin") : null;
+                mappings.addProperty("swords", skin != null && skin.isJsonPrimitive() ? skin.getAsString() : "future_butterfly");
+            }
+            dirty = true;
+        }
         JsonElement legacyStyle = root.remove("clickGui");
         if (legacyStyle != null) {
             if (!ui.has("mode") && legacyStyle.isJsonPrimitive())
@@ -122,6 +134,19 @@ public final class ConfigManager {
                 return false;
         }
         return true;
+    }
+
+    public String weaponSkin(String target) {
+        JsonElement value = object(root, "weaponSkins").get(target);
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString() ? value.getAsString() : null;
+    }
+
+    public void setWeaponSkin(String target, String skin) {
+        JsonObject mappings = object(root, "weaponSkins");
+        if (skin == null) mappings.remove(target);
+        else mappings.addProperty(target, skin);
+        dirty = true;
+        save();
     }
 
     public void setEnabled(String id, boolean enabled) {

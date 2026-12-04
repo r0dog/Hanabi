@@ -280,6 +280,8 @@ public class RenderItem implements IResourceManagerReloadListener {
 
    public void renderItem(ItemStack stack, TransformType cameraTransformType) {
       if (stack != null) {
+         cn.hanabi.knife.KnifeSkins knives = cn.hanabi.knife.KnifeSkins.current();
+         if (cameraTransformType == TransformType.FIXED && knives != null && knives.display(stack, "fixed")) return;
          IBakedModel ibakedmodel = this.itemModelMesher.getItemModel(stack);
          this.renderItemModelTransform(stack, ibakedmodel, cameraTransformType);
       }
@@ -346,6 +348,8 @@ public class RenderItem implements IResourceManagerReloadListener {
    }
 
    public void renderItemIntoGUI(ItemStack stack, int x, int y) {
+      cn.hanabi.knife.KnifeSkins knives = cn.hanabi.knife.KnifeSkins.current();
+      if (knives != null && knives.icon(stack, x, y, this.zLevel)) return;
       this.renderItemGui = true;
       IBakedModel ibakedmodel = this.itemModelMesher.getItemModel(stack);
       GlStateManager.pushMatrix();

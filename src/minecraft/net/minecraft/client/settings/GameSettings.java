@@ -147,6 +147,9 @@ public class GameSettings {
    public KeyBinding keyBindJump = new KeyBinding("key.jump", 57, "key.categories.movement");
    public KeyBinding keyBindSneak = new KeyBinding("key.sneak", 42, "key.categories.movement");
    public KeyBinding keyBindSprint = new KeyBinding("key.sprint", 29, "key.categories.movement");
+   public KeyBinding weaponSkinMenu = new KeyBinding("hanabi.key.weapon_skins", 37, "key.categories.gameplay");
+   public KeyBinding knifeInspect = new KeyBinding("hanabi.key.knife_inspect", 34, "key.categories.gameplay");
+   public KeyBinding knifeHeavy = new KeyBinding("hanabi.key.knife_heavy", 47, "key.categories.gameplay");
    public KeyBinding keyBindInventory = new KeyBinding("key.inventory", 18, "key.categories.inventory");
    public KeyBinding keyBindUseItem = new KeyBinding("key.use", -99, "key.categories.gameplay");
    public KeyBinding keyBindDrop = new KeyBinding("key.drop", 16, "key.categories.gameplay");
@@ -296,6 +299,9 @@ public class GameSettings {
             this.keyBindSprint,
             this.keyBindDrop,
             this.keyBindInventory,
+            this.weaponSkinMenu,
+            this.knifeInspect,
+            this.knifeHeavy,
             this.keyBindChat,
             this.keyBindPlayerList,
             this.keyBindPickBlock,
@@ -358,6 +364,9 @@ public class GameSettings {
             this.keyBindSprint,
             this.keyBindDrop,
             this.keyBindInventory,
+            this.weaponSkinMenu,
+            this.knifeInspect,
+            this.knifeHeavy,
             this.keyBindChat,
             this.keyBindPlayerList,
             this.keyBindPickBlock,
