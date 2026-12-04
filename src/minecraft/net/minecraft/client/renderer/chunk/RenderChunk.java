@@ -64,7 +64,6 @@ public class RenderChunk {
    private EnumMap<EnumFacing, BlockPos> mapEnumFacing = null;
    private BlockPos[] positionOffsets16 = new BlockPos[EnumFacing.VALUES.length];
    public static final EnumWorldBlockLayer[] ENUM_WORLD_BLOCK_LAYERS = EnumWorldBlockLayer.values();
-   private final EnumWorldBlockLayer[] blockLayersSingle = new EnumWorldBlockLayer[1];
    private final boolean isMipmaps = Config.isMipmaps();
    private boolean playerUpdate = false;
    public int regionX;
@@ -168,6 +167,7 @@ public class RenderChunk {
          blockAccess.renderStart();
          boolean[] aboolean = new boolean[ENUM_WORLD_BLOCK_LAYERS.length];
          BlockRendererDispatcher blockrendererdispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
+         RegionRenderCacheBuilder builders = generator.getRegionRenderCacheBuilder();
 
          for (BlockPosM blockpos$mutableblockpos : (Iterable<BlockPosM>)BlockPosM.getAllInBoxMutable(blockpos, blockpos1)) {
             IBlockState iblockstate = blockAccess.getBlockState(blockpos$mutableblockpos);
@@ -176,7 +176,7 @@ public class RenderChunk {
                lvt_10_1_.func_178606_a(blockpos$mutableblockpos);
             }
 
-            if (iblockstate.getBlock().hasTileEntity()) {
+            if (block.hasTileEntity()) {
                TileEntity tileentity = blockAccess.getTileEntity(new BlockPos(blockpos$mutableblockpos));
                TileEntitySpecialRenderer<TileEntity> tileentityspecialrenderer = TileEntityRendererDispatcher.instance.getSpecialRenderer(tileentity);
                if (tileentity != null && tileentityspecialrenderer != null) {
@@ -187,34 +187,25 @@ public class RenderChunk {
                }
             }
 
-            EnumWorldBlockLayer[] blockLayers;
-            blockLayers = this.blockLayersSingle;
-            blockLayers[0] = block.getBlockLayer();
-
-            for (int ix = 0; ix < blockLayers.length; ix++) {
-               EnumWorldBlockLayer enumworldblocklayer1 = blockLayers[ix];
-
-
-               enumworldblocklayer1 = this.fixBlockLayer(iblockstate, enumworldblocklayer1);
-               int j = enumworldblocklayer1.ordinal();
-               if (block.getRenderType() != -1) {
-                  WorldRenderer vertexbuffer = generator.getRegionRenderCacheBuilder().getWorldRendererByLayerId(j);
-                  vertexbuffer.setBlockLayer(enumworldblocklayer1);
-                  RenderEnv renderEnv = vertexbuffer.getRenderEnv(iblockstate, blockpos$mutableblockpos);
-                  renderEnv.setRegionRenderCacheBuilder(generator.getRegionRenderCacheBuilder());
-                  if (!compiledchunk.isLayerStarted(enumworldblocklayer1)) {
-                     compiledchunk.setLayerStarted(enumworldblocklayer1);
-                     this.preRenderBlocks(vertexbuffer, blockpos);
-                  }
-
-                  aboolean[j] |= blockrendererdispatcher.renderBlock(iblockstate, blockpos$mutableblockpos, blockAccess, vertexbuffer);
-                  if (renderEnv.isOverlaysRendered()) {
-                     this.postRenderOverlays(generator.getRegionRenderCacheBuilder(), compiledchunk, aboolean);
-                     renderEnv.setOverlaysRendered(false);
-                  }
-               }
+            if (block.getRenderType() == -1) {
+               continue;
             }
 
+            EnumWorldBlockLayer layer = this.fixBlockLayer(iblockstate, block.getBlockLayer());
+            WorldRenderer vertexbuffer = builders.getWorldRendererByLayer(layer);
+            vertexbuffer.setBlockLayer(layer);
+            RenderEnv renderEnv = vertexbuffer.getRenderEnv(iblockstate, blockpos$mutableblockpos);
+            renderEnv.setRegionRenderCacheBuilder(builders);
+            if (!compiledchunk.isLayerStarted(layer)) {
+               compiledchunk.setLayerStarted(layer);
+               this.preRenderBlocks(vertexbuffer, blockpos);
+            }
+
+            aboolean[layer.ordinal()] |= blockrendererdispatcher.renderBlock(iblockstate, blockpos$mutableblockpos, blockAccess, vertexbuffer);
+            if (renderEnv.isOverlaysRendered()) {
+               this.postRenderOverlays(builders, compiledchunk, aboolean);
+               renderEnv.setOverlaysRendered(false);
+            }
          }
 
          for (EnumWorldBlockLayer enumworldblocklayer : ENUM_WORLD_BLOCK_LAYERS) {
@@ -223,11 +214,11 @@ public class RenderChunk {
             }
 
             if (compiledchunk.isLayerStarted(enumworldblocklayer)) {
+               WorldRenderer bufferBuilder = builders.getWorldRendererByLayer(enumworldblocklayer);
                if (Config.isShaders()) {
-                  SVertexBuilder.calcNormalChunkLayer(generator.getRegionRenderCacheBuilder().getWorldRendererByLayer(enumworldblocklayer));
+                  SVertexBuilder.calcNormalChunkLayer(bufferBuilder);
                }
 
-               WorldRenderer bufferBuilder = generator.getRegionRenderCacheBuilder().getWorldRendererByLayer(enumworldblocklayer);
                this.postRenderBlocks(enumworldblocklayer, x, y, z, bufferBuilder, compiledchunk);
                if (bufferBuilder.animatedSprites != null) {
                   compiledchunk.setAnimatedSprites(enumworldblocklayer, (BitSet)bufferBuilder.animatedSprites.clone());
@@ -476,8 +467,7 @@ public class RenderChunk {
       CompiledChunk p_postRenderOverlay_3_,
       boolean[] p_postRenderOverlay_4_
    ) {
-      WorldRenderer bufferOverlay = p_postRenderOverlay_2_.getWorldRendererByLayer(p_postRenderOverlay_1_);
-      if (bufferOverlay.isDrawing()) {
+      if (p_postRenderOverlay_2_.isLayerDrawing(p_postRenderOverlay_1_)) {
          p_postRenderOverlay_3_.setLayerStarted(p_postRenderOverlay_1_);
          p_postRenderOverlay_4_[p_postRenderOverlay_1_.ordinal()] = true;
       }

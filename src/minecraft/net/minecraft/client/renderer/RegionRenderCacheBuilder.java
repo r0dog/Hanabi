@@ -4,23 +4,33 @@ import net.minecraft.util.EnumWorldBlockLayer;
 
 public class RegionRenderCacheBuilder
 {
-    private final WorldRenderer[] worldRenderers = new WorldRenderer[EnumWorldBlockLayer.values().length];
-
-    public RegionRenderCacheBuilder()
-    {
-        this.worldRenderers[EnumWorldBlockLayer.SOLID.ordinal()] = new WorldRenderer(2097152);
-        this.worldRenderers[EnumWorldBlockLayer.CUTOUT.ordinal()] = new WorldRenderer(131072);
-        this.worldRenderers[EnumWorldBlockLayer.CUTOUT_MIPPED.ordinal()] = new WorldRenderer(131072);
-        this.worldRenderers[EnumWorldBlockLayer.TRANSLUCENT.ordinal()] = new WorldRenderer(262144);
-    }
+    private static final int LAYER_COUNT = EnumWorldBlockLayer.values().length;
+    private final WorldRenderer[] worldRenderers = new WorldRenderer[LAYER_COUNT];
 
     public WorldRenderer getWorldRendererByLayer(EnumWorldBlockLayer layer)
     {
-        return this.worldRenderers[layer.ordinal()];
+        int id = layer.ordinal();
+        WorldRenderer renderer = this.worldRenderers[id];
+        if (renderer == null)
+        {
+            int initialInts = 131072;
+            if (layer == EnumWorldBlockLayer.SOLID)
+            {
+                initialInts = 2097152;
+            }
+            else if (layer == EnumWorldBlockLayer.TRANSLUCENT)
+            {
+                initialInts = 262144;
+            }
+            renderer = new WorldRenderer(initialInts);
+            this.worldRenderers[id] = renderer;
+        }
+        return renderer;
     }
 
-    public WorldRenderer getWorldRendererByLayerId(int id)
+    public boolean isLayerDrawing(EnumWorldBlockLayer layer)
     {
-        return this.worldRenderers[id];
+        WorldRenderer renderer = this.worldRenderers[layer.ordinal()];
+        return renderer != null && renderer.isDrawing();
     }
 }

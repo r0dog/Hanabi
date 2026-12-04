@@ -12,6 +12,7 @@ import net.optifine.Config;
 import net.optifine.util.LinkedList;
 
 public class VboRegion {
+   private static final int INITIAL_DRAW_CAPACITY = 32;
    private EnumWorldBlockLayer layer = null;
    private int glBufferId = OpenGlHelper.glGenBuffers();
    private int capacity = 4096;
@@ -19,8 +20,8 @@ public class VboRegion {
    private int sizeUsed;
    private LinkedList<VboRange> rangeList = new LinkedList<>();
    private VboRange compactRangeLast = null;
-   private IntBuffer bufferIndexVertex = Config.createDirectIntBuffer(this.capacity);
-   private IntBuffer bufferCountVertex = Config.createDirectIntBuffer(this.capacity);
+   private IntBuffer bufferIndexVertex = Config.createDirectIntBuffer(INITIAL_DRAW_CAPACITY);
+   private IntBuffer bufferCountVertex = Config.createDirectIntBuffer(INITIAL_DRAW_CAPACITY);
    private int drawMode = 7;
    private final int vertexBytes = DefaultVertexFormats.BLOCK.getNextOffset();
 
@@ -186,8 +187,6 @@ public class VboRegion {
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, 0);
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, 0);
       OpenGlHelper.glDeleteBuffers(this.glBufferId);
-      this.bufferIndexVertex = Config.createDirectIntBuffer(capacityNew);
-      this.bufferCountVertex = Config.createDirectIntBuffer(capacityNew);
       this.glBufferId = glBufferIdNew;
       this.capacity = capacityNew;
    }
@@ -205,8 +204,20 @@ public class VboRegion {
          this.drawMode = drawMode;
       }
 
+      if (!this.bufferIndexVertex.hasRemaining()) {
+         this.bufferIndexVertex = growDrawBuffer(this.bufferIndexVertex);
+         this.bufferCountVertex = growDrawBuffer(this.bufferCountVertex);
+      }
+
       this.bufferIndexVertex.put(range.getPosition());
       this.bufferCountVertex.put(range.getSize());
+   }
+
+   private static IntBuffer growDrawBuffer(IntBuffer buffer) {
+      IntBuffer expanded = Config.createDirectIntBuffer(buffer.capacity() * 2);
+      ((Buffer)buffer).flip();
+      expanded.put(buffer);
+      return expanded;
    }
 
    public void finishDraw(VboRenderList vboRenderList) {
@@ -215,8 +226,8 @@ public class VboRegion {
       ((Buffer)this.bufferIndexVertex).flip();
       ((Buffer)this.bufferCountVertex).flip();
       GlStateManager.glMultiDrawArrays(this.drawMode, this.bufferIndexVertex, this.bufferCountVertex);
-      ((Buffer)this.bufferIndexVertex).limit(this.bufferIndexVertex.capacity());
-      ((Buffer)this.bufferCountVertex).limit(this.bufferCountVertex.capacity());
+      ((Buffer)this.bufferIndexVertex).clear();
+      ((Buffer)this.bufferCountVertex).clear();
       if (this.positionTop > this.sizeUsed * 11 / 10) {
          this.compactRanges(1);
       }
