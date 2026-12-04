@@ -5,10 +5,12 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockChest;
+import net.minecraft.block.BlockEnderChest;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiChest;
 import net.minecraft.inventory.ContainerChest;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryLargeChest;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.tileentity.TileEntityEnderChest;
@@ -58,17 +60,15 @@ final class ChestAura {
             ? mc.thePlayer.getInventoryEnderChest() : null;
     }
 
-    private void remember(Minecraft mc, TileEntity tile, int until) {
-        skipUntil.put(tile, until);
-        if (!(tile instanceof TileEntityChest)) return;
+    private void rememberOpened(Minecraft mc, TileEntity tile, IInventory expected, int slots) {
+        skipUntil.put(tile, Integer.MAX_VALUE);
+        if (slots != 54 || !(expected instanceof InventoryLargeChest)) return;
+        InventoryLargeChest doubleChest = (InventoryLargeChest)expected;
         BlockPos pos = tile.getPos();
-        Block block = mc.theWorld.getBlockState(pos).getBlock();
         for (EnumFacing side : EnumFacing.Plane.HORIZONTAL) {
-            BlockPos other = pos.offset(side);
-            if (mc.theWorld.getBlockState(other).getBlock() == block) {
-                TileEntity half = mc.theWorld.getTileEntity(other);
-                if (half instanceof TileEntityChest) skipUntil.put(half, until);
-            }
+            TileEntity half = mc.theWorld.getTileEntity(pos.offset(side));
+            if (half instanceof TileEntityChest && doubleChest.isPartOfLargeChest((TileEntityChest)half))
+                skipUntil.put(half, Integer.MAX_VALUE);
         }
     }
 
@@ -79,7 +79,7 @@ final class ChestAura {
         pending = accepts(tile) ? tile : null;
         if (pending != null) {
             replyDeadline = mc.thePlayer.ticksExisted + 30;
-            remember(mc, pending, replyDeadline + 100);
+            skipUntil.put(pending, replyDeadline + 100);
         }
     }
 
@@ -88,7 +88,10 @@ final class ChestAura {
             if (pending != null || confirmed != null || !skipUntil.isEmpty()) reset();
             return;
         }
-        if (mc.thePlayer.openContainer != confirmed) confirmed = null;
+        if (confirmed != null && mc.thePlayer.openContainer != confirmed) {
+            confirmed = null;
+            nextScan = mc.thePlayer.ticksExisted + 2;
+        }
         if (pending == null) return;
         if (mc.thePlayer.ticksExisted >= replyDeadline || pending.isInvalid()) {
             pending = null;
@@ -99,12 +102,12 @@ final class ChestAura {
         IInventory expected = inventoryAt(mc, pending);
         IInventory actual = window.getLowerChestInventory();
         if (window == mc.thePlayer.openContainer && expected != null
-            && expected.getSizeInventory() == actual.getSizeInventory()
             && ((actual instanceof IInteractionObject && "minecraft:chest".equals(((IInteractionObject)actual).getGuiID()))
-                || expected.getName().equals(actual.getName())
-                || expected.getDisplayName().getUnformattedText().equals(actual.getDisplayName().getUnformattedText()))) {
+                || ChestStealer.isChest(actual) || (expected.getSizeInventory() == actual.getSizeInventory()
+                    && (expected.getName().equals(actual.getName()) || expected.getDisplayName().getUnformattedText()
+                        .equals(actual.getDisplayName().getUnformattedText()))))) {
             confirmed = window;
-            remember(mc, pending, Integer.MAX_VALUE);
+            rememberOpened(mc, pending, expected, actual.getSizeInventory());
         }
         pending = null;
     }
@@ -118,11 +121,18 @@ final class ChestAura {
         double reach = Math.min(radius.get(), mc.playerController.getBlockReachDistance());
         double best = reach * reach;
         MovingObjectPosition closest = null;
-        for (TileEntity tile : mc.theWorld.loadedTileEntityList) {
-            if (!accepts(tile) || tile.isInvalid() || skipUntil.getOrDefault(tile, 0) > tick) continue;
-            BlockPos pos = tile.getPos();
+        // Remote chunks can contain chest blocks before their client-side tile entities are created.
+        BlockPos min = new BlockPos(eyes.xCoord - reach, eyes.yCoord - reach, eyes.zCoord - reach);
+        BlockPos max = new BlockPos(eyes.xCoord + reach, eyes.yCoord + reach, eyes.zCoord + reach);
+        for (BlockPos cursor : BlockPos.getAllInBoxMutable(min, max)) {
+            if (!mc.theWorld.isBlockLoaded(cursor)) continue;
+            Block block = mc.theWorld.getBlockState(cursor).getBlock();
+            if (!(block instanceof BlockChest) && !(enderChests.get() && block instanceof BlockEnderChest)) continue;
+            BlockPos pos = new BlockPos(cursor);
             if (pos.distanceSqToCenter(eyes.xCoord, eyes.yCoord, eyes.zCoord) > (reach + 1) * (reach + 1)
                 || !mc.theWorld.getWorldBorder().contains(pos)) continue;
+            TileEntity tile = mc.theWorld.getTileEntity(pos);
+            if (!accepts(tile) || tile.isInvalid() || skipUntil.getOrDefault(tile, 0) > tick) continue;
             MovingObjectPosition hit = BuildingActions.hit(mc, pos);
             if (hit == null) continue;
             double distance = eyes.squareDistanceTo(hit.hitVec);

@@ -348,14 +348,20 @@ public final class PlayerActions extends FeatureGroup {
         return true;
     }
 
+    boolean awaitingVoidRescue(EntityPlayerSP player) {
+        return voidGuard.isEnabled() && voidGuard.using("guard_rescue") && !player.onGround && player.motionY < 0
+            && !player.capabilities.isFlying && !player.isRiding() && !player.isSpectator() && player.isEntityAlive()
+            && LocalRules.forPlayer(player) != null && VoidRescue.aboveVoid(player.worldObj, player.getEntityBoundingBox());
+    }
+
     public double voidFallMotion(EntityPlayerSP player, double dy) {
         if (dy >= 0 || !voidGuard.isEnabled() || !voidGuard.using("void_brake") || player.onGround
-            || player.fallDistance <= motionDistance.get() || player.capabilities.isFlying || player.isRiding()
+            || player.getVoidBrakeDescent() <= motionDistance.get()
+            || player.capabilities.isFlying || player.isRiding()
             || player.isSpectator() || !player.isEntityAlive() || Features.current().rules.flight.isEnabled())
             return dy;
         if (voidOnly.get() && !VoidRescue.aboveVoid(player.worldObj, player.getEntityBoundingBox()))
             return dy;
-        player.fallDistance = 0;
         player.motionY = 0;
         return 0;
     }

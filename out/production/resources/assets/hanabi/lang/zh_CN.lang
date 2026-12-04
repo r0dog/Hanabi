@@ -380,6 +380,7 @@ hanabi.setting.switch_ticks=切换目标间隔（刻）
 hanabi.setting.attack_timing=攻击计时
 hanabi.setting.attacks_per_second=攻击频率（CPS）
 hanabi.setting.skip_team=忽略队友
+hanabi.setting.through_walls=允许穿墙攻击
 hanabi.setting.edge_guard=边缘保护
 hanabi.setting.keep_level=腾空时保持桥面高度
 hanabi.value.cycle_targets=轮换目标

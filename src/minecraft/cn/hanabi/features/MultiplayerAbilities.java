@@ -62,12 +62,14 @@ public final class MultiplayerAbilities extends FeatureGroup {
             handledFall = false;
         if (!playing || (player.isUsingItem() && !mc.getHanabi().features().actions.holdingBlock(mc)))
             return false;
-        if (rules.packetNoFall(player)) {
+        boolean awaitingRescue = rules.noFall.isEnabled() && player.fallDistance >= 2
+            && mc.getHanabi().features().actions.awaitingVoidRescue(player);
+        if (!awaitingRescue && rules.packetNoFall(player)) {
             mc.getNetHandler().sendPacketNoEvent(new net.minecraft.network.play.client.C03PacketPlayer(true));
             player.fallDistance = 0;
             return false;
         }
-        if (rules.motionNoFall(player)) {
+        if (!awaitingRescue && rules.motionNoFall(player)) {
             mc.getNetHandler().sendPacketNoEvent(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
                 player.posX, player.posY, player.posZ, true));
             player.fallDistance = 0;
@@ -83,7 +85,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
                 hint(mc, "need_pearl");
             return true;
         }
-        boolean protect = rules.noFall.isEnabled() && !player.capabilities.isFlying && !handledFall
+        boolean protect = !awaitingRescue && rules.noFall.isEnabled() && !player.capabilities.isFlying && !handledFall
             && !player.onGround && player.motionY < 0 && !player.isInWater()
             && player.fallDistance >= fallDistance.get() && !rules.cancelFallDamage(player);
         if (!protect) {

@@ -536,10 +536,15 @@ public final class MultiplayerSmoke {
                     throw new AssertionError("authoritative bridge and largest stack");
                 if (cows.stream().anyMatch(c -> c.getHealth() != c.getMaxHealth()))
                     throw new AssertionError("target behind wall was hit");
-                p.worldObj.setBlockToAir(wall);
-                p.worldObj.setBlockToAir(wall.up());
             })
             .get();
+        signal("wall-checked");
+        await("attack through wall enabled", () -> server.callFromMainThread(
+            () -> cows.stream().anyMatch(c -> c.getHealth() < c.getMaxHealth())).get());
+        server.addScheduledTask(() -> {
+            player(server).worldObj.setBlockToAir(wall);
+            player(server).worldObj.setBlockToAir(wall.up());
+        }).get();
         await("server received attacks against both targets",
             ()
                 -> server.callFromMainThread(() -> cows.stream().allMatch(c -> c.getHealth() < c.getMaxHealth()))
@@ -572,6 +577,8 @@ public final class MultiplayerSmoke {
             f.building.scaffold.mode.set("underfoot");
             mc.getHanabi().knives().assign(cn.hanabi.knife.WeaponTarget.SWORDS, "future_butterfly");
             for (Setting<?> setting : f.actions.aura.settings()) {
+                if (setting.id.equals("through_walls"))
+                    ((Setting.Option) setting).set(false);
                 if (setting.id.equals("auto_block"))
                     ((Setting.Option) setting).set(true);
                 if (setting.id.equals("target_policy"))
@@ -595,6 +602,12 @@ public final class MultiplayerSmoke {
         int before = client(() -> mc.thePlayer.ticksExisted);
         await("occluded target", () -> client(() -> mc.thePlayer.ticksExisted > before + 12));
         signal("bridge-placed");
+        await("wall check finished", () -> Files.exists(SYNC.resolve("wall-checked")));
+        client(() -> {
+            for (Setting<?> setting : mc.getHanabi().features().actions.aura.settings())
+                if (setting.id.equals("through_walls")) ((Setting.Option)setting).set(true);
+            return null;
+        });
         await("independent combat view", () -> client(() -> mc.getHanabi().features().viewRotation.active()));
         client(() -> {
             assertView(104, -16);

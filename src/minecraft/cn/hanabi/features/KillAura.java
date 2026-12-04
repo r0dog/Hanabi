@@ -18,7 +18,7 @@ final class KillAura {
     private final Feature module;
     private final Setting.Mode policy, aimPoint, cadence;
     private final Setting.Slider range, fov, turn, switchDelay, rate;
-    private final Setting.Option players, creatures, swordOnly, waitForDamage, skipTeam, autoBlock;
+    private final Setting.Option players, creatures, swordOnly, waitForDamage, skipTeam, autoBlock, throughWalls;
     private ItemStack blockingSword;
     private EntityPlayerSP blocker;
     private EntityLivingBase locked;
@@ -39,11 +39,12 @@ final class KillAura {
         players = module.toggle("target_players", true);
         creatures = module.toggle("target_creatures", true);
         skipTeam = module.toggle("skip_team", true);
+        throughWalls = module.toggle("through_walls", true);
         swordOnly = module.toggle("sword_only", false);
         autoBlock = module.toggle("auto_block", false);
         waitForDamage = module.toggle("wait_hurt", false);
         module.groupSettings(
-            "targeting", module.mode, policy, switchDelay, players, creatures, skipTeam, fov, range);
+            "targeting", module.mode, policy, switchDelay, players, creatures, skipTeam, throughWalls, fov, range);
         module.groupSettings("aiming", aimPoint, turn);
         module.groupSettings("attacks", cadence, module.amount, rate, swordOnly, waitForDamage, autoBlock);
     }
@@ -113,7 +114,8 @@ final class KillAura {
             AxisAlignedBB box = e.getEntityBoundingBox();
             Vec3 point = point(eyes, box);
             double distance = eyes.squareDistanceTo(point);
-            if (distance > reach * reach || mc.theWorld.rayTraceBlocks(eyes, point, false, true, false) != null)
+            if (distance > reach * reach
+                || (!throughWalls.get() && mc.theWorld.rayTraceBlocks(eyes, point, false, true, false) != null))
                 continue;
             double angle = Math.toDegrees(
                 Math.acos(MathHelper.clamp_double(view.dotProduct(point.subtract(eyes).normalize()), -1, 1)));
@@ -185,12 +187,15 @@ final class KillAura {
     }
 
     /** The first collidable entity on the actual character ray must be the selected target. */
-    private static boolean firstHit(Minecraft mc, EntityLivingBase target, double reach) {
+    private boolean firstHit(Minecraft mc, EntityLivingBase target, double reach) {
         EntityPlayerSP p = mc.thePlayer;
         Vec3 eyes = p.getPositionEyes(1), d = p.getLook(1);
         Vec3 end = eyes.addVector(d.xCoord * reach, d.yCoord * reach, d.zCoord * reach);
-        MovingObjectPosition wall = mc.theWorld.rayTraceBlocks(eyes, end, false, true, false);
-        return ActionRaycast.firstEntity(p, eyes, wall == null ? end : wall.hitVec) == target;
+        if (!throughWalls.get()) {
+            MovingObjectPosition wall = mc.theWorld.rayTraceBlocks(eyes, end, false, true, false);
+            if (wall != null) end = wall.hitVec;
+        }
+        return ActionRaycast.firstEntity(p, eyes, end) == target;
     }
 
     private static final class Candidate {

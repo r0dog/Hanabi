@@ -482,6 +482,7 @@ hanabi.setting.switch_ticks=Switch interval (ticks)
 hanabi.setting.attack_timing=Attack timing
 hanabi.setting.attacks_per_second=CPS
 hanabi.setting.skip_team=Ignore teammates
+hanabi.setting.through_walls=Attack through walls
 hanabi.setting.edge_guard=Stop at unsupported edges
 hanabi.setting.keep_level=Keep bridge level while airborne
 hanabi.value.cycle_targets=Cycle through targets

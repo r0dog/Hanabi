@@ -168,10 +168,27 @@ public class EntityPlayerSP extends AbstractClientPlayer
         }
     }
 
+    // Distance since the last AntiVoid brake. Vanilla and NoFall keep their own landing history.
+    private double voidBrakeDescent;
+
+    public double getVoidBrakeDescent()
+    {
+        return this.voidBrakeDescent;
+    }
+
     @Override
     public void moveEntity(double x, double y, double z)
     {
-        super.moveEntity(x, this.mc.getHanabi().features().actions.voidFallMotion(this, y), z);
+        cn.hanabi.features.PlayerActions actions = this.mc.getHanabi().features().actions;
+        boolean track = actions.voidGuard.isEnabled() && actions.voidGuard.using("void_brake")
+            && !this.capabilities.isFlying && !this.isRiding() && !this.isInWater() && !this.isInLava()
+            && !this.isOnLadder() && !this.mc.getHanabi().features().rules.flight.isEnabled();
+        if (!track || this.onGround || y > 0) this.voidBrakeDescent = 0;
+        double before = this.getEntityBoundingBox().minY;
+        double dy = actions.voidFallMotion(this, y);
+        super.moveEntity(x, dy, z);
+        if (this.onGround || dy != y) this.voidBrakeDescent = 0;
+        else if (track && dy < 0) this.voidBrakeDescent += Math.max(0, before - this.getEntityBoundingBox().minY);
     }
 
     /**
