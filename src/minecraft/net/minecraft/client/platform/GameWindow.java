@@ -13,6 +13,7 @@ import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.Platform;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -70,7 +71,8 @@ public final class GameWindow {
             handle = createWindow(monitor, 16, 0);
         }
         if (handle == 0) {
-            throw new WindowException("Unable to create a GLFW OpenGL window.");
+            String requirement = Platform.get() == Platform.MACOSX ? "OpenGL 2.1" : "OpenGL 3.3 or later with the compatibility profile";
+            throw new WindowException("Unable to create a window. The client requires " + requirement + ".");
         }
 
         try {
@@ -97,8 +99,14 @@ public final class GameWindow {
         glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
         glfwWindowHint(GLFW_DEPTH_BITS, depth);
         glfwWindowHint(GLFW_SAMPLES, samples);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+        if (Platform.get() == Platform.MACOSX) {
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+        } else {
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+            glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+        }
         if (monitor != 0 && targetMode.getFrequency() > 0) {
             glfwWindowHint(GLFW_REFRESH_RATE, targetMode.getFrequency());
         }
