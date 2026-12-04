@@ -60,6 +60,24 @@ public final class ConfigManager {
         }
         modules = root.has("modules") ? root.getAsJsonObject("modules") : new JsonObject();
         root.add("modules", modules);
+        JsonObject settings = object(root, "settings");
+        JsonObject ui = object(settings, "click_gui");
+        if (settings.has("animations") && settings.get("animations").isJsonObject()) {
+            JsonObject previous = settings.getAsJsonObject("animations");
+            for (String key : new String[]{"blur", "sheet_opacity"}) {
+                JsonElement old = previous.remove(key);
+                if (old != null) {
+                    if (!ui.has(key)) ui.add(key, old);
+                    dirty = true;
+                }
+            }
+        }
+        JsonElement legacyStyle = root.remove("clickGui");
+        if (legacyStyle != null) {
+            if (!ui.has("mode") && legacyStyle.isJsonPrimitive())
+                ui.add("mode", legacyStyle);
+            dirty = true;
+        }
     }
 
     private void disableWrites(Exception failure) {
@@ -143,17 +161,6 @@ public final class ConfigManager {
             dirty = true;
             save();
         }
-    }
-
-    public boolean azureGui() {
-        JsonElement style = root.get("clickGui");
-        return style != null && style.isJsonPrimitive() && "azureware".equals(style.getAsString());
-    }
-
-    public void setAzureGui(boolean azure) {
-        root.addProperty("clickGui", azure ? "azureware" : "classic");
-        dirty = true;
-        save();
     }
 
     public void save() {

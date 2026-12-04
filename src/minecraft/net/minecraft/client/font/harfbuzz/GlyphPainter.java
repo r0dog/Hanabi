@@ -153,7 +153,7 @@ abstract class GlyphPainter implements AutoCloseable {
 
     private void paint(TextLayout layout, float x, float y, float size, int pixels, int base, boolean shadow, int[] palette) {
         int lastColor = -1;
-        float baseline = y + size * 0.8f;
+        float baseline = y + size * TextLayout.BASELINE;
         alpha = (base >>> 24) / 255f;
         for (TextLayout.Glyph glyph : layout.glyphs) {
             int color = glyph.style & TextLayout.COLOR_MASK;

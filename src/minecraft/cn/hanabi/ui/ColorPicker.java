@@ -6,166 +6,204 @@ import cn.hanabi.module.ColorSetting.Paint;
 import java.awt.Color;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.resources.I18n;
 
 final class ColorPicker implements SettingsPage {
+    private static final int FIELD = 1, HUE = 2, ALPHA = 3, PERIOD = 4;
+    private static final Mode[] MODES = Mode.values();
     private final Minecraft mc;
     private final ColorSetting setting;
-    private EditField hex;
-    private int x, y, drag;
+    private final Runnable transition;
+    private final EditField hex;
+    private final Animation tab, glow, swatch = new Animation(0);
+    private final Animation[] hovers = {new Animation(0), new Animation(0), new Animation(0)};
+    private int x, y, drag, width = 208;
+    private int right() { return x + 16 + width; }
+    private int paletteWidth() { return width - 52; }
     private boolean second;
     private float hue, saturation, brightness;
-    ColorPicker(Minecraft mc, ColorSetting setting) {
+
+    ColorPicker(Minecraft mc, ColorSetting setting, Runnable transition) {
         this.mc = mc;
         this.setting = setting;
+        this.transition = transition;
+        tab = new Animation(setting.get().mode.ordinal());
+        glow = new Animation(setting.get().glow ? 1 : 0);
+        hex = new EditField(mc, "", 8);
         load();
     }
 
-    private int active() {
-        return second ? setting.get().second : setting.get().first;
-    }
-    private void load() {
-        int c = active();
+    private int active() { return second ? setting.get().second : setting.get().first; }
+    private void updateHsv(int c) {
         float[] hsv = Color.RGBtoHSB(c >> 16 & 255, c >> 8 & 255, c & 255, null);
-        if (hsv[1] > 0)
-            hue = hsv[0];
+        if (hsv[1] > 0) hue = hsv[0];
         saturation = hsv[1];
         brightness = hsv[2];
-        hex = new EditField(mc, ColorSetting.hex(c), 8);
     }
+    private void load() { updateHsv(active()); hex.replace(ColorSetting.hex(active())); }
     private void color(int c) {
         Paint p = setting.get();
         setting.set(p.mode, second ? p.first : c, second ? c : p.second, p.glow, p.periodMs);
     }
-    private static float unit(int value, int range) {
-        return Math.max(0, Math.min(1, value / (float) range));
-    }
-    public void draw(GuiSpace space, int x, int y, int mx, int my) {
+    private static float unit(int value, int range) { return Math.max(0, Math.min(1, value / (float)range)); }
+
+    public void draw(GuiSpace space, int x, int y, int width, int mx, int my) {
+        this.width = width;
         this.x = x;
         this.y = y;
+        ControlStyle style = ControlStyle.of(mc);
         Paint p = setting.get();
-        for (Mode m : Mode.values()) {
-            int l = x + 15 + m.ordinal() * 70;
-            Gui.drawRect(l, y + 39, l + 68, y + 58, p.mode == m ? 0xff526573 : 0xff393939);
-            HanabiUi.centered(mc, I18n.format("hanabi.color." + m.name().toLowerCase(Locale.ROOT)), l + 34, y + 44,
-                    10, -1, false);
-        }
-        int hueColor = Color.HSBtoRGB(hue, 1, 1);
-        HanabiUi.gradient(x + 16, y + 72, 156, 76, 0xffffffff, hueColor, 0xffffffff, hueColor);
-        HanabiUi.gradient(x + 16, y + 72, 156, 76, 0, 0, 0xff000000, 0xff000000);
-        for (int i = 0; i < 6; i++) {
-            int a = Color.HSBtoRGB(i / 6f, 1, 1), b = Color.HSBtoRGB((i + 1) / 6f, 1, 1);
-            int t = i * 76 / 6, next = (i + 1) * 76 / 6;
-            HanabiUi.gradient(x + 180, y + 72 + t, 13, next - t, a, a, b, b);
-        }
-        int markerX = x + 16 + Math.round(saturation * 155), markerY = y + 72 + Math.round((1 - brightness) * 75);
-        Gui.drawRect(markerX - 3, markerY - 1, markerX + 4, markerY + 2, 0xff252525);
-        Gui.drawRect(markerX - 2, markerY, markerX + 3, markerY + 1, -1);
-        int hy = y + 72 + Math.round(hue * 75);
-        Gui.drawRect(x + 178, hy, x + 195, hy + 1, -1);
-        for (int i = 0; i < (p.mode == Mode.GRADIENT ? 2 : 1); i++) {
-            int top = y + 72 + 28 * i;
-            Gui.drawRect(x + 200, top, x + 224, top + 24, second == (i == 1) ? -1 : 0xff595959);
-            Gui.drawRect(x + 202, top + 2, x + 222, top + 22, 0xff444444);
-            Gui.drawRect(x + 202, top + 2, x + 222, top + 22, i == 0 ? p.first : p.second);
-        }
-        HanabiUi.text(mc, I18n.format("hanabi.opacity"), x + 16, y + 158, 10, -1, false);
-        Gui.drawRect(x + 84, y + 159, x + 224, y + 169, 0xff555555);
-        HanabiUi.gradient(x + 84, y + 159, 140, 10, active() & 0xffffff, active() | 0xff000000, active() & 0xffffff,
-                active() | 0xff000000);
-        int ax = x + 84 + Math.round((active() >>> 24) * 139 / 255f);
-        Gui.drawRect(ax, y + 157, ax + 1, y + 171, -1);
-        HanabiUi.text(mc, "ARGB", x + 16, y + 185, 10, -1, false);
-        Gui.drawRect(x + 84, y + 181, x + 224, y + 199, 0xff383838);
-        hex.draw(space, x + 89, y + 185, 128, "AARRGGBB");
-        HanabiUi.text(mc, I18n.format("hanabi.glow"), x + 16, y + 210, 10, -1, false);
-        SettingsEditor.switchAt(x + 207, y + 210, p.glow ? 1 : 0);
+        int dx = mx-x, dy = my-y;
+        drawTabs(style, dx, dy);
         if (p.mode == Mode.RAINBOW) {
-            HanabiUi.text(mc, I18n.format("hanabi.period", p.periodMs), x + 16, y + 238, 10, -1, false);
-            SettingsEditor.track(x + 130, y + 244, 90, (p.periodMs - 500) / 9500f);
+            style.preview(x+16, y+70, width, 78, p, 0);
+            if (style == ControlStyle.CLASSIC) {
+                HanabiUi.rounded(x+22, y+126, 69, 16, 5, 0xa0252329);
+                style.label(mc, I18n.format("hanabi.live_color"), x+56, y+134, 9, -1, true);
+            }
+        } else {
+            drawPalette(style, p);
         }
-        int n = 24;
-        for (int i = 0; i < n; i++) {
-            int left = 16 + 208 * i / n, right = 16 + 208 * (i + 1) / n;
-            long now = System.currentTimeMillis();
-            int a = p.sample(i / (float) n, now), b = p.sample((i + 1) / (float) n, now);
-            HanabiUi.gradient(x + left, y + 261, right - left, 5, a, b, a, b);
+        style.label(mc, I18n.format("hanabi.opacity"), x+16, y+164, 10, -1, false);
+        int rgb = active() & 0xffffff;
+        boolean flat = style == ControlStyle.AZURE;
+        UiShape.draw(x+84, y+159, width-68, 10, flat ? 0 : 5, rgb, rgb|0xff000000, style.outline, flat ? 0 : .7f, UiShape.CHECKER);
+        float ax = x + 88 + (active() >>> 24) * (width-76) / 255f;
+        UiShape.box(ax-1.5f, y+157, 3, 14, flat ? 0 : 1.5f, 0xffeae9e8, 0xff36363b, flat ? 0 : .6f);
+
+        if (p.mode == Mode.RAINBOW) {
+            style.label(mc, I18n.format("hanabi.current_color"), x+16, y+189.5f, 10, -1, false);
+            int sampled = p.sample(0, System.currentTimeMillis());
+            UiShape.box(x+85, y+184, 12, 12, flat ? 0 : 6, sampled | 0xff000000, 0x66ffffff, flat ? 0 : .7f);
+            style.label(mc, ColorSetting.hex(sampled), x+103, y+190, 10, 0xffdadde1, false);
+        } else {
+            style.label(mc, "ARGB", x+16, y+185, 10, -1, false);
+            hex.draw(space, x+84, y+179, width-68, 21, "AARRGGBB", mx, my);
+        }
+        style.label(mc, I18n.format("hanabi.glow"), x+16, y+215, 10, -1, false);
+        style.toggle(mc, right()-22, y+209, glow.toward(mc, p.glow ? 1 : 0, 32),
+                dx >= width-12 && dx < width+20 && dy >= 204 && dy < 227 ? 1 : 0);
+        if (p.mode == Mode.RAINBOW) {
+            style.label(mc, I18n.format("hanabi.period", p.periodMs), x+16, y+243, 10, -1, false);
+            style.track(flat ? x+18 : x+130, flat ? y+257 : y+243, flat ? width-4 : 90, (p.periodMs-500)/9500f, drag == PERIOD ? 1 : 0);
+        }
+        if (!flat) style.preview(x+16, y+258, width, 9, p, 0);
+    }
+
+    private void drawTabs(ControlStyle style, int mx, int my) {
+        boolean flat = style == ControlStyle.AZURE;
+        float selected = tab.toward(mc, setting.get().mode.ordinal(), 36);
+        float segment = (width + 2) / 3f;
+        if (flat) {
+            AzurePage.Skin.NAVIBAR_NO.draw(mc, x+15, y+39, width+2, 23);
+            net.minecraft.client.renderer.GlStateManager.pushMatrix();
+            net.minecraft.client.renderer.GlStateManager.translate(segment*selected, 0, 0);
+            AzurePage.Skin.NAVIBAR_YES.draw(mc, x+15, y+39, Math.round(segment), 23);
+            net.minecraft.client.renderer.GlStateManager.popMatrix();
+        } else {
+            UiShape.box(x+15, y+39, 210, 23, 7, style.well, style.outline, .7f);
+            HanabiUi.rounded(x+17+selected*69, y+41, 68, 19, 5, 0xffded6c7);
+        }
+        for (Mode mode : MODES) {
+            int i = mode.ordinal();
+            float hot = hovers[i].toward(mc, mx >= 15+i*segment && mx < 15+(i+1)*segment && my >= 39 && my < 62 ? 1 : 0, 30);
+            float weight = Math.max(0, 1-Math.abs(i-selected));
+            String label = I18n.format("hanabi.color." + mode.name().toLowerCase(Locale.ROOT));
+            style.label(mc, label, flat ? x+15+(i+.5f)*segment : x+51+i*69, y+50.5f, 10, ControlStyle.mix(ControlStyle.mix(0xffb4b6bc, -1, hot*.65f), flat ? -1 : 0xff242426, weight), true);
         }
     }
 
-    public void click(int mx, int my, int button) {
-        if (button != 0)
-            return;
-        int dx = mx - x, dy = my - y;
-        if (dx >= 84 && dx < 224 && dy >= 181 && dy < 199) {
-            hex.click(mx, x + 89);
-            return;
+    private void drawPalette(ControlStyle style, Paint p) {
+        int color = Color.HSBtoRGB(hue, 1, 1);
+        boolean flat = style == ControlStyle.AZURE;
+        UiShape.draw(x+16, y+72, paletteWidth(), 76, flat ? 0 : 4, color, color, 0x88898a8e, flat ? 0 : .7f, UiShape.SATURATION);
+        float cx = x+19 + saturation*(paletteWidth()-6), cy = y+75 + (1-brightness)*70;
+        UiShape.box(cx-3.7f, cy-3.7f, 7.4f, 7.4f, flat ? 0 : 4, 0, 0xbf16161a, 2);
+        UiShape.box(cx-3.2f, cy-3.2f, 6.4f, 6.4f, flat ? 0 : 4, 0, -1, 1.15f);
+        UiShape.draw(right()-44, y+72, 13, 76, flat ? 0 : 5, -1, -1, style.outline, flat ? 0 : .7f, UiShape.HUE);
+        float hy = y+74 + hue*72;
+        UiShape.box(right()-46, hy-2, 17, 4, flat ? 0 : 2, flat ? -1 : color, -1, flat ? 0 : 1);
+        float selected = swatch.toward(mc, second ? 1 : 0, 30);
+        for (int i = 0; i < (p.mode == Mode.GRADIENT ? 2 : 1); i++) {
+            int c = i == 0 ? p.first : p.second;
+            UiShape.draw(right()-24, y+72+i*28, 24, 24, style.radius, c, c,
+                    ControlStyle.mix(style.outline, style.accent, 1-Math.abs(i-selected)), flat ? 0 : 1.6f, UiShape.CHECKER);
+            if (flat && p.mode == Mode.GRADIENT)
+                HanabiUi.rounded(right()-24, y+97+i*28, 24 * (1-Math.abs(i-selected)), 2, 0, style.accent);
         }
-        hex.focus(false);
-        Paint p = setting.get();
-        if (dx >= 15 && dx < 225 && dy >= 39 && dy < 58) {
-            Mode mode = Mode.values()[(dx - 15) / 70];
-            setting.set(mode, p.first, p.second, p.glow, p.periodMs);
-            if (mode != Mode.GRADIENT)
-                second = false;
-            load();
-        } else if (dx >= 200 && dx < 224 && dy >= 72 && dy < 124) {
-            second = p.mode == Mode.GRADIENT && dy >= 100;
-            load();
-        } else if (dx >= 16 && dx <= 172 && dy >= 72 && dy <= 148)
-            drag = 1;
-        else if (dx >= 178 && dx < 195 && dy >= 72 && dy <= 148)
-            drag = 2;
-        else if (dx >= 84 && dx <= 224 && dy >= 157 && dy <= 172)
-            drag = 3;
-        else if (dx >= 196 && dx < 228 && dy >= 204 && dy < 227)
-            setting.set(p.mode, p.first, p.second, !p.glow, p.periodMs);
-        else if (p.mode == Mode.RAINBOW && dx >= 126 && dx <= 224 && dy >= 232 && dy < 255)
-            drag = 4;
-        move(mx, my);
-        if (drag == 0)
-            mc.getHanabi().config().save();
     }
-    public void move(int mx, int my) {
-        if (drag == 0)
-            return;
-        int dx = mx - x, dy = my - y, c = active();
+
+    public int bodyHeight() { return setting.get().mode == Mode.RAINBOW ? 227 : 191; }
+    public boolean focused() { return hex.focused(); }
+    public void blur() { finishHex(); }
+    public void click(int mx, int my, int button) {
+        if (button != 0) return;
+        int dx = mx-x, dy = my-y;
         Paint p = setting.get();
-        if (drag == 4) {
-            int period = 500 + Math.round(unit(dx - 130, 90) * 95) * 100;
-            if (period != p.periodMs)
-                setting.set(p.mode, p.first, p.second, p.glow, period);
+        if (p.mode != Mode.RAINBOW && dx >= 84 && dx < 16+width && dy >= 179 && dy < 200) {
+            hex.click(mx, x+84);
             return;
         }
-        if (drag == 1) {
-            saturation = unit(dx - 16, 155);
-            brightness = 1 - unit(dy - 72, 75);
+        finishHex();
+        if (dx >= 15 && dx < 17+width && dy >= 39 && dy < 62) {
+            Mode mode = MODES[(dx-15)*3/(width+2)];
+            if (mode != p.mode) {
+                transition.run();
+                setting.set(mode, p.first, p.second, p.glow, p.periodMs);
+                if (mode != Mode.GRADIENT) second = false;
+                load();
+            }
+        } else if (p.mode == Mode.GRADIENT && dx >= width-8 && dx < width+16 &&
+                ((dy >= 72 && dy < 96) || (dy >= 100 && dy < 124))) {
+            second = dy >= 100;
+            load();
+        } else if (p.mode != Mode.RAINBOW && dx >= 16 && dx <= 16+paletteWidth() && dy >= 72 && dy <= 148) drag = FIELD;
+        else if (p.mode != Mode.RAINBOW && dx >= width-30 && dx < width-13 && dy >= 72 && dy <= 148) drag = HUE;
+        else if (dx >= 84 && dx <= width+16 && dy >= 157 && dy <= 172) drag = ALPHA;
+        else if (dx >= width-12 && dx < width+20 && dy >= 204 && dy < 227)
+            setting.set(p.mode, p.first, p.second, !p.glow, p.periodMs);
+        else if (p.mode == Mode.RAINBOW && (ControlStyle.of(mc) == ControlStyle.AZURE
+                ? dx >= 16 && dx <= width+16 && dy >= 248 && dy < 266
+                : dx >= 126 && dx <= 224 && dy >= 232 && dy < 255)) drag = PERIOD;
+        move(mx, my);
+        if (drag == 0) mc.getHanabi().config().save();
+    }
+
+    public void move(int mx, int my) {
+        if (drag == 0) return;
+        int c = active(), dx = mx-x, dy = my-y;
+        Paint p = setting.get();
+        if (drag == PERIOD) {
+            int period = 500 + Math.round((ControlStyle.of(mc) == ControlStyle.AZURE ? unit(dx-18, width-4) : unit(dx-130, 90))*95)*100;
+            if (period != p.periodMs) setting.set(p.mode, p.first, p.second, p.glow, period);
+            return;
         }
-        if (drag == 2)
-            hue = unit(dy - 72, 75);
-        int alpha = drag == 3 ? Math.round(unit(dx - 84, 139) * 255) : c >>> 24;
-        int next = alpha << 24 | Color.HSBtoRGB(hue, saturation, brightness) & 0xffffff;
+        if (drag == FIELD) {
+            saturation = unit(dx-19, paletteWidth()-6);
+            brightness = 1-unit(dy-75, 70);
+        }
+        if (drag == HUE) hue = unit(dy-74, 72);
+        int next = drag == ALPHA ? Math.round(unit(dx-88, width-76)*255) << 24 | (c & 0xffffff)
+                : (c & 0xff000000) | (Color.HSBtoRGB(hue, saturation, brightness) & 0xffffff);
         if (next != c) {
             color(next);
-            hex = new EditField(mc, ColorSetting.hex(next), 8);
+            hex.replace(ColorSetting.hex(next));
+        }
+    }
+    private void finishHex() {
+        if (hex.focused()) {
+            hex.focus(false);
+            hex.replace(ColorSetting.hex(active()));
         }
     }
     public boolean key(char ch, int code) {
-        if (!hex.key(ch, code))
-            return false;
-        String value = hex.text();
-        if (value.matches("[0-9a-fA-F]{8}")) {
-            color((int) Long.parseLong(value, 16));
-            float[] hsv = Color.RGBtoHSB(active() >> 16 & 255, active() >> 8 & 255, active() & 255, null);
-            hue = hsv[0];
-            saturation = hsv[1];
-            brightness = hsv[2];
+        if (hex.focused() && code == 28) { finishHex(); return true; }
+        if (!hex.key(ch, code)) return false;
+        if (hex.text().matches("[0-9a-fA-F]{8}")) {
+            color((int)Long.parseLong(hex.text(), 16));
+            updateHsv(active());
         }
         return true;
     }
-    public void release() {
-        drag = 0;
-        mc.getHanabi().config().save();
-    }
+    public void release() { drag = 0; mc.getHanabi().config().save(); }
 }

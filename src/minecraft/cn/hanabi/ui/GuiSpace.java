@@ -12,6 +12,7 @@ import java.nio.IntBuffer;
 final class GuiSpace {
     final int w, h;
     final float scale;
+    private float panX, panY;
     private final double px, py;
     private final int framebufferHeight;
     private final double windowToX, windowToY;
@@ -27,9 +28,6 @@ final class GuiSpace {
         windowToX = res.getScaledWidth_double() / GameWindow.getWidth() / scale;
         windowToY = res.getScaledHeight_double() / GameWindow.getHeight() / scale;
     }
-    int coord(int gui) {
-        return (int) Math.floor(gui / scale);
-    }
     float x(double windowX) {
         return (float) (windowX * windowToX);
     }
@@ -37,13 +35,21 @@ final class GuiSpace {
         return (float) (windowY * windowToY);
     }
     void begin() {
+        panX = panY = 0;
         GlStateManager.pushMatrix();
         GlStateManager.scale(scale, scale, 1);
     }
     void end() {
         GlStateManager.popMatrix();
     }
-    void clip(int x, int y, int width, int height) {
+    void translate(float dx, float dy) {
+        panX += dx;
+        panY += dy;
+        GlStateManager.translate(dx, dy, 0);
+    }
+    void clip(float x, float y, float width, float height) {
+        x += panX;
+        y += panY;
         int l = (int) Math.floor(x * px), b = framebufferHeight - (int) Math.ceil((y + height) * py);
         int r = (int) Math.ceil((x + width) * px), t = framebufferHeight - (int) Math.floor(y * py);
         GL11.glPushAttrib(GL11.GL_SCISSOR_BIT);

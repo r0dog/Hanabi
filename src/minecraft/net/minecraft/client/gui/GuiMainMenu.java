@@ -1,7 +1,6 @@
 package net.minecraft.client.gui;
 
 import cn.hanabi.Hanabi;
-import cn.hanabi.ui.ClickGui;
 import cn.hanabi.ui.HanabiMainMenu;
 import java.io.IOException;
 import java.net.URI;
@@ -75,7 +74,7 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    protected void keyTyped(char typedChar, int keyCode) throws IOException {
-      if (keyCode == Hanabi.CLICK_GUI_KEY) this.mc.displayGuiScreen(new ClickGui(this));
+      if (keyCode == Hanabi.CLICK_GUI_KEY) this.mc.getHanabi().clickGui().open(this.mc, this);
    }
 
    @Override
@@ -107,7 +106,7 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    protected void actionPerformed(GuiButton button) throws IOException {
-      if (button.id == HanabiMainMenu.MODULES) this.mc.displayGuiScreen(new ClickGui(this));
+      if (button.id == HanabiMainMenu.MODULES) this.mc.getHanabi().clickGui().open(this.mc, this);
 
       if (button.id == 0) {
          this.mc.displayGuiScreen(new GuiOptions(this, this.mc.gameSettings));

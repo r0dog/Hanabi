@@ -57,55 +57,8 @@ final class HanabiUi {
         image(mc, ICONS, x, y, size, size, index * 64, 0, 64, 64, 448, 64);
     }
 
-    static void gradient(int x, int y, int w, int h, int tl, int tr, int bl, int br) {
-        boolean alphaTest = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
-        GlStateManager.disableAlpha();
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771);
-        GlStateManager.disableTexture2D();
-        GlStateManager.shadeModel(GL11.GL_SMOOTH);
-        Tessellator tess = Tessellator.getInstance();
-        WorldRenderer buf = tess.getWorldRenderer();
-        buf.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        vertex(buf, x, y + h, bl);
-        vertex(buf, x + w, y + h, br);
-        vertex(buf, x + w, y, tr);
-        vertex(buf, x, y, tl);
-        tess.draw();
-        GlStateManager.shadeModel(GL11.GL_FLAT);
-        GlStateManager.enableTexture2D();
-        if (alphaTest)
-            GlStateManager.enableAlpha();
-    }
-
-    private static void vertex(WorldRenderer buf, int x, int y, int c) {
-        buf.pos(x, y, 0).color(c >> 16 & 255, c >> 8 & 255, c & 255, c >>> 24).endVertex();
-    }
-
-    // Unit quarter-circle, reused by every panel and switch.
-    private static final float[] ARC_X = {1f, .92388f, .70711f, .38268f, 0f};
-    private static final float[] ARC_Y = {0f, .38268f, .70711f, .92388f, 1f};
-
-    static void rounded(int x, int y, int w, int h, int radius, int argb) {
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771);
-        GlStateManager.disableTexture2D();
-        GlStateManager.color(
-                (argb >> 16 & 255) / 255f, (argb >> 8 & 255) / 255f, (argb & 255) / 255f, (argb >>> 24) / 255f);
-        Tessellator tess = Tessellator.getInstance();
-        WorldRenderer buf = tess.getWorldRenderer();
-        buf.begin(GL11.GL_TRIANGLE_FAN, DefaultVertexFormats.POSITION);
-        for (int i = 0; i < ARC_X.length; i++)
-            buf.pos(x + radius - ARC_X[i] * radius, y + h - radius + ARC_Y[i] * radius, 0).endVertex();
-        for (int i = 0; i < ARC_X.length; i++)
-            buf.pos(x + w - radius + ARC_Y[i] * radius, y + h - radius + ARC_X[i] * radius, 0).endVertex();
-        for (int i = 0; i < ARC_X.length; i++)
-            buf.pos(x + w - radius + ARC_X[i] * radius, y + radius - ARC_Y[i] * radius, 0).endVertex();
-        for (int i = 0; i < ARC_X.length; i++)
-            buf.pos(x + radius - ARC_Y[i] * radius, y + radius - ARC_X[i] * radius, 0).endVertex();
-        tess.draw();
-        GlStateManager.enableTexture2D();
-        GlStateManager.color(1, 1, 1, 1);
+    static void rounded(float x, float y, float w, float h, float radius, int color) {
+        UiShape.box(x, y, w, h, radius, color, 0, 0);
     }
 
     static void lake(Minecraft mc, int width, int height) {
@@ -117,12 +70,17 @@ final class HanabiUi {
 
     static void image(Minecraft mc, ResourceLocation texture, int x, int y, int width, int height, float u, float v,
             int sourceWidth, int sourceHeight, int textureWidth, int textureHeight) {
+        image(mc, texture, x, y, width, height, u, v, sourceWidth, sourceHeight, textureWidth, textureHeight, 1);
+    }
+    static void image(Minecraft mc, ResourceLocation texture, int x, int y, int width, int height, float u, float v,
+            int sourceWidth, int sourceHeight, int textureWidth, int textureHeight, float alpha) {
         mc.getTextureManager().bindTexture(texture);
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771);
-        GlStateManager.color(1, 1, 1, 1);
+        GlStateManager.color(1, 1, 1, alpha);
         Gui.drawScaledCustomSizeModalRect(
                 x, y, u, v, sourceWidth, sourceHeight, width, height, textureWidth, textureHeight);
+        GlStateManager.color(1, 1, 1, 1);
     }
 
     static float width(Minecraft mc, String text, float size) {

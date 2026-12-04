@@ -1,6 +1,7 @@
 package cn.hanabi.config;
 
 import cn.hanabi.module.ClientModule;
+import cn.hanabi.module.ClickGuiModule;
 import cn.hanabi.module.ModuleManager;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -34,6 +35,39 @@ public class ConfigManagerTest {
         assertEquals(new Point(41, 57), reopened.getPanelPosition("RENDER"));
         reopened.resetPanels();
         assertNull(new ConfigManager(file).getPanelPosition("RENDER"));
+    }
+
+    @Test
+    public void clickGuiMigratesTheOldThemeAndKeepsIndependentModeOptions() throws Exception {
+        Path file = temp.newFile("ui.json").toPath();
+        Files.write(file, ("{\"clickGui\":\"azureware\",\"settings\":{" +
+                "\"animations\":{\"blur\":false,\"sheet_opacity\":60,\"duration\":120}," +
+                "\"click_gui\":{\"sheet_opacity\":85}}}").getBytes(StandardCharsets.UTF_8));
+        ConfigManager config = new ConfigManager(file);
+        ClickGuiModule ui = new ClickGuiModule();
+        new ModuleManager(config).register(ui);
+        assertTrue(ui.azure());
+        assertTrue(ui.inline.visible());
+        assertFalse(ui.blur.visible());
+        assertFalse(ui.blur.get());
+        assertEquals(85, ui.sheetOpacity.get(), 0);
+        ui.cardWidth.set(180);
+        ui.mode.set("classic");
+        ui.searchBar.set(false);
+        config.save();
+
+        ConfigManager reopened = new ConfigManager(file);
+        ClickGuiModule restored = new ClickGuiModule();
+        new ModuleManager(reopened).register(restored);
+        assertFalse(restored.azure());
+        assertFalse(restored.searchBar.get());
+        assertTrue(restored.blur.visible());
+        assertFalse(restored.cardWidth.visible());
+        restored.mode.set("azureware");
+        assertEquals(180, restored.cardWidth.get(), 0);
+        JsonObject root = new JsonParser().parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)).getAsJsonObject();
+        assertFalse(root.has("clickGui"));
+        assertEquals(120, root.getAsJsonObject("settings").getAsJsonObject("animations").get("duration").getAsInt());
     }
 
     @Test

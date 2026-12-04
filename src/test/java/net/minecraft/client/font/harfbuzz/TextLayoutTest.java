@@ -42,6 +42,13 @@ public class TextLayoutTest {
         for (int i = 0; i <= 6; i++) assertEquals(i, ligature.hit(ligature.caret(i), true));
     }
 
+    @Test public void opticalCenterIncludesDescendersAccentsAndFallbackGlyphs() {
+        assertTrue(layout("g").inkCenter() > layout("H").inkCenter());
+        assertTrue(layout("Á").inkCenter() < layout("A").inkCenter());
+        assertEquals(layout("搜索模块").inkCenter(), layout("§7搜索模块").inkCenter(), 0);
+        assertEquals(.5f, layout("   ").inkCenter(), 0);
+    }
+
     @Test public void formattingPreservesSourceOffsetsAndResetsBold() {
         TextLayout plain = layout("AV中");
         TextLayout colored = layout("§aAV§c中");

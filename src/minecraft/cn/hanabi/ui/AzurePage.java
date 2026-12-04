@@ -1,16 +1,17 @@
 package cn.hanabi.ui;
 
-import cn.hanabi.module.*;
+import cn.hanabi.module.ClientModule;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 
-/** AzureWare uses top tabs, a horizontally scrolling card layout, and compact inline controls. */
-final class AzurePage extends Gui {
+/** A fixed navigation strip above a vertically scrolling grid of independent module cards. */
+final class AzurePage {
     enum Skin {
         BACKGROUND,
         NAVIBAR_NO,
@@ -25,169 +26,157 @@ final class AzurePage extends Gui {
         private final ResourceLocation texture = new ResourceLocation(
                 "hanabi:textures/azureware/" + name().toLowerCase(java.util.Locale.ROOT) + ".png");
         void draw(Minecraft mc, int x, int y, int w, int h) {
-            if (w > 0 && h > 0)
-                HanabiUi.image(mc, texture, x, y, w, h, 0, 0, 1, 1, 1, 1);
+            draw(mc, x, y, w, h, 1);
+        }
+        void draw(Minecraft mc, int x, int y, int w, int h, float alpha) {
+            if (w > 0 && h > 0 && alpha > .002f)
+                HanabiUi.image(mc, texture, x, y, w, h, 0, 0, 1, 1, 1, 1, alpha);
         }
     }
-    private static final ClientModule.Category[] TABS = {ClientModule.Category.COMBAT,
-            ClientModule.Category.MOVEMENT, ClientModule.Category.RENDER, ClientModule.Category.PLAYER,
-            ClientModule.Category.WORLD};
-    private final Minecraft mc;
-    private final Consumer<ClientModule> edit;
-    private final List<Card> cards = new ArrayList<>();
-    private ClientModule.Category tab = ClientModule.Category.RENDER;
-    private int offset, maxOffset;
-    private Setting.Slider slider;
-    private int trackStart;
+    static final int CONTENT_TOP = 54;
+    private static final int MARGIN = 14, GAP = 12, TAB_Y = 10, TAB_H = 30, TAB_W = 77;
+    private static final ClientModule.Category[] TABS = {ClientModule.Category.COMBAT, ClientModule.Category.MOVEMENT,
+            ClientModule.Category.RENDER, ClientModule.Category.PLAYER, ClientModule.Category.WORLD};
+    private static final UiIcon[] ICONS = {UiIcon.SWORDS, UiIcon.FOOTPRINTS, UiIcon.EYE, UiIcon.USER, UiIcon.GLOBE};
 
-    private static final class Card {
-        final ClientModule module;
-        final List<Setting<?>> visible = new ArrayList<>();
-        int x, y, h;
-        Card(ClientModule m) {
-            module = m;
-        }
-    }
-    AzurePage(Minecraft mc, Consumer<ClientModule> edit) {
+    private final Minecraft mc;
+    private final Map<ClientModule.Category, List<AzureCard>> categories = new EnumMap<>(ClientModule.Category.class);
+    private final Animation tabMotion = new Animation(2), scrollMotion = new Animation(0);
+    private int tab = 2, preferredWidth, viewport;
+    private float scroll, drawnScroll, maxScroll, thumbTop, thumbHeight, grab;
+    private float[] bottoms = {};
+    private boolean draggingBar;
+    private AzureCard active;
+    private GuiSpace space;
+
+    AzurePage(Minecraft mc) {
         this.mc = mc;
-        this.edit = edit;
+        for (ClientModule.Category category : TABS) categories.put(category, new ArrayList<>());
+        for (ClientModule module : mc.getHanabi().modules().all()) {
+            List<AzureCard> cards = categories.get(module.category);
+            if (cards != null) cards.add(new AzureCard(mc, module));
+        }
     }
+
+    private List<AzureCard> cards() { return categories.get(TABS[tab]); }
+
     void layout(GuiSpace space) {
-        cards.clear();
-        int x = 5, y = 47;
-        for (ClientModule module : mc.getHanabi().modules().all())
-            if (module.category == tab) {
-                Card c = new Card(module);
-                for (Setting<?> s : module.settings())
-                    if (s.visible())
-                        c.visible.add(s);
-                c.h = 27 + c.visible.size() * 26;
-                if (y > 47 && y + c.h > space.h - 12) {
-                    x += 140;
-                    y = 47;
-                }
-                c.x = x;
-                c.y = y;
-                cards.add(c);
-                y += c.h + 7;
-            }
-        maxOffset = Math.max(0, x + 140 - space.w);
-        offset = Math.min(offset, maxOffset);
+        this.space = space;
+        viewport = Math.max(1, space.h - CONTENT_TOP - MARGIN);
+        if (active == null || !active.changingWidth()) preferredWidth = mc.getHanabi().clickGui().cardWidth.get().intValue();
+        int available = space.w - 2 * MARGIN - 5;
+        int columns = Math.max(1, Math.min(cards().size(), Math.min((available + GAP) / (180 + GAP),
+                Math.round((available + GAP) / (float)(preferredWidth + GAP)))));
+        int width = Math.min(preferredWidth, (available - (columns - 1) * GAP) / columns);
+        if (bottoms.length != columns) bottoms = new float[columns];
+        Arrays.fill(bottoms, 0);
+        float end = 0;
+        for (int i = 0; i < cards().size(); i++) {
+            AzureCard card = cards().get(i);
+            int column = i % columns;
+            card.x = MARGIN + column * (width + GAP);
+            card.top = bottoms[column];
+            card.measure(width, viewport);
+            end = Math.max(end, card.top + card.height);
+            bottoms[column] = card.top + card.height + GAP;
+        }
+        maxScroll = Math.max(0, end - viewport);
+        if (active != null) scroll = active.revealTarget(scroll, viewport);
+        scroll = clamp(scroll);
+        drawnScroll = Math.min(maxScroll, scrollMotion.toward(mc, scroll, draggingBar ? 0 : 32));
+        thumbHeight = Math.max(22, viewport * viewport / Math.max(viewport, end));
+        thumbTop = CONTENT_TOP + (maxScroll == 0 ? 0 : drawnScroll * (viewport - thumbHeight) / maxScroll);
     }
+
+    private float clamp(float y) { return Math.max(0, Math.min(maxScroll, y)); }
+    private float y(AzureCard card) { return CONTENT_TOP + card.top - drawnScroll; }
+    private AzureCard at(int mx, int my) {
+        if (my < CONTENT_TOP || my >= CONTENT_TOP + viewport) return null;
+        for (AzureCard card : cards())
+            if (mx >= card.x && mx < card.x + card.width && my >= y(card) && my < y(card) + card.height) return card;
+        return null;
+    }
+
     void draw(GuiSpace space, int mx, int my) {
-        Skin.BACKGROUND.draw(mc, 0, 0, space.w, space.h);
-        Skin.NAVIBAR_NO.draw(mc, 5, 10, 355, 31);
+        layout(space);
+        Skin.BACKGROUND.draw(mc, 0, 0, space.w, space.h, .8f);
+        space.clip(0, CONTENT_TOP, space.w, viewport);
+        try {
+            for (AzureCard card : cards()) {
+                float y = y(card);
+                if (y + card.height <= CONTENT_TOP || y >= CONTENT_TOP + viewport) continue;
+                boolean inside = my >= CONTENT_TOP && my < CONTENT_TOP + viewport;
+                card.draw(space, y, inside ? mx - card.x : -1, (int)Math.floor(my - y));
+            }
+        } finally { space.unclip(); }
+        if (maxScroll > 0) {
+            HanabiUi.rounded(space.w - 7, CONTENT_TOP, 2, viewport, 0, 0x67071220);
+            HanabiUi.rounded(space.w - 7, thumbTop, 2, thumbHeight, 0, 0xc795afc5);
+        }
+        Skin.NAVIBAR_NO.draw(mc, MARGIN, TAB_Y, TAB_W * TABS.length, TAB_H);
+        float selection = tabMotion.toward(mc, tab, 34) * TAB_W;
+        space.translate(selection, 0);
+        Skin.NAVIBAR_YES.draw(mc, MARGIN, TAB_Y, TAB_W, TAB_H);
+        space.translate(-selection, 0);
         for (int i = 0; i < TABS.length; i++) {
-            int l = 5 + 71 * i;
-            if (TABS[i] == tab)
-                Skin.NAVIBAR_YES.draw(mc, l, 10, 71, 31);
             String label = I18n.format(TABS[i].translationKey);
-            text(label, l + 35, 19, 11, true);
+            float left = MARGIN + i * TAB_W + (TAB_W - 17 - ControlStyle.AZURE.width(mc, label, 11)) / 2;
+            int color = i == tab ? -1 : 0xffcedae5;
+            ICONS[i].draw(mc, left, TAB_Y + 9, 12, color);
+            ControlStyle.AZURE.label(mc, label, left + 17, TAB_Y + TAB_H * .5f, 11, color, false);
         }
-        for (Card c : cards) {
-            int x = c.x - offset, y = c.y;
-            Skin.NAVIBAR_NO.draw(mc, x, y, 130, c.h);
-            text(ModulePanel.label(c.module), x + 7, y + 6, 11, false);
-            int sw = x + 100;
-            (c.module.isEnabled() ? Skin.MOD_ENABLE_BG : Skin.MOD_DISABLE_BG).draw(mc, sw, y + 5, 22, 11);
-            (c.module.isEnabled() ? Skin.MOD_ENABLE_BUTTON : Skin.MOD_DISABLE_BUTTON)
-                    .draw(mc, sw + (c.module.isEnabled() ? 11 : 0), y + 5, 11, 11);
-            for (int i = 0; i < c.visible.size(); i++) {
-                Setting<?> s = c.visible.get(i);
-                int t = y + 24 + i * 26;
-                text(SettingsEditor.title(s), x + (s instanceof Setting.Option ? 26 : 7), t, 9, false);
-                if (s instanceof Setting.Option) {
-                    boolean on = ((Setting.Option) s).get();
-                    (on ? Skin.VALUE_BOOLEAN_TRUE : Skin.VALUE_BOOLEAN_FALSE).draw(mc, x + 10, t, 10, 10);
-                } else if (s instanceof Setting.Slider) {
-                    Setting.Slider a = (Setting.Slider) s;
-                    text(a.formatted(), x + 91, t, 9, false);
-                    Skin.VALUE_BOOLEAN_FALSE.draw(mc, x + 7, t + 15, 115, 2);
-                    int fill = Math.round(115 * a.fraction());
-                    Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 7, t + 15, fill, 2);
-                    Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 5 + fill, t + 13, 6, 6);
-                } else {
-                    String value = s instanceof Setting.Mode ? SettingsEditor.choice(((Setting.Mode) s).get())
-                            : s instanceof Setting.Text      ? ((Setting.Text) s).get()
-                                                             : I18n.format("hanabi.edit");
-                    Skin.VALUE_MENU.draw(mc, x + 7, t + 10, 115, 15);
-                    space.clip(x + 10, t + 11, 108, 14);
-                    try {
-                        text(value, x + 11, t + 12, 9, false);
-                    } finally {
-                        space.unclip();
-                    }
-                }
+    }
+
+    void click(int mx, int my, int button) {
+        if (active != null) active.cancelReveal();
+        if (button == 0 && my >= TAB_Y && my < TAB_Y + TAB_H && mx >= MARGIN && mx < MARGIN + TAB_W * TABS.length) {
+            int next = (mx - MARGIN) / TAB_W;
+            if (next != tab) {
+                if (active != null) active.blur();
+                UiTransition.region(mc, space, 0, CONTENT_TOP, space.w, viewport);
+                active = null;
+                tab = next;
+                scroll = 0;
+                scrollMotion.update(0, 0, false);
+                layout(space);
             }
-        }
-    }
-    private void text(String text, float x, float y, float size, boolean centered) {
-        net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer font = mc.getAzureFont();
-        if (font.isAvailable()) {
-            font.drawString(
-                    text, centered ? x - font.getStringWidth(text, size) / 2 : x, y, size, 0xffeeeeee, false);
-        } else if (centered)
-            HanabiUi.centered(mc, text, x, y, size, 0xffeeeeee, false);
-        else
-            HanabiUi.text(mc, text, x, y, size, 0xffeeeeee, false);
-    }
-    void click(GuiSpace space, int mx, int my, int button) {
-        if (button == 0 && mx >= 5 && mx < 360 && my >= 10 && my < 41) {
-            tab = TABS[(mx - 5) / 71];
-            offset = 0;
-            layout(space);
             return;
         }
-        for (Card c : cards) {
-            int dx = mx - c.x + offset, dy = my - c.y;
-            if (dx < 0 || dx >= 130 || dy < 0 || dy >= c.h)
-                continue;
-            if (button == 1 || (button == 0 && dy < 23 && dx < 97)) {
-                edit.accept(c.module);
-                return;
-            }
-            if (button != 0)
-                return;
-            if (dy < 23)
-                mc.getHanabi().modules().setEnabled(c.module.id, !c.module.isEnabled());
-            else {
-                int index = (dy - 24) / 26;
-                if (index < 0 || index >= c.visible.size())
-                    return;
-                Setting<?> s = c.visible.get(index);
-                if (s instanceof Setting.Option) {
-                    Setting.Option a = (Setting.Option) s;
-                    a.set(!a.get());
-                } else if (s instanceof Setting.Slider) {
-                    slider = (Setting.Slider) s;
-                    trackStart = c.x - offset + 7;
-                    move(mx);
-                } else if (s instanceof Setting.Mode) {
-                    Setting.Mode a = (Setting.Mode) s;
-                    a.set(a.choices.get((a.choices.indexOf(a.get()) + 1) % a.choices.size()));
-                } else {
-                    edit.accept(c.module);
-                    return;
-                }
-            }
-            layout(space);
-            if (slider == null)
-                mc.getHanabi().config().save();
+        if (button == 0 && maxScroll > 0 && mx >= space.w - 12 && my >= CONTENT_TOP && my < CONTENT_TOP + viewport) {
+            draggingBar = true;
+            grab = my >= thumbTop && my < thumbTop + thumbHeight ? my - thumbTop : thumbHeight / 2;
+            move(mx, my);
             return;
         }
+        AzureCard card = at(mx, my);
+        if (active != null && active != card) active.blur();
+        active = card;
+        if (card != null) card.click(mx - card.x, (int)Math.floor(my - y(card)), button);
     }
-    void move(float mx) {
-        if (slider != null)
-            slider.set(slider.min + (slider.max - slider.min) * (mx - trackStart) / 115d);
+
+    void move(float mx, float my) {
+        if (draggingBar) scroll = clamp((my - CONTENT_TOP - grab) * maxScroll / Math.max(1, viewport - thumbHeight));
+        else if (active != null) active.move((int)Math.floor(mx - active.x), (int)Math.floor(my - y(active)));
     }
-    void release(GuiSpace space) {
-        if (slider != null) {
-            slider = null;
-            layout(space);
-            mc.getHanabi().config().save();
+    void release() {
+        draggingBar = false;
+        if (active != null) active.release();
+    }
+    void scroll(int mx, int my, int delta) {
+        if (active != null) active.cancelReveal();
+        AzureCard under = at(mx, my);
+        if (under == null || !under.wheel(mx - under.x, (int)Math.floor(my - y(under)), delta))
+            scroll = clamp(scroll + delta * 38);
+    }
+    boolean editing() { return active != null && active.focused(); }
+    boolean key(char ch, int key) {
+        if (active != null && active.key(ch, key)) return true;
+        if (editing() || maxScroll <= 0) return false;
+        if (key == 201 || key == 209 || key == 199 || key == 207) {
+            if (active != null) active.cancelReveal();
+            scroll = key == 199 ? 0 : key == 207 ? maxScroll : clamp(scroll + (key == 201 ? -1 : 1) * viewport * .85f);
+            return true;
         }
-    }
-    void scroll(int delta) {
-        offset = Math.max(0, Math.min(maxOffset, offset + delta * 30));
+        return false;
     }
 }

@@ -2,8 +2,6 @@ package cn.hanabi.module;
 
 public final class MenuAnimations extends ClientModule {
     public final Setting.Slider duration = setting(new Setting.Slider("duration", 40, 160, 100));
-    public final Setting.Option blur = setting(new Setting.Option("blur", true));
-    public final Setting.Slider sheetOpacity = setting(new Setting.Slider("sheet_opacity", 30, 95, 5, 75));
 
     public MenuAnimations() {
         super("animations", Category.RENDER, true);

@@ -3,313 +3,259 @@ package cn.hanabi.ui;
 import cn.hanabi.module.*;
 import java.util.*;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.resources.I18n;
 
-final class SettingsEditor extends Gui {
+final class SettingsEditor {
     static final int W = 240, H = 280, HEADER = 40, BOTTOM = 275;
     private final Minecraft mc;
     private final ClientModule module;
-    private final boolean azure;
-    private final Animation entrance = new Animation(1);
+    private final Animation entrance = new Animation(1), scrollMotion = new Animation(0);
     private final Set<String> collapsed = new HashSet<>();
-    private final Map<Setting.Option, Animation> switches = new HashMap<>();
     private final List<Row> rows = new ArrayList<>();
+    private final Map<String, List<Setting<?>>> groups = new LinkedHashMap<>();
     private Setting.Mode dropdown;
     private Setting.Slider dragging;
-    private Setting.Text editing;
-    private EditField field;
+    private Row editing;
     private SettingsPage page;
     private String pageTitle;
-    private int x, y, scroll, contentHeight;
+    private int x, y, scroll;
+    private float sheetY, drawnScroll, contentHeight;
+    private GuiSpace space;
 
     SettingsEditor(Minecraft mc, ClientModule module) {
         this.mc = mc;
         this.module = module;
-        this.azure = mc.getHanabi().config().azureGui();
-        rebuild();
+        for (Setting<?> s : module.settings()) groups.computeIfAbsent(s.group(), k -> new ArrayList<>()).add(s);
+        for (Map.Entry<String, List<Setting<?>>> group : groups.entrySet()) {
+            rows.add(new Row(group.getKey(), null, null));
+            for (Setting<?> s : group.getValue()) {
+                rows.add(new Row(group.getKey(), s, null));
+                if (s instanceof Setting.Mode)
+                    for (String alt : ((Setting.Mode)s).choices) rows.add(new Row(group.getKey(), s, alt));
+            }
+        }
     }
-    static String title(Setting<?> setting) {
-        return I18n.format("hanabi.setting." + setting.id);
-    }
+
+    static String title(Setting<?> setting) { return I18n.format("hanabi.setting." + setting.id); }
     static String choice(String id) {
         String key = "hanabi.value." + id;
         return I18n.getLocaleProperties().containsKey(key) ? I18n.format(key) : id;
     }
-    private static final class Row {
-        final String group;
+
+    private final class Row {
+        final String group, alternative;
         final Setting<?> setting;
-        final String alternative;
-        final int top, height;
-        Row(String group, Setting<?> setting, String alternative, int top, int height) {
+        final EditField field;
+        final Animation height, hover = new Animation(0), value;
+        float top, shown;
+        Row(String group, Setting<?> s, String alternative) {
             this.group = group;
-            this.setting = setting;
+            this.setting = s;
             this.alternative = alternative;
-            this.top = top;
-            this.height = height;
+            height = new Animation(targetHeight());
+            value = new Animation(s instanceof Setting.Option && ((Setting.Option)s).get() ? 1
+                    : s instanceof Setting.Slider ? ((Setting.Slider)s).fraction() : 0);
+            field = s instanceof Setting.Text ? new EditField(mc, ((Setting.Text)s).get(), ((Setting.Text)s).limit) : null;
         }
-    }
-    private void add(String group, Setting<?> setting, String alt, int h) {
-        rows.add(new Row(group, setting, alt, contentHeight, h));
-        contentHeight += h;
-    }
-    private void rebuild() {
-        rows.clear();
-        contentHeight = 0;
-        Map<String, List<Setting<?>>> groups = new LinkedHashMap<>();
-        for (Setting<?> s : module.settings())
-            if (s.visible())
-                groups.computeIfAbsent(s.group(), k -> new ArrayList<>()).add(s);
-        for (Map.Entry<String, List<Setting<?>>> entry : groups.entrySet()) {
-            String group = entry.getKey();
-            add(group, null, null, 19);
-            if (collapsed.contains(group))
-                continue;
-            for (Setting<?> s : entry.getValue()) {
-                add(group, s, null, s == dropdown ? 21 : 30);
-                if (s == dropdown)
-                    for (String option : dropdown.choices)
-                        if (!option.equals(dropdown.get()))
-                            add(group, s, option, 18);
+        int targetHeight() {
+            if (setting == null) {
+                for (Setting<?> s : groups.get(group)) if (s.visible()) return 19;
+                return 0;
             }
+            if (!setting.visible() || collapsed.contains(group)) return 0;
+            if (alternative != null) return dropdown == setting && !alternative.equals(setting.get()) ? 18 : 0;
+            return setting == dropdown ? 23 : 30;
         }
-        scroll = Math.min(scroll, Math.max(0, contentHeight - (BOTTOM - HEADER)));
     }
 
     boolean contains(int mx, int my) {
-        return mx >= x && mx < x + W && my >= y && my < y + H;
+        return mx >= x && mx < x + W && my >= sheetY && my < sheetY + H;
     }
+    private void layout() {
+        contentHeight = 0;
+        for (Row r : rows) {
+            r.top = contentHeight;
+            r.shown = r.height.toward(mc, r.targetHeight(), 26);
+            contentHeight += r.shown;
+        }
+        scroll = Math.min(scroll, maxScroll());
+        drawnScroll = scrollMotion.toward(mc, scroll, 34);
+    }
+    private int maxScroll() { return Math.max(0, (int)Math.ceil(contentHeight) - (BOTTOM - HEADER)); }
+
     void draw(GuiSpace space, int mx, int my) {
+        this.space = space;
         x = (space.w - W) / 2;
-        y = (space.h - H) / 2
-                + Math.round(entrance.update(0, mc.getHanabi().animations().halfLife(34), mc.getHanabi().animate())
-                        * space.h);
-        int opacity = (int) Math.round(mc.getHanabi().animations().sheetOpacity.get() * 2.55);
-        if (azure)
-            AzurePage.Skin.NAVIBAR_NO.draw(mc, x, y, W, H);
-        else
-            HanabiUi.rounded(x, y, W, H, 4, (opacity << 24) | 0x1e1e1e);
+        y = (space.h - H) / 2;
+        sheetY = y + 14 * entrance.toward(mc, 0, 36);
+        space.translate(x, sheetY);
+        try {
+            drawSheet(space, mx - x, (int)Math.floor(my - sheetY));
+        } finally { space.translate(-x, -sheetY); }
+    }
+
+    private void drawSheet(GuiSpace space, int mx, int my) {
+        ControlStyle style = ControlStyle.CLASSIC;
+        int opacity = (int)Math.round(mc.getHanabi().clickGui().sheetOpacity.get() * 2.55);
+        UiShape.box(0, 0, W, H, 6, opacity << 24 | 0x202022, 0x486f6d69, .8f);
+        HanabiUi.rounded(16, 33, W - 32, .75f, .35f, 0x41696565);
         if (page != null) {
-            HanabiUi.text(mc, "‹", x + 12, y + 9, 17, -1, false);
-            HanabiUi.text(mc, pageTitle, x + 30, y + 12, 13, -1, false);
-            page.draw(space, x, y, mx, my);
+            style.chevron(16, 18, 180);
+            style.label(mc, pageTitle, 31, 18, 13, -1, false);
+        } else {
+            style.label(mc, ModulePanel.label(module), 16, 19.5f, 13, -1, false);
+            HanabiUi.icon(mc, module.category.ordinal(), 210, 12, 15);
+        }
+        if (page != null) {
+            page.draw(space, 0, 0, 208, mx, my);
             return;
         }
-        HanabiUi.text(mc, ModulePanel.label(module), x + 15, y + 12, 13, -1, false);
-        HanabiUi.icon(mc, module.category.ordinal(), x + 210, y + 12, 15);
-        space.clip(x, y + HEADER, W, BOTTOM - HEADER);
+        layout();
+        space.clip(4, HEADER, W-8, BOTTOM - HEADER);
         try {
             for (Row r : rows) {
-                int top = y + HEADER + r.top - scroll;
-                if (top + r.height <= y + HEADER || top >= y + BOTTOM)
-                    continue;
-                drawRow(space, r, top, mx, my);
+                float t = HEADER + r.top - drawnScroll;
+                if (r.shown < .3f || t + r.shown <= HEADER || t >= BOTTOM) continue;
+                space.translate(0, t);
+                space.clip(6, 0, W-12, r.shown);
+                try { drawRow(style, r, mx, my - t); }
+                finally { space.unclip(); space.translate(0, -t); }
             }
-        } finally {
-            space.unclip();
-        }
-        if (contentHeight > BOTTOM - HEADER) {
-            int v = BOTTOM - HEADER, t = y + HEADER + scroll * v / contentHeight;
-            drawRect(x + 235, t, x + 236, t + v * v / contentHeight, 0x99ffffff);
+        } finally { space.unclip(); }
+        if (contentHeight > BOTTOM - HEADER + .5f) {
+            float v = BOTTOM - HEADER;
+            HanabiUi.rounded(235, HEADER + drawnScroll*v/contentHeight, 1.5f, v*v/contentHeight, .75f, 0x88c2c1c1);
         }
     }
 
-    private void drawRow(GuiSpace space, Row row, int t, int mx, int my) {
+    private void drawRow(ControlStyle style, Row row, int mx, float my) {
         Setting<?> s = row.setting;
+        boolean over = mx >= (s == null ? 12 : 126) && mx < 226 && my >= 0 && my < row.shown;
+        float hot = row.hover.toward(mc, over ? 1 : 0, 38);
         if (s == null) {
-            drawRect(x + 10, t, x + 230, t + 17, 0x45252525);
-            HanabiUi.text(mc, I18n.format("hanabi.group." + row.group), x + 16, t + 3, 10, 0xffd0d0d0, false);
-            HanabiUi.text(mc, collapsed.contains(row.group) ? "+" : "−", x + 213, t + 2, 11, -1, false);
+            style.label(mc, I18n.format("hanabi.group." + row.group), 16, 8, 9, 0xffc4c3c2, false);
+            HanabiUi.rounded(211, 7.5f, 6, 1, .5f, style.accent);
+            float fold = row.value.toward(mc, collapsed.contains(row.group) ? 1 : 0, 32);
+            HanabiUi.rounded(213.5f, 8-3*fold, 1, 6*fold, .5f, style.accent);
             return;
         }
         if (row.alternative != null) {
-            drawRect(x + 130, t, x + 220, t + 18, 0xffdfdfdf);
-            drawRect(x + 131, t, x + 219, t + 17, 0xff272727);
-            HanabiUi.centered(mc, choice(row.alternative), x + 175, t + 3, 10, -1, false);
+            style.field(mc, 130, 0, 90, 17, hot, 0);
+            style.label(mc, choice(row.alternative), 138, 8.5f, 10, -1, false);
             return;
         }
-        HanabiUi.text(mc, title(s), x + 20, t + 8, 10, -1, false);
+        style.label(mc, title(s), 20, 12.5f, 10, 0xfff0eff1, false);
         if (s instanceof Setting.Option) {
-            Setting.Option a = (Setting.Option) s;
-            if (azure) {
-                (a.get() ? AzurePage.Skin.VALUE_BOOLEAN_TRUE : AzurePage.Skin.VALUE_BOOLEAN_FALSE)
-                        .draw(mc, x + 209, t + 7, 12, 12);
-                return;
-            }
-            Animation anim = switches.computeIfAbsent(a, k -> new Animation(a.get() ? 1 : 0));
-            switchAt(x + 205, t + 7,
-                    anim.update(
-                            a.get() ? 1 : 0, mc.getHanabi().animations().halfLife(40), mc.getHanabi().animate()));
+            style.toggle(mc, 202, 7, row.value.toward(mc, ((Setting.Option)s).get() ? 1 : 0, 32), hot);
         } else if (s instanceof Setting.Slider) {
-            Setting.Slider a = (Setting.Slider) s;
-            if (azure) {
-                int fill = Math.round(90 * a.fraction());
-                AzurePage.Skin.VALUE_BOOLEAN_FALSE.draw(mc, x + 130, t + 11, 90, 2);
-                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 130, t + 11, fill, 2);
-                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 128 + fill, t + 9, 6, 6);
-            } else
-                track(x + 130, t + 12, 90, a.fraction());
-            if (a == dragging || (mx >= x + 120 && mx < x + 230 && my >= t && my < t + 28))
-                HanabiUi.centered(mc, a.formatted(), x + 130 + 90 * a.fraction(), t - 3, 9, -1, false);
-        } else if (s instanceof Setting.Mode) {
-            if (azure)
-                AzurePage.Skin.VALUE_MENU.draw(mc, x + 130, t + 2, 90, 19);
-            else {
-                HanabiUi.rounded(x + 130, t + 2, 90, 19, 2, 0xffdfdfdf);
-                HanabiUi.rounded(x + 131, t + 3, 88, 17, 2, 0xff1e1e1e);
-            }
-            HanabiUi.centered(mc, choice(((Setting.Mode) s).get()), x + 175, t + 6, 10, -1, false);
+            Setting.Slider a = (Setting.Slider)s;
+            float fraction = row.value.toward(mc, a.fraction(), dragging == a ? 0 : 30);
+            style.track(130, 15, 90, fraction, hot);
+            if (hot > .015f || dragging == a)
+                style.label(mc, a.formatted(), 130 + 90*fraction, 5, 8,
+                        (Math.round(255 * (dragging == a ? 1 : hot)) << 24) | 0xffffff, true);
+        } else if (s instanceof Setting.Mode || s instanceof ItemSetting) {
+            boolean mode = s instanceof Setting.Mode;
+            float opened = row.value.toward(mc, dropdown == s ? 1 : 0, 36);
+            style.field(mc, 130, 2, 90, 20, hot, opened);
+            String label = mode ? choice(((Setting.Mode)s).get()) : I18n.format("hanabi.pick", ((ItemSetting)s).get().size());
+            if (!mode) UiIcon.PACKAGE.draw(mc, 135, 6, 11, style.accent);
+            style.fittedLabel(mc, label, mode ? 138 : 151, 12, 10, mode ? 64 : 51, -1);
+            style.chevron(211, 12, mode ? 90 + 180*opened : 0);
         } else if (s instanceof ColorSetting) {
-            ColorSetting.Paint paint = ((ColorSetting) s).get();
-            long now = System.currentTimeMillis();
-            drawRect(x + 130, t + 4, x + 220, t + 20, 0xff666666);
-            for (int i = 0; i < 12; i++) {
-                int l = 130 + 90 * i / 12, r = 130 + 90 * (i + 1) / 12;
-                int a = paint.sample(i / 12f, now), b = paint.sample((i + 1) / 12f, now);
-                HanabiUi.gradient(x + l, t + 5, r - l, 14, a, b, a, b);
-            }
-        } else if (s instanceof ItemSetting) {
-            HanabiUi.rounded(x + 130, t + 3, 90, 18, 2, 0xff393939);
-            HanabiUi.centered(
-                    mc, I18n.format("hanabi.pick", ((ItemSetting) s).get().size()), x + 175, t + 6, 10, -1, false);
-        } else if (s instanceof Setting.Text) {
-            drawRect(x + 130, t + 3, x + 220, t + 22, 0xff393939);
-            if (editing == s)
-                field.draw(space, x + 134, t + 6, 82, "");
-            else {
-                space.clip(x + 134, t, 82, 24);
-                try {
-                    HanabiUi.text(mc, ((Setting.Text) s).get(), x + 134, t + 6, 10, -1, false);
-                } finally {
-                    space.unclip();
-                }
-            }
+            UiIcon.PALETTE.draw(mc, 131, 6, 12, style.accent);
+            style.preview(148, 4, 72, 16, ((ColorSetting)s).get(), hot);
+        } else if (row.field != null) {
+            row.field.draw(space, 130, 2, 90, 21, "", mx, (int)Math.floor(my));
         }
-    }
-
-    static void switchAt(int x, int y, float amount) {
-        HanabiUi.rounded(x + 1, y + 1, 18, 8, 4, 0xff464646);
-        int travel = Math.round(10 * amount);
-        HanabiUi.rounded(x + 1, y + 1, 8 + travel, 8, 4, 0xffb4b4b4);
-        HanabiUi.rounded(x + travel, y, 10, 10, 5, -1);
-    }
-    static void track(int x, int y, int width, float fraction) {
-        int v = Math.round(width * fraction);
-        drawRect(x, y - 1, x + width, y + 1, 0xff464646);
-        drawRect(x, y - 1, x + v, y + 1, -1);
-        HanabiUi.rounded(x + v - 2, y - 2, 4, 4, 2, -1);
     }
 
     void click(int mx, int my, int button) {
-        if (button != 0)
-            return;
+        if (button != 0 || space == null) return;
+        int dx = mx - x, dy = (int)Math.floor(my - sheetY);
         if (page != null) {
-            if (my < y + 35 && mx < x + 42)
-                back();
-            else
-                page.click(mx, my, button);
+            if (dy < 35 && dx < 42) back();
+            else page.click(dx, dy, button);
             return;
         }
         flushText();
-        if (my < y + HEADER || my >= y + BOTTOM)
-            return;
-        int dy = my - (y + HEADER) + scroll, dx = mx - x;
-        for (Row r : rows)
-            if (dy >= r.top && dy < r.top + r.height) {
-                Setting<?> s = r.setting;
-                if (s == null) {
-                    if (!collapsed.remove(r.group))
-                        collapsed.add(r.group);
+        if (dy < HEADER || dy >= BOTTOM) return;
+        float pos = dy - HEADER + drawnScroll;
+        for (Row r : rows) {
+            if (pos < r.top || pos >= r.top + r.shown || r.targetHeight() == 0) continue;
+            Setting<?> s = r.setting;
+            if (s == null) {
+                if (!collapsed.remove(r.group)) collapsed.add(r.group);
+                dropdown = null;
+            } else if (dx >= 126 && dx <= 228) {
+                if (r.alternative != null) {
+                    if (s == mc.getHanabi().clickGui().mode) UiTransition.screen(mc);
+                    ((Setting.Mode)s).set(r.alternative);
                     dropdown = null;
-                } else if (dx >= 126 && dx <= 228) {
-                    if (r.alternative != null) {
-                        dropdown.set(r.alternative);
-                        dropdown = null;
-                    } else if (s instanceof Setting.Mode)
-                        dropdown = dropdown == s ? null : (Setting.Mode) s;
-                    else if (s instanceof Setting.Option) {
-                        Setting.Option a = (Setting.Option) s;
-                        a.set(!a.get());
-                    } else if (s instanceof Setting.Slider) {
-                        dragging = (Setting.Slider) s;
-                        move(mx, my);
-                    } else if (s instanceof Setting.Text) {
-                        editing = (Setting.Text) s;
-                        field = new EditField(mc, editing.get(), editing.limit);
-                        field.click(mx, x + 134);
-                    } else if (s instanceof ColorSetting) {
-                        page = new ColorPicker(mc, (ColorSetting) s);
-                        pageTitle = title(s);
-                    } else if (s instanceof ItemSetting) {
-                        page = new ItemPicker(mc, (ItemSetting) s);
-                        pageTitle = title(s);
-                    }
+                } else if (s instanceof Setting.Mode) dropdown = dropdown == s ? null : (Setting.Mode)s;
+                else if (s instanceof Setting.Option) {
+                    Setting.Option a = (Setting.Option)s;
+                    a.set(!a.get());
+                } else if (s instanceof Setting.Slider) {
+                    dragging = (Setting.Slider)s;
+                    move(mx, my);
+                } else if (r.field != null) {
+                    editing = r;
+                    r.field.click(dx, 130);
+                } else if (s instanceof ColorSetting || s instanceof ItemSetting) {
+                    transitionPage();
+                    openPage(s);
                 }
-                rebuild();
-                if (dragging == null)
-                    mc.getHanabi().config().save();
-                return;
             }
-    }
-    void move(int mx, int my) {
-        if (page != null)
-            page.move(mx, my);
-        if (dragging != null) {
-            double old = dragging.get();
-            dragging.set(dragging.min + (dragging.max - dragging.min) * (mx - x - 130) / 90d);
-            if (old != dragging.get())
-                rebuild();
+            if (dragging == null) mc.getHanabi().config().save();
+            return;
         }
     }
+    void openPage(Setting<?> s) {
+        if (s instanceof ColorSetting) page = new ColorPicker(mc, (ColorSetting)s, this::transitionPage);
+        else if (s instanceof ItemSetting) page = new ItemPicker(mc, (ItemSetting)s, this::transitionPage);
+        else return;
+        pageTitle = title(s);
+    }
+    private void transitionPage() {
+        if (space != null) UiTransition.region(mc, space, x - 1, (int)sheetY - 1, W + 2, H + 2);
+    }
+    void move(int mx, int my) {
+        if (page != null) page.move(mx - x, (int)Math.floor(my - sheetY));
+        if (dragging != null) dragging.set(dragging.min + (dragging.max - dragging.min) * (mx - x - 130) / 90d);
+    }
     void release() {
-        if (page != null)
-            page.release();
+        if (page != null) page.release();
         dragging = null;
         mc.getHanabi().config().save();
     }
     void scroll(int delta) {
-        if (page != null)
-            page.scroll(delta);
-        else
-            scroll = Math.max(0, Math.min(Math.max(0, contentHeight - (BOTTOM - HEADER)), scroll + delta * 22));
+        if (page != null) page.scroll(delta);
+        else scroll = Math.max(0, Math.min(maxScroll(), scroll + delta * 22));
     }
     boolean key(char ch, int code) {
-        if (page != null)
-            return page.key(ch, code);
-        if (editing == null)
-            return false;
-        if (code == 28) {
-            flushText();
-            return true;
-        }
-        if (field.key(ch, code)) {
-            editing.set(field.text());
-            rebuild();
-            return true;
-        }
-        return false;
+        if (page != null) return page.key(ch, code);
+        if (editing == null) return false;
+        if (code == 28) { flushText(); return true; }
+        if (!editing.field.key(ch, code)) return false;
+        ((Setting.Text)editing.setting).set(editing.field.text());
+        return true;
     }
     private void flushText() {
-        if (editing != null) {
-            editing.set(field.text());
-            editing = null;
-            field = null;
-            mc.getHanabi().config().save();
-        }
+        if (editing == null) return;
+        editing.field.focus(false);
+        editing = null;
+        mc.getHanabi().config().save();
     }
     boolean back() {
         release();
         flushText();
         if (page != null) {
+            transitionPage();
             page = null;
-            rebuild();
             return true;
         }
-        if (dropdown != null) {
-            dropdown = null;
-            rebuild();
-            return true;
-        }
+        if (dropdown != null) { dropdown = null; return true; }
         return false;
     }
 }

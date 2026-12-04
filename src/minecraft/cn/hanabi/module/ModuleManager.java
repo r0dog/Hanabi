@@ -21,7 +21,7 @@ public final class ModuleManager {
             throw new IllegalArgumentException("Duplicate module: " + module.id);
         modules.put(module.id, module);
         config.bindSettings(module);
-        module.setEnabled(config.getEnabled(module.id, module.defaultEnabled));
+        if (!(module instanceof ClickGuiModule)) module.setEnabled(config.getEnabled(module.id, module.defaultEnabled));
         return module;
     }
 
@@ -37,6 +37,13 @@ public final class ModuleManager {
         ClientModule module = modules.get(id);
         if (module == null)
             throw new IllegalArgumentException("Unknown module: " + id);
+        if (module instanceof ClickGuiModule) {
+            if (enabled) {
+                Minecraft mc = Minecraft.getMinecraft();
+                ((ClickGuiModule)module).open(mc, mc.currentScreen);
+            }
+            return;
+        }
         if (module.isEnabled() == enabled)
             return;
         module.setEnabled(enabled);

@@ -20,6 +20,7 @@ import static org.lwjgl.util.harfbuzz.HarfBuzz.*;
 final class TextLayout {
     static final int DEFAULT_COLOR = 16, COLOR_MASK = 31, RANDOM = 32, BOLD = 64,
             STRIKE = 128, UNDERLINE = 256, ITALIC = 512;
+    static final float BASELINE = .8f;
     static final float BOLD_SHIFT = 0.055f;
     private static final String FORMAT_CODES = "0123456789abcdefklmnor";
 
@@ -61,6 +62,7 @@ final class TextLayout {
     private final int sourceLength;
     private final String plainText;
     float width;
+    private float inkCenter = Float.NaN;
 
     TextLayout(String source, boolean defaultRtl, List<FontFace> faces, hb_feature_t.Buffer features, long language) {
         sourceLength = source.length();
@@ -205,6 +207,33 @@ final class TextLayout {
             }
             priorCluster = cluster;
         }
+    }
+
+    /** Distance in ems from the painter's draw origin to the middle of the visible glyphs. */
+    float inkCenter() {
+        if (!Float.isNaN(inkCenter)) return inkCenter;
+        float top = Float.POSITIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            hb_glyph_extents_t box = hb_glyph_extents_t.malloc(stack);
+            for (Glyph glyph : glyphs) {
+                if (hb_font_get_glyph_extents(glyph.face.font, glyph.id, box) && box.height() != 0) {
+                    float first = glyph.y - box.y_bearing() / (float)glyph.face.units;
+                    float last = first - box.height() / (float)glyph.face.units;
+                    top = Math.min(top, Math.min(first, last));
+                    bottom = Math.max(bottom, Math.max(first, last));
+                }
+                if (glyph.advance > 0 && (glyph.style & UNDERLINE) != 0) {
+                    top = Math.min(top, .1f);
+                    bottom = Math.max(bottom, .1f + 1f/12);
+                }
+                if (glyph.advance > 0 && (glyph.style & STRIKE) != 0) {
+                    top = Math.min(top, -.32f);
+                    bottom = Math.max(bottom, -.32f + 1f/12);
+                }
+            }
+        }
+        inkCenter = top <= bottom ? BASELINE + (top + bottom) / 2 : .5f;
+        return inkCenter;
     }
 
     int fit(float space, boolean reverse) {

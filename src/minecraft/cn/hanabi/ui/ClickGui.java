@@ -30,13 +30,19 @@ public final class ClickGui extends GuiScreen {
     @Override
     public void initGui() {
         finishDrag();
-        space = new GuiSpace(mc, width, height, mc.getHanabi().config().azureGui());
+        space = new GuiSpace(mc, width, height, mc.getHanabi().clickGui().azure());
         if (search == null)
-            search = new EditField(mc, "", 80);
-        azure = mc.getHanabi().config().azureGui() ? new AzurePage(mc, m -> editor = new SettingsEditor(mc, m))
-                                                   : null;
-        if (azure != null)
+            search = new EditField(mc, "", 80, true);
+        if (mc.getHanabi().clickGui().azure()) {
+            if (editor != null) {
+                editor.release();
+                editor = null;
+            }
+            if (azure == null) azure = new AzurePage(mc);
             azure.layout(space);
+        } else {
+            azure = null;
+        }
         layoutPanels();
         Keyboard.enableRepeatEvents(true);
     }
@@ -68,6 +74,7 @@ public final class ClickGui extends GuiScreen {
 
     @Override
     public void drawScreen(int ignoredX, int ignoredY, float ticks) {
+        if ((azure != null) != mc.getHanabi().clickGui().azure()) initGui();
         float fx = space.x(Mouse.windowX()), fy = space.y(Mouse.windowY());
         int mx = (int) Math.floor(fx), my = (int) Math.floor(fy);
         if (dragging != null)
@@ -75,10 +82,12 @@ public final class ClickGui extends GuiScreen {
         if (editor != null)
             editor.move(mx, my);
         if (azure != null)
-            azure.move(fx);
-        if (azure == null && mc.theWorld == null)
-            HanabiUi.lake(mc, width, height);
-        boolean glass = azure == null && mc.getHanabi().animate() && mc.getHanabi().animations().blur.get()
+            azure.move(fx, fy);
+        if (mc.theWorld == null) {
+            if (azure == null) HanabiUi.lake(mc, width, height);
+            else drawRect(0, 0, width, height, 0xff101923);
+        }
+        boolean glass = azure == null && mc.getHanabi().clickGui().blur.get()
                 && blur.prepare(mc);
         if (azure == null) {
             drawRect(0, 0, width, height, 0x1effffff);
@@ -99,12 +108,6 @@ public final class ClickGui extends GuiScreen {
                 drawClassic(mx, my, glass);
             else
                 azure.draw(space, mx, my);
-            int left = azure == null ? 5 : space.w - 78;
-            if (azure == null)
-                drawRect(left, 0, left + 73, 20, 0x85000000);
-            else
-                AzurePage.Skin.NAVIBAR_NO.draw(mc, left, 0, 73, 20);
-            HanabiUi.centered(mc, azure == null ? "AzureWare" : "Classic", left + 36, 4, 10, -1, false);
         } finally {
             space.end();
         }
@@ -125,12 +128,20 @@ public final class ClickGui extends GuiScreen {
         for (ModulePanel p : panels)
             p.draw(mc, editor == null ? mx : -1, my, glass);
         int middle = space.w / 2;
-        drawRect(middle - 60, 0, middle + 60, 20, 0x90000000);
-        search.draw(space, middle - 55, 4, 110, I18n.format("hanabi.search"));
-        drawRect(middle + 80, 0, middle + 130, 20, 0x90000000);
-        HanabiUi.centered(mc, I18n.format("hanabi.reset"), middle + 105, 4, 10, -1, false);
+        if (mc.getHanabi().clickGui().searchBar.get())
+            search.draw(space, middle - 60, 2, 120, 19, I18n.format("hanabi.search"), mx, my);
+        String reset = I18n.format("hanabi.reset");
+        int left = middle + 70, top = 2, height = 19;
+        float centerY = top + height * .5f;
+        UiShape.box(left, top, resetWidth(reset), height, 5, 0xa827282a, 0x88555557, .8f);
+        UiIcon.RESET.draw(mc, left + 6, centerY - 5.5f, 11, 0xffebebed);
+        ControlStyle.CLASSIC.label(mc, reset, left + 22, centerY, 10, -1, false);
         HanabiUi.centered(mc, Hanabi.TITLE, space.w / 2f, space.h - 20, 15, -1, false);
     }
+    private int resetWidth(String label) {
+        return 29 + (int)Math.ceil(ControlStyle.CLASSIC.width(mc, label, 10));
+    }
+
     private ModulePanel at(float x, float y) {
         for (int i = panels.size() - 1; i >= 0; i--)
             if (panels.get(i).contains(x, y))
@@ -148,24 +159,18 @@ public final class ClickGui extends GuiScreen {
                 closeEditor();
             return;
         }
-        int left = azure == null ? 5 : space.w - 78;
-        if (button == 0 && y >= 0 && y < 20 && x >= left && x < left + 73) {
-            mc.getHanabi().config().setAzureGui(azure == null);
-            search.focus(false);
-            initGui();
-            return;
-        }
         if (azure != null) {
-            azure.click(space, x, y, button);
+            azure.click(x, y, button);
             return;
         }
         int mid = space.w / 2;
-        if (button == 0 && y < 20 && x >= mid - 60 && x < mid + 60) {
-            search.click(x, mid - 55);
+        if (mc.getHanabi().clickGui().searchBar.get() && button == 0 && y >= 2 && y < 21 && x >= mid - 60 && x < mid + 60) {
+            search.click(x, mid - 60);
             return;
         }
         search.focus(false);
-        if (button == 0 && y < 20 && x >= mid + 80 && x < mid + 130) {
+        if (button == 0 && y >= 2 && y < 21 && x >= mid + 70 && x < mid + 70 + resetWidth(I18n.format("hanabi.reset"))) {
+            UiTransition.screen(mc);
             mc.getHanabi().config().resetPanels();
             layoutPanels();
             return;
@@ -185,8 +190,8 @@ public final class ClickGui extends GuiScreen {
         ClientModule module = panel.row(fy);
         if (module == null)
             return;
-        if ((button == 1 || (button == 0 && fx >= panel.x + 104)) && !module.settings().isEmpty())
-            editor = new SettingsEditor(mc, module);
+        if ((button == 1 || (button == 0 && (fx >= panel.x + 104 || module == mc.getHanabi().clickGui()))) && !module.settings().isEmpty())
+            openEditor(module);
         else if (button == 0)
             mc.getHanabi().modules().setEnabled(module.id, !module.isEnabled());
     }
@@ -203,8 +208,8 @@ public final class ClickGui extends GuiScreen {
             editor.release();
         }
         if (azure != null) {
-            azure.move(space.x(Mouse.eventWindowX()));
-            azure.release(space);
+            azure.move(space.x(Mouse.eventWindowX()), space.y(Mouse.eventWindowY()));
+            azure.release();
         }
     }
     @Override
@@ -218,19 +223,27 @@ public final class ClickGui extends GuiScreen {
             if (editor.contains((int) x, (int) y))
                 editor.scroll(delta);
         } else if (azure != null)
-            azure.scroll(delta);
+            azure.scroll((int)x, (int)y, delta);
         else {
             ModulePanel p = at(x, y);
             if (p != null)
                 p.scroll(delta);
         }
     }
+    private void openEditor(ClientModule module) {
+        UiTransition.screen(mc);
+        editor = new SettingsEditor(mc, module);
+    }
     private void closeEditor() {
+        UiTransition.screen(mc);
         editor.release();
         editor = null;
+        if (!mc.getHanabi().clickGui().searchBar.get()) {
+            search.focus(false);
+            search.replace("");
+            filter();
+        }
         mc.getHanabi().config().save();
-        if (azure != null)
-            azure.layout(space);
     }
     @Override
     protected void keyTyped(char ch, int key) {
@@ -240,16 +253,25 @@ public final class ClickGui extends GuiScreen {
                     closeEditor();
             } else
                 editor.key(ch, key);
-        } else if (key == 1 || (key == Hanabi.CLICK_GUI_KEY && !search.focused() && !Keyboard.isRepeatEvent()))
+        } else if (azure != null && azure.key(ch, key)) {
+            return;
+        } else if (key == 1 || (key == Hanabi.CLICK_GUI_KEY && !search.focused() &&
+                (azure == null || !azure.editing()) && !Keyboard.isRepeatEvent())) {
             mc.displayGuiScreen(parent);
-        else if (azure == null && search.key(ch, key))
-            filter();
+        } else if (azure == null && mc.getHanabi().clickGui().searchBar.get() && search.focused()) {
+            String before = search.text();
+            if (search.key(ch, key) && !before.equals(search.text())) {
+                UiTransition.region(mc, space, 0, 23, space.w, space.h - 45);
+                filter();
+            }
+        }
     }
     @Override
     public void onGuiClosed() {
         finishDrag();
         mc.getHanabi().config().save();
         blur.close();
+        UiShape.close();
         Keyboard.enableRepeatEvents(false);
     }
     @Override

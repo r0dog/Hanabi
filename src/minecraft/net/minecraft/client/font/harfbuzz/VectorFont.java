@@ -113,6 +113,11 @@ final class VectorFont implements AutoCloseable {
         return result;
     }
 
+    float inkCenter(String text, float em) {
+        checkSize(em);
+        return text == null ? em / 2 : layout(text).inkCenter() * em;
+    }
+
     public float width(String text, float em) {
         checkSize(em);
         return text == null ? 0 : layout(text).width * em;

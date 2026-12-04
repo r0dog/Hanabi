@@ -70,6 +70,11 @@ public final class HarfBuzzFontRenderer implements IResourceManagerReloadListene
         return font().size();
     }
 
+    /** Offset from drawString's y to the vertical center of the shaped text's ink. */
+    public float getInkCenter(String text, float size) {
+        return font().inkCenter(text, size);
+    }
+
     public float getStringWidth(String text, float size) {
         return font().width(text, size);
     }

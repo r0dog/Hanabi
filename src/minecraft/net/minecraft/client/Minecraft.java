@@ -1,6 +1,7 @@
 package net.minecraft.client;
 
 import cn.hanabi.Hanabi;
+import cn.hanabi.ui.UiTransition;
 import cn.hanabi.ui.ClickGui;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
@@ -901,6 +902,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     public void displayGuiScreen(GuiScreen guiScreenIn)
     {
+        if (this.hanabi != null && this.currentScreen != guiScreenIn &&
+                (this.currentScreen instanceof GuiMainMenu || this.currentScreen instanceof ClickGui ||
+                 guiScreenIn instanceof ClickGui || (guiScreenIn instanceof GuiMainMenu && this.currentScreen != null)))
+            UiTransition.screen(this);
         if (this.currentScreen != null)
         {
             this.currentScreen.onGuiClosed();
@@ -986,6 +991,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
             try {
                 this.harfBuzzFontRenderer.close();
                 this.azureFont.close();
+                UiTransition.close();
             } finally {
                 GameWindow.destroy();
             }
@@ -1071,6 +1077,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         {
             this.mcProfiler.endStartSection("gameRenderer");
             this.entityRenderer.updateCameraAndRender(this.timer.renderPartialTicks, i);
+            UiTransition.draw(this);
             this.mcProfiler.endSection();
         }
 
@@ -1829,7 +1836,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                     {
                         if (k == Hanabi.CLICK_GUI_KEY && !Keyboard.isRepeatEvent())
                         {
-                            this.displayGuiScreen(new ClickGui(null));
+                            this.getHanabi().clickGui().open(this, null);
                             continue;
                         }
                         if (this.gameSettings.keyBindChat.isPressed() && chatVisible && !Keyboard.isKeyDown(61))

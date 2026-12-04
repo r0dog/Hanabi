@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.resources.I18n;
@@ -16,18 +15,31 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 final class ItemPicker implements SettingsPage {
-    private static final int COLS = 9, ROWS = 7, CELL = 23;
+    private static final int CELL = 23;
+    private final int rows;
+    private int columns = 9, width = 208;
     private final Minecraft mc;
     private final ItemSetting setting;
     private final EditField search;
     private final Map<String, ItemStack> catalog = new LinkedHashMap<>();
     private final List<String> results = new ArrayList<>();
-    private int x, y, offset;
+    private int x, y, offset, firstRow;
+    private float remainder;
+    private final Animation scroll = new Animation(0);
+    private final Map<String, Animation> selection = new java.util.HashMap<>();
+    private final Map<String, Animation> hoverMotion = new java.util.HashMap<>();
+    private final Runnable transition;
 
-    ItemPicker(Minecraft mc, ItemSetting setting) {
+    ItemPicker(Minecraft mc, ItemSetting setting, Runnable transition) {
+        this(mc, setting, transition, 7);
+    }
+
+    ItemPicker(Minecraft mc, ItemSetting setting, Runnable transition, int rows) {
+        this.rows = rows;
         this.mc = mc;
         this.setting = setting;
-        search = new EditField(mc, "", 80);
+        this.transition = transition;
+        search = new EditField(mc, "", 80, true);
         List<ItemStack> variants = new ArrayList<>();
         for (Item item : Item.itemRegistry) {
             variants.clear();
@@ -52,51 +64,68 @@ final class ItemPicker implements SettingsPage {
         }
     }
 
+    private int visibleRows() {
+        return Math.max(1, Math.min(rows, (results.size() + columns - 1) / columns));
+    }
+
     private String at(int mx, int my) {
         int dx = mx - x - 16, dy = my - y - 72;
-        if (dx < 0 || dy < 0 || dx >= COLS * CELL || dy >= ROWS * CELL)
+        if (dx < 0 || dy < 0 || dx >= columns * CELL || dy >= visibleRows() * CELL)
             return null;
-        int index = offset * COLS + (dy / CELL) * COLS + dx / CELL;
+        int index = firstRow * columns + (int)((dy + remainder) / CELL) * columns + dx / CELL;
         return index < results.size() ? results.get(index) : null;
     }
 
-    public void draw(GuiSpace space, int x, int y, int mx, int my) {
+    public void draw(GuiSpace space, int x, int y, int width, int mx, int my) {
+        this.width = width;
+        columns = Math.max(1, width / CELL);
+        offset = Math.min(offset, maxOffset());
         this.x = x;
         this.y = y;
-        HanabiUi.rounded(x + 16, y + 40, 208, 22, 2, 0xff383838);
-        search.draw(space, x + 21, y + 45, 198, I18n.format("hanabi.find_item"));
-        int end = Math.min(results.size(), (offset + ROWS) * COLS);
+        ControlStyle style = ControlStyle.of(mc);
+        search.draw(space, x + 16, y + 40, width, 22, I18n.format("hanabi.find_item"), mx, my);
+        float row = scroll.toward(mc, offset, 34);
+        firstRow = (int)row;
+        remainder = (row - firstRow) * CELL;
+        int shown = visibleRows();
+        int end = Math.min(results.size(), (firstRow + shown + 1) * columns);
         String hover = at(mx, my);
-        for (int i = offset * COLS; i < end; i++) {
-            String key = results.get(i);
-            int cx = x + 16 + (i % COLS) * CELL, cy = y + 72 + (i / COLS - offset) * CELL;
-            Gui.drawRect(cx, cy, cx + 21, cy + 21,
-                    setting.get().contains(key) ? 0xff507e94
-                            : key.equals(hover) ? 0xff545454
-                                                : 0xff333333);
-        }
-        RenderHelper.enableGUIStandardItemLighting();
+        space.clip(x+16, y+72, columns*CELL, shown*CELL);
+        space.translate(0, -remainder);
         try {
-            for (int i = offset * COLS; i < end; i++) {
-                mc.getRenderItem().renderItemAndEffectIntoGUI(
-                        catalog.get(results.get(i)), x + 18 + i % COLS * CELL, y + 74 + (i / COLS - offset) * CELL);
+            for (int i = firstRow*columns; i < end; i++) {
+                String key = results.get(i);
+                int cx = x+16 + (i%columns)*CELL, cy = y+72 + (i/columns-firstRow)*CELL;
+                boolean chosen = setting.get().contains(key);
+                float on = selection.computeIfAbsent(key, k -> new Animation(chosen ? 1 : 0)).toward(mc, chosen ? 1 : 0, 32);
+                float hot = hoverMotion.computeIfAbsent(key, k -> new Animation(0)).toward(mc, key.equals(hover) ? 1 : 0, 38);
+                int base = ControlStyle.mix(style.well, style.outline, hot*.6f);
+                if (style == ControlStyle.AZURE)
+                    HanabiUi.rounded(cx, cy, 21, 21, 0, ControlStyle.mix(base, 0xff0070c0, on));
+                else UiShape.box(cx, cy, 21, 21, style.radius, base, ControlStyle.mix(style.outline, style.accent, on), .7f+.5f*on);
             }
-        } finally {
-            RenderHelper.disableStandardItemLighting();
-            GlStateManager.disableDepth();
-            GlStateManager.color(1, 1, 1, 1);
-        }
+            RenderHelper.enableGUIStandardItemLighting();
+            try {
+                for (int i = firstRow*columns; i < end; i++)
+                    mc.getRenderItem().renderItemAndEffectIntoGUI(catalog.get(results.get(i)), x+18+i%columns*CELL,
+                            y+74+(i/columns-firstRow)*CELL);
+            } finally {
+                RenderHelper.disableStandardItemLighting();
+                GlStateManager.disableDepth();
+                GlStateManager.color(1, 1, 1, 1);
+            }
+        } finally { space.translate(0, remainder); space.unclip(); }
         if (results.isEmpty())
-            HanabiUi.text(mc, I18n.format("hanabi.no_items"), x + 16, y + 76, 10, -1, false);
+            style.label(mc, I18n.format("hanabi.no_items"), x + 16, y + 82, 10, -1, false);
         String caption = hover == null ? I18n.format("hanabi.selected", setting.get().size(), results.size())
                                        : catalog.get(hover).getDisplayName();
-        HanabiUi.text(mc, caption, x + 16, y + 245, 10, -1, false);
+        style.fittedLabel(mc, caption, x + 16, y + 89 + shown * CELL, 10, width, 0xffd8e2ec);
     }
     public void click(int mx, int my, int button) {
         if (button != 0)
             return;
-        if (mx >= x + 16 && mx < x + 224 && my >= y + 40 && my < y + 62) {
-            search.click(mx, x + 21);
+        if (mx >= x + 16 && mx < x + 16 + width && my >= y + 40 && my < y + 62) {
+            search.click(mx, x + 16);
             return;
         }
         search.focus(false);
@@ -107,12 +136,27 @@ final class ItemPicker implements SettingsPage {
         }
     }
     public boolean key(char ch, int code) {
+        String previous = search.text();
         if (!search.key(ch, code))
             return false;
-        filter();
+        if (!previous.equals(search.text())) {
+            transition.run();
+            filter();
+            scroll.update(0, 0, false);
+        }
         return true;
     }
+    public int bodyHeight() { return 61 + visibleRows() * CELL; }
+    public boolean focused() { return search.focused(); }
+    public void blur() { search.focus(false); }
+    private int maxOffset() { return Math.max(0, (results.size()+columns-1) / columns - rows); }
+    public boolean wheel(int mx, int my, int delta) {
+        if (mx < x+16 || mx >= x+16+columns*CELL || my < y+72 || my >= y+72+visibleRows()*CELL) return false;
+        int previous = offset;
+        scroll(delta);
+        return previous != offset;
+    }
     public void scroll(int delta) {
-        offset = Math.max(0, Math.min(Math.max(0, (results.size() + COLS - 1) / COLS - ROWS), offset + delta));
+        offset = Math.max(0, Math.min(maxOffset(), offset + delta));
     }
 }

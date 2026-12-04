@@ -2,6 +2,7 @@ package cn.hanabi;
 
 import cn.hanabi.config.ConfigManager;
 import cn.hanabi.module.FpsDisplay;
+import cn.hanabi.module.ClickGuiModule;
 import cn.hanabi.module.ItemCounter;
 import cn.hanabi.module.MenuAnimations;
 import cn.hanabi.module.ModuleManager;
@@ -15,6 +16,7 @@ public final class Hanabi {
     private final ConfigManager config;
     private final ModuleManager modules;
     private final MenuAnimations animations = new MenuAnimations();
+    private final ClickGuiModule clickGui = new ClickGuiModule();
 
     public Hanabi(Path gameDir) {
         config = new ConfigManager(gameDir.resolve(NAME).resolve("config.json"));
@@ -22,6 +24,7 @@ public final class Hanabi {
         modules.register(new FpsDisplay());
         modules.register(new ItemCounter());
         modules.register(animations);
+        modules.register(clickGui);
         config.save();
     }
 
@@ -36,6 +39,10 @@ public final class Hanabi {
     }
     public MenuAnimations animations() {
         return animations;
+    }
+
+    public ClickGuiModule clickGui() {
+        return clickGui;
     }
     public void shutdown() {
         config.save();
