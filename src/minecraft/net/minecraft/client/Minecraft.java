@@ -1795,6 +1795,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                     }
                     continue;
                 }
+                if (this.currentScreen == null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent())
+                {
+                    this.getHanabi().modules().onKeyPress(k);
+                    if (this.currentScreen != null) continue;
+                }
                 KeyBinding.setKeyBindState(k, Keyboard.getEventKeyState());
 
                 if (Keyboard.getEventKeyState())
@@ -1834,11 +1839,6 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                     }
                     else
                     {
-                        if (k == Hanabi.CLICK_GUI_KEY && !Keyboard.isRepeatEvent())
-                        {
-                            this.getHanabi().clickGui().open(this, null);
-                            continue;
-                        }
                         if (this.gameSettings.keyBindChat.isPressed() && chatVisible && !Keyboard.isKeyDown(61))
                         {
                             this.displayGuiScreen(new GuiChat());

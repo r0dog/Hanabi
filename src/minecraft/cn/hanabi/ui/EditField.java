@@ -25,6 +25,11 @@ final class EditField {
         input.setText(initial);
         input.setEnableBackgroundDrawing(false);
     }
+    EditField(Minecraft mc, GuiTextField input) {
+        this.mc = mc;
+        this.input = input;
+        this.search = false;
+    }
     String text() { return input.getText(); }
     boolean focused() { return input.isFocused(); }
     void focus(boolean on) {
@@ -41,9 +46,12 @@ final class EditField {
     }
     private int inset() { return search ? 22 : PAD; }
     void click(int mouseX, int left) {
+        clickText(mouseX, left + inset());
+    }
+    void clickText(int mouseX, int textLeft) {
         focus(true);
         HarfBuzzFontRenderer font = ControlStyle.of(mc).font(mc);
-        float local = mouseX - left - inset() + offset;
+        float local = mouseX - textLeft + offset;
         int index = font.isAvailable() ? font.getTextIndexAt(text(), local, 10, true)
                 : mc.fontRendererObj.trimStringToWidth(text(), Math.max(0, (int) local)).length();
         input.setCursorPosition(Math.max(0, index));
@@ -56,6 +64,11 @@ final class EditField {
         style.field(mc, x, y, width, height, hot, active);
         if (search) UiIcon.SEARCH.draw(mc, x + 6, y + (height - 11) / 2f, 11, 0xffb9c8d6);
         int left = x + inset(), room = width - inset() - PAD;
+        drawText(space, left, y, room, height, hint, "");
+    }
+
+    void drawText(GuiSpace space, int left, int y, int room, int height, String hint, String suggestion) {
+        ControlStyle style = ControlStyle.of(mc);
         float center = y + height / 2f;
         float top = center - 5.5f;
         HarfBuzzFontRenderer font = style.font(mc);
@@ -75,8 +88,18 @@ final class EditField {
                 for (int i = 0; i + 1 < spans.length; i += 2)
                     HanabiUi.rounded(left - offset + spans[i], top - .5f, spans[i+1] - spans[i], 12, 1, 0x684c88b3);
             }
-            style.label(mc, value.isEmpty() ? hint : value, left - offset, center, 10,
-                    value.isEmpty() ? 0xffaaaeb3 : 0xfff4f4f6, false);
+            String displayed = value.isEmpty() ? hint : value;
+            int ink = value.isEmpty() ? 0xffaaaeb3 : 0xfff4f4f6;
+            if (font.isAvailable()) {
+                float textY = center - font.getInkCenter("Ag", 10);
+                font.drawString(displayed, left - offset, textY, 10, ink, false);
+                if (!suggestion.isEmpty())
+                    font.drawString(suggestion, left - offset + caret + 1, textY, 10, 0xff94aaa6, false);
+            } else {
+                style.label(mc, displayed, left - offset, center, 10, ink, false);
+                if (!suggestion.isEmpty())
+                    style.label(mc, suggestion, left - offset + caret + 1, center, 10, 0xff94aaa6, false);
+            }
             if (focused()) {
                 double seconds = Math.max(0, (System.nanoTime() - lastInput) / 1e9 - .35);
                 float pulse = (float)(.58 + .42 * Math.cos(seconds * Math.PI * 2));

@@ -49,12 +49,12 @@ final class AzurePage {
     private AzureCard active;
     private GuiSpace space;
 
-    AzurePage(Minecraft mc) {
+    AzurePage(Minecraft mc, KeybindControl keybind) {
         this.mc = mc;
         for (ClientModule.Category category : TABS) categories.put(category, new ArrayList<>());
         for (ClientModule module : mc.getHanabi().modules().all()) {
             List<AzureCard> cards = categories.get(module.category);
-            if (cards != null) cards.add(new AzureCard(mc, module));
+            if (cards != null) cards.add(new AzureCard(mc, module, keybind));
         }
     }
 

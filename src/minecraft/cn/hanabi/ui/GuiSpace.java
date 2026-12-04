@@ -18,7 +18,11 @@ final class GuiSpace {
     private final double windowToX, windowToY;
 
     GuiSpace(Minecraft mc, int width, int height, boolean azure) {
-        scale = Math.min(1f, Math.min(width / (azure ? 520f : 910f), height / 340f));
+        this(mc, width, height, Math.min(1f, Math.min(width / (azure ? 520f : 910f), height / 340f)));
+    }
+
+    GuiSpace(Minecraft mc, int width, int height, float scale) {
+        this.scale = scale;
         w = Math.round(width / scale);
         h = Math.round(height / scale);
         ScaledResolution res = new ScaledResolution(mc);

@@ -3,6 +3,7 @@ package cn.hanabi.module;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -35,6 +36,14 @@ public final class ItemSetting extends Setting<Set<String>> {
         if (!selection.remove(key))
             selection.add(key);
         assign(Collections.unmodifiableSet(selection));
+    }
+
+    public boolean replaceSelection(Collection<String> keys) {
+        if (!multiple && keys.size() != 1) return false;
+        for (String key : keys)
+            if (!KEY.matcher(key).matches()) return false;
+        assign(Collections.unmodifiableSet(new LinkedHashSet<>(keys)));
+        return true;
     }
 
     protected JsonElement json() {

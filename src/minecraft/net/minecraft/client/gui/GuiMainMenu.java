@@ -1,6 +1,6 @@
 package net.minecraft.client.gui;
 
-import cn.hanabi.Hanabi;
+import net.minecraft.client.platform.Keyboard;
 import cn.hanabi.ui.HanabiMainMenu;
 import java.io.IOException;
 import java.net.URI;
@@ -73,8 +73,18 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    }
 
    @Override
-   protected void keyTyped(char typedChar, int keyCode) throws IOException {
-      if (keyCode == Hanabi.CLICK_GUI_KEY) this.mc.getHanabi().clickGui().open(this.mc, this);
+   public void handleKeyboardInput() throws IOException {
+      if (this.mc.getHanabi().clickGui().keybind.matches(Keyboard.getEventKey())) {
+         if (Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent())
+            this.mc.getHanabi().clickGui().open(this.mc, this);
+         return;
+      }
+      super.handleKeyboardInput();
+   }
+
+   @Override
+   protected void keyTyped(char typedChar, int keyCode) {
+      // Escape has no parent screen to return to from the main menu.
    }
 
    @Override

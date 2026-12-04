@@ -14,7 +14,7 @@ public final class ClickGuiModule extends ClientModule {
     public final Setting.Slider cardWidth, cardOpacity;
 
     public ClickGuiModule() {
-        super("click_gui", Category.RENDER, false);
+        super("click_gui", Category.RENDER, false, 54); // MCP right Shift
         mode = setting(new Setting.Mode("mode", "classic", "classic", "azureware"));
         searchBar = setting("classic", new Setting.Option("module_search", true), () -> !azure());
         blur = setting("classic", new Setting.Option("blur", true), () -> !azure());

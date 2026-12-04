@@ -9,6 +9,7 @@ final class SettingsEditor {
     static final int W = 240, H = 280, HEADER = 40, BOTTOM = 275;
     private final Minecraft mc;
     private final ClientModule module;
+    private final KeybindControl keybind;
     private final Animation entrance = new Animation(1), scrollMotion = new Animation(0);
     private final Set<String> collapsed = new HashSet<>();
     private final List<Row> rows = new ArrayList<>();
@@ -22,9 +23,10 @@ final class SettingsEditor {
     private float sheetY, drawnScroll, contentHeight;
     private GuiSpace space;
 
-    SettingsEditor(Minecraft mc, ClientModule module) {
+    SettingsEditor(Minecraft mc, ClientModule module, KeybindControl keybind) {
         this.mc = mc;
         this.module = module;
+        this.keybind = keybind;
         for (Setting<?> s : module.settings()) groups.computeIfAbsent(s.group(), k -> new ArrayList<>()).add(s);
         for (Map.Entry<String, List<Setting<?>>> group : groups.entrySet()) {
             rows.add(new Row(group.getKey(), null, null));
@@ -144,6 +146,10 @@ final class SettingsEditor {
             style.label(mc, choice(row.alternative), 138, 8.5f, 10, -1, false);
             return;
         }
+        if (s == module.keybind) {
+            keybind.draw(mc, style, module.keybind, 20, 130, 2, 90, hot);
+            return;
+        }
         style.label(mc, title(s), 20, 12.5f, 10, 0xfff0eff1, false);
         if (s instanceof Setting.Option) {
             style.toggle(mc, 202, 7, row.value.toward(mc, ((Setting.Option)s).get() ? 1 : 0, 32), hot);
@@ -188,7 +194,10 @@ final class SettingsEditor {
                 if (!collapsed.remove(r.group)) collapsed.add(r.group);
                 dropdown = null;
             } else if (dx >= 126 && dx <= 228) {
-                if (r.alternative != null) {
+                if (s == module.keybind) {
+                    dropdown = null;
+                    keybind.listen(module.keybind);
+                } else if (r.alternative != null) {
                     if (s == mc.getHanabi().clickGui().mode) UiTransition.screen(mc);
                     ((Setting.Mode)s).set(r.alternative);
                     dropdown = null;

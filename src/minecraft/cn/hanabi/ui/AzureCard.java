@@ -21,6 +21,7 @@ final class AzureCard {
     int x, width;
     float top, height;
     private final Minecraft mc;
+    private final KeybindControl keybind;
     private final List<Line> lines = new ArrayList<>();
     private final Animation enable, disclosure;
     private boolean expanded;
@@ -67,9 +68,10 @@ final class AzureCard {
         int valueX() { return Math.max(PAD + 62, width / 2); }
     }
 
-    AzureCard(Minecraft mc, ClientModule module) {
+    AzureCard(Minecraft mc, ClientModule module, KeybindControl keybind) {
         this.mc = mc;
         this.module = module;
+        this.keybind = keybind;
         expanded = mc.getHanabi().clickGui().inline.get();
         enable = new Animation(module.isEnabled() ? 1 : 0);
         disclosure = new Animation(expanded ? 1 : 0);
@@ -195,6 +197,10 @@ final class AzureCard {
             return;
         }
         int valueX = line.valueX(), right = width - PAD, valueWidth = right - valueX;
+        if (s == module.keybind) {
+            keybind.draw(mc, STYLE, module.keybind, PAD, valueX, y + 4, valueWidth, hot);
+            return;
+        }
         String title = SettingsEditor.title(s);
         if (s instanceof Setting.Slider) {
             Setting.Slider slider = (Setting.Slider)s;
@@ -349,6 +355,11 @@ final class AzureCard {
             if (s == null) {
                 if (detail != null && detail.group == line.group) { fadeDetail(); closeDetail(); }
                 line.group.open = !line.group.open;
+            } else if (s == module.keybind) {
+                if (mx >= line.valueX() && mx < width - PAD) {
+                    closeDetail();
+                    keybind.listen(module.keybind);
+                }
             } else if (s instanceof Setting.Option) {
                 Setting.Option option = (Setting.Option)s;
                 option.set(!option.get());

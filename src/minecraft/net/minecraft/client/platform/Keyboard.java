@@ -2,7 +2,12 @@ package net.minecraft.client.platform;
 
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -10,6 +15,7 @@ public final class Keyboard {
     public static final int KEY_NONE = 0;
     private static final int[] keyCodes = new int[GLFW_KEY_LAST + 1];
     private static final String[] names = new String[256];
+    private static final Map<String, Integer> codesByName = new LinkedHashMap<>();
     private static final boolean[] down = new boolean[256];
     private static final Deque<KeyEvent> events = new ArrayDeque<>();
     private static KeyEvent current;
@@ -19,6 +25,7 @@ public final class Keyboard {
 
     static {
         Arrays.fill(names, "NONE");
+        codesByName.put("NONE", KEY_NONE);
         row(GLFW_KEY_1, 2, "123456789");
         bind(GLFW_KEY_0, 11, "0");
         // GLFW's letter codes follow the alphabet. LWJGL 2 saved physical keys by row.
@@ -72,6 +79,7 @@ public final class Keyboard {
     private static void bind(int glfw, int legacy, String name) {
         keyCodes[glfw] = legacy;
         names[legacy] = name;
+        codesByName.put(name, legacy);
     }
 
     static void onKey(int key, int scancode, int action) {
@@ -129,6 +137,14 @@ public final class Keyboard {
     public static boolean isCreated() { return GameWindow.isCreated(); }
     public static boolean isKeyDown(int key) { return key > 0 && key < down.length && down[key]; }
     public static String getKeyName(int key) { return key >= 0 && key < names.length ? names[key] : "NONE"; }
+    /** Returns -1 for an unknown name, keeping it distinct from an explicit unbind. */
+    public static int keyByName(String name) {
+        return codesByName.getOrDefault(name.toUpperCase(Locale.ROOT), -1);
+    }
+
+    public static Set<String> keyNames() {
+        return Collections.unmodifiableSet(codesByName.keySet());
+    }
     public static boolean isRepeatEvent() { return current != null && current.repeated; }
     public static int getEventKey() { return current == null ? KEY_NONE : current.key; }
     public static char getEventCharacter() { return current == null ? '\0' : current.character; }

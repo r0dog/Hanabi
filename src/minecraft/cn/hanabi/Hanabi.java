@@ -1,5 +1,6 @@
 package cn.hanabi;
 
+import cn.hanabi.command.ClientCommands;
 import cn.hanabi.config.ConfigManager;
 import cn.hanabi.module.FpsDisplay;
 import cn.hanabi.module.ClickGuiModule;
@@ -12,15 +13,16 @@ public final class Hanabi {
     public static final String NAME = "Hanabi";
     public static final String VERSION = "6.0";
     public static final String TITLE = NAME + " " + VERSION;
-    public static final int CLICK_GUI_KEY = 54; // MCP right Shift
     private final ConfigManager config;
     private final ModuleManager modules;
+    private final ClientCommands commands;
     private final MenuAnimations animations = new MenuAnimations();
     private final ClickGuiModule clickGui = new ClickGuiModule();
 
     public Hanabi(Path gameDir) {
         config = new ConfigManager(gameDir.resolve(NAME).resolve("config.json"));
         modules = new ModuleManager(config);
+        commands = new ClientCommands(modules, config);
         modules.register(new FpsDisplay());
         modules.register(new ItemCounter());
         modules.register(animations);
@@ -30,6 +32,9 @@ public final class Hanabi {
 
     public ModuleManager modules() {
         return modules;
+    }
+    public ClientCommands commands() {
+        return commands;
     }
     public ConfigManager config() {
         return config;

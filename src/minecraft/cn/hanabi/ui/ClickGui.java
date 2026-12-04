@@ -16,6 +16,7 @@ public final class ClickGui extends GuiScreen {
     private final GuiScreen parent;
     private final List<ModulePanel> panels = new ArrayList<>();
     private final MenuBlur blur = new MenuBlur();
+    private final KeybindControl keybind = new KeybindControl();
     private GuiSpace space;
     private EditField search;
     private AzurePage azure;
@@ -29,6 +30,7 @@ public final class ClickGui extends GuiScreen {
 
     @Override
     public void initGui() {
+        keybind.cancel();
         finishDrag();
         space = new GuiSpace(mc, width, height, mc.getHanabi().clickGui().azure());
         if (search == null)
@@ -38,7 +40,7 @@ public final class ClickGui extends GuiScreen {
                 editor.release();
                 editor = null;
             }
-            if (azure == null) azure = new AzurePage(mc);
+            if (azure == null) azure = new AzurePage(mc, keybind);
             azure.layout(space);
         } else {
             azure = null;
@@ -150,6 +152,7 @@ public final class ClickGui extends GuiScreen {
     }
     @Override
     protected void mouseClicked(int guiX, int guiY, int button) {
+        keybind.cancel();
         float fx = space.x(Mouse.eventWindowX()), fy = space.y(Mouse.eventWindowY());
         int x = (int) Math.floor(fx), y = (int) Math.floor(fy);
         if (editor != null) {
@@ -218,6 +221,7 @@ public final class ClickGui extends GuiScreen {
         int delta = -Integer.signum(Mouse.getEventDWheel());
         if (delta == 0)
             return;
+        keybind.cancel();
         float x = space.x(Mouse.eventWindowX()), y = space.y(Mouse.eventWindowY());
         if (editor != null) {
             if (editor.contains((int) x, (int) y))
@@ -232,7 +236,7 @@ public final class ClickGui extends GuiScreen {
     }
     private void openEditor(ClientModule module) {
         UiTransition.screen(mc);
-        editor = new SettingsEditor(mc, module);
+        editor = new SettingsEditor(mc, module, keybind);
     }
     private void closeEditor() {
         UiTransition.screen(mc);
@@ -246,6 +250,19 @@ public final class ClickGui extends GuiScreen {
         mc.getHanabi().config().save();
     }
     @Override
+    public void handleKeyboardInput() throws IOException {
+        if (keybind.listening()) {
+            if (Keyboard.getEventKeyState()) keybind.key(Keyboard.getEventKey(), mc);
+            return;
+        }
+        if (editor == null && mc.getHanabi().clickGui().keybind.matches(Keyboard.getEventKey())
+                && (azure == null ? !search.focused() : !azure.editing())) {
+            if (Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent()) mc.displayGuiScreen(parent);
+            return;
+        }
+        super.handleKeyboardInput();
+    }
+    @Override
     protected void keyTyped(char ch, int key) {
         if (editor != null) {
             if (key == 1) {
@@ -255,8 +272,7 @@ public final class ClickGui extends GuiScreen {
                 editor.key(ch, key);
         } else if (azure != null && azure.key(ch, key)) {
             return;
-        } else if (key == 1 || (key == Hanabi.CLICK_GUI_KEY && !search.focused() &&
-                (azure == null || !azure.editing()) && !Keyboard.isRepeatEvent())) {
+        } else if (key == 1) {
             mc.displayGuiScreen(parent);
         } else if (azure == null && mc.getHanabi().clickGui().searchBar.get() && search.focused()) {
             String before = search.text();

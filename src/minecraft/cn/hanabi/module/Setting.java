@@ -11,6 +11,7 @@ import java.util.function.Consumer;
 
 public abstract class Setting<T> {
     public final String id;
+    private final T defaultValue;
     private T value;
     String group = "general";
     BooleanSupplier visibility = () -> true;
@@ -24,11 +25,16 @@ public abstract class Setting<T> {
 
     protected Setting(String id, T initial) {
         this.id = id;
+        this.defaultValue = initial;
         this.value = initial;
     }
 
     public final T get() {
         return value;
+    }
+
+    public final void reset() {
+        assign(defaultValue);
     }
 
     protected final void assign(T next) {

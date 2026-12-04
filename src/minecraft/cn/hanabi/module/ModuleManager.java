@@ -33,6 +33,11 @@ public final class ModuleManager {
         return modules.get(id);
     }
 
+    public void onKeyPress(int key) {
+        for (ClientModule module : modules.values())
+            if (module.keybind.matches(key)) setEnabled(module.id, !module.isEnabled());
+    }
+
     public void setEnabled(String id, boolean enabled) {
         ClientModule module = modules.get(id);
         if (module == null)

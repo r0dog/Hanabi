@@ -1,5 +1,6 @@
 package cn.hanabi.module;
 
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,11 +31,17 @@ public class ClientModule {
     private boolean enabled;
     private final List<Setting<?>> settings = new ArrayList<>();
     private final List<Setting<?>> settingsView = Collections.unmodifiableList(settings);
+    public final KeybindSetting keybind;
 
     public ClientModule(String id, Category category, boolean defaultEnabled) {
+        this(id, category, defaultEnabled, Keyboard.KEY_NONE);
+    }
+
+    protected ClientModule(String id, Category category, boolean defaultEnabled, int defaultKey) {
         this.id = id;
         this.category = category;
         this.defaultEnabled = defaultEnabled;
+        keybind = setting(new KeybindSetting(defaultKey));
     }
 
     public final boolean isEnabled() {

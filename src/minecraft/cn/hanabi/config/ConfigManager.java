@@ -20,6 +20,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import net.minecraft.util.ChatAllowedCharacters;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -93,6 +94,34 @@ public final class ConfigManager {
         modules.addProperty(id, fallback);
         dirty = true;
         return fallback;
+    }
+
+    public String commandPrefix() {
+        JsonElement value = root.get("commandPrefix");
+        if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+            String prefix = value.getAsString();
+            if (validPrefix(prefix)) return prefix;
+        }
+        return ".";
+    }
+
+    public boolean setCommandPrefix(String prefix) {
+        if (!validPrefix(prefix)) return false;
+        root.addProperty("commandPrefix", prefix);
+        dirty = true;
+        save();
+        return true;
+    }
+
+    private static boolean validPrefix(String prefix) {
+        // The 1.8.9 chat field must still have room to enter a prefix reset.
+        if (prefix.isEmpty() || prefix.length() + "prefix .".length() > 100) return false;
+        for (int i = 0; i < prefix.length(); i++) {
+            char ch = prefix.charAt(i);
+            if (!ChatAllowedCharacters.isAllowedCharacter(ch) || Character.isWhitespace(ch) || Character.isSpaceChar(ch))
+                return false;
+        }
+        return true;
     }
 
     public void setEnabled(String id, boolean enabled) {

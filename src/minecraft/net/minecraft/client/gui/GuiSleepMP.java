@@ -17,32 +17,18 @@ public class GuiSleepMP extends GuiChat
         this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height - 40, I18n.format("multiplayer.stopSleeping", new Object[0])));
     }
 
-    /**
-     * Fired when a key is typed (except F11 which toggles full screen). This is the equivalent of
-     * KeyListener.keyTyped(KeyEvent e). Args : character (character on the key), keyCode (lwjgl Keyboard key code)
-     */
-    protected void keyTyped(char typedChar, int keyCode) throws IOException
+    @Override
+    protected void closeChat()
     {
-        if (keyCode == 1)
-        {
-            this.wakeFromSleep();
-        }
-        else if (keyCode != 28 && keyCode != 156)
-        {
-            super.keyTyped(typedChar, keyCode);
-        }
-        else
-        {
-            String s = this.inputField.getText().trim();
+        this.wakeFromSleep();
+    }
 
-            if (!s.isEmpty())
-            {
-                this.mc.thePlayer.sendChatMessage(s);
-            }
-
-            this.inputField.setText("");
-            this.mc.ingameGUI.getChatGUI().resetScroll();
-        }
+    @Override
+    protected void submit(String text)
+    {
+        if (!text.isEmpty() && !submitClientCommand(text, false)) this.mc.thePlayer.sendChatMessage(text);
+        this.inputField.setText("");
+        this.mc.ingameGUI.getChatGUI().resetScroll();
     }
 
     /**
