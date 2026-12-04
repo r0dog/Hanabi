@@ -151,8 +151,8 @@ final class SettingsEditor {
             style.label(mc, choice((Setting.Mode)s, row.alternative), 138, 8.5f, 10, -1, false);
             return;
         }
-        if (s == module.keybind) {
-            keybind.draw(mc, style, module.keybind, 20, 130, 2, 90, hot);
+        if (s instanceof KeybindSetting) {
+            keybind.draw(mc, style, (KeybindSetting)s, 20, 130, 2, 90, hot);
             return;
         }
         style.label(mc, title(s), 20, 12.5f, 10, 0xfff0eff1, false);
@@ -200,9 +200,9 @@ final class SettingsEditor {
                 if (!collapsed.remove(r.group)) collapsed.add(r.group);
                 dropdown = null;
             } else if (dx >= 126 && dx <= 228) {
-                if (s == module.keybind) {
+                if (s instanceof KeybindSetting) {
                     dropdown = null;
-                    keybind.listen(module.keybind);
+                    keybind.listen((KeybindSetting)s);
                 } else if (r.alternative != null) {
                     if (s == mc.getHanabi().clickGui().mode) UiTransition.screen(mc);
                     ((Setting.Mode)s).set(r.alternative);

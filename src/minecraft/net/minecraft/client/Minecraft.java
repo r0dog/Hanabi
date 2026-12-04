@@ -576,7 +576,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.checkGLError("Post startup");
         this.startupScreen.show(Stage.CLIENT);
         this.ingameGUI = new GuiIngame(this);
-        this.hanabi = new Hanabi(this.mcDataDir.toPath(), externalKnives);
+        this.hanabi = new Hanabi(this.mcDataDir.toPath(), externalKnives, this.gameSettings.weaponSkinSettings);
         this.mcResourceManager.registerReloadListener(this.hanabi.knives());
         this.startupScreen.show(Stage.INTERFACE);
 
@@ -1687,6 +1687,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
             while (Mouse.next())
             {
                 int i = Mouse.getEventButton();
+                if (i >= 0 && this.currentScreen == null && Mouse.getEventButtonState())
+                {
+                    this.hanabi.modules().onKeyPress(i - 100);
+                    if (this.currentScreen != null || this.hanabi.knives().onKeyPress(this, i - 100)) continue;
+                }
                 KeyBinding.setKeyBindState(i - 100, Mouse.getEventButtonState());
 
                 if (Mouse.getEventButtonState())
@@ -1765,7 +1770,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                 if (this.currentScreen == null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent())
                 {
                     this.getHanabi().modules().onKeyPress(k);
-                    if (this.currentScreen != null) continue;
+                    if (this.currentScreen != null || this.hanabi.knives().onKeyPress(this, k)) continue;
                 }
                 KeyBinding.setKeyBindState(k, Keyboard.getEventKeyState());
 

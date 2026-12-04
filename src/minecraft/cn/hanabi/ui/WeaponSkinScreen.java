@@ -3,6 +3,7 @@ package cn.hanabi.ui;
 import cn.hanabi.knife.KnifeSkins;
 import cn.hanabi.knife.KnifePreview;
 import cn.hanabi.knife.WeaponTarget;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.client.platform.Mouse;
 import java.io.IOException;
 import net.minecraft.client.Minecraft;
@@ -14,7 +15,7 @@ import net.minecraft.client.resources.I18n;
 import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
 
-/** Weapon mappings are available both from Options and directly from a world. */
+/** Weapon mappings and animation previews. */
 public final class WeaponSkinScreen extends GuiScreen {
     private static final int INK = 0xfff2f6f8, MUTED = 0xffa6b5c4, ACCENT = 0xff85e3cd;
     private static final int DONE = 1, HELD = 2, ORIGINAL = 3, INHERIT = 4;
@@ -211,8 +212,9 @@ public final class WeaponSkinScreen extends GuiScreen {
     }
 
     @Override protected void keyTyped(char ch, int key) throws IOException {
-        if (key == 1 || key == mc.gameSettings.weaponSkinMenu.getKeyCode()) mc.displayGuiScreen(parent);
-        else super.keyTyped(ch, key);
+        if (key == 1 || mc.gameSettings.weaponSkinSettings.menuKey.matches(key)) {
+            if (!Keyboard.isRepeatEvent()) mc.displayGuiScreen(parent);
+        } else super.keyTyped(ch, key);
     }
 
     private final class Tile extends GuiButton {

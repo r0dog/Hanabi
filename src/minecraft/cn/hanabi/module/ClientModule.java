@@ -41,7 +41,7 @@ public class ClientModule {
         this.id = id;
         this.category = category;
         this.defaultEnabled = defaultEnabled;
-        keybind = setting(new KeybindSetting(defaultKey));
+        keybind = setting(new KeybindSetting("keybind", defaultKey));
     }
 
     public final boolean isEnabled() {

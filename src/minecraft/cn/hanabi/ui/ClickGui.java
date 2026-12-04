@@ -153,7 +153,10 @@ public final class ClickGui extends GuiScreen {
     }
     @Override
     protected void mouseClicked(int guiX, int guiY, int button) {
-        keybind.cancel();
+        if (keybind.listening()) {
+            keybind.mouse(button, mc);
+            return;
+        }
         float fx = space.x(Mouse.eventWindowX()), fy = space.y(Mouse.eventWindowY());
         int x = (int) Math.floor(fx), y = (int) Math.floor(fy);
         if (editor != null) {

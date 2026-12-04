@@ -20,8 +20,7 @@ import java.util.concurrent.Callable;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.world.WorldSettings;
 import net.minecraft.world.WorldType;
-import static org.lwjgl.glfw.GLFW.glfwGetCurrentContext;
-import static org.lwjgl.glfw.GLFW.glfwHideWindow;
+import static org.lwjgl.glfw.GLFW.*;
 
 public final class KnifeSkinSmoke {
     private static <T> T run(Callable<T> action) throws Exception {
@@ -144,12 +143,15 @@ public final class KnifeSkinSmoke {
         run(() -> {
             GuiScreen options = new net.minecraft.client.gui.GuiOptions(null, game.gameSettings);
             game.displayGuiScreen(options);
-            press(options, 211);
-            check(game.currentScreen instanceof WeaponSkinScreen, "Options entry");
-            press(game.currentScreen, 1);
-            check(game.currentScreen == options, "return to Options");
+            java.lang.reflect.Field buttons = GuiScreen.class.getDeclaredField("buttonList");
+            buttons.setAccessible(true);
+            for (Object button : (java.util.List<?>)buttons.get(options))
+                check(((GuiButton)button).id != 211, "weapon skin entry removed from Options");
             game.displayGuiScreen(null);
-            KeyBinding.onTick(game.gameSettings.weaponSkinMenu.getKeyCode());
+            game.inGameHasFocus = true; // The smoke client hides its window.
+            game.gameSettings.weaponSkinSettings.menuKey.set(25);
+            sendKey(GLFW_KEY_K);
+            sendKey(GLFW_KEY_P);
             game.thePlayer.inventory.currentItem = 0;
             knives.assign(WeaponTarget.AXES, "eternal_axe");
             check(knives.display(new ItemStack(Items.wooden_axe), "ground"), "axe group render");
@@ -199,7 +201,9 @@ public final class KnifeSkinSmoke {
         }
         run(() -> {
             knives.assign(WeaponTarget.SWORDS, "future_butterfly");
-            KeyBinding.onTick(game.gameSettings.knifeInspect.getKeyCode());
+            game.inGameHasFocus = true;
+            game.gameSettings.weaponSkinSettings.inspectKey.set(35);
+            sendKey(GLFW_KEY_H);
             ResourceLocation inspect = new ResourceLocation("wtyj:melee/future_butterfly/future_butterfly_inspect");
             check(game.getSoundHandler().getSound(inspect) != null, "inspect sound event");
             return null;
@@ -245,6 +249,10 @@ public final class KnifeSkinSmoke {
             net.optifine.shaders.Shaders.setShaderPack("OFF");
             net.optifine.shaders.Shaders.uninit();
             check(GL11.glGetError() == GL11.GL_NO_ERROR, "knife render GL state");
+            return null;
+        });
+        verifyAutoInspect(game, knives);
+        run(() -> {
             game.refreshResources();
             check(knives.display(new ItemStack(Items.iron_sword), "fixed"), "knife resource reload");
             knives.assign(WeaponTarget.SWORDS, null);
@@ -253,6 +261,50 @@ public final class KnifeSkinSmoke {
             game.thePlayer.inventory.currentItem = 0;
             return null;
         });
+    }
+
+    private static void verifyAutoInspect(Minecraft game, KnifeSkins knives) throws Exception {
+        java.lang.reflect.Field idle = KnifeSkins.class.getDeclaredField("idleInspectTicks");
+        idle.setAccessible(true);
+        java.lang.reflect.Field action = KnifeSkins.class.getDeclaredField("action");
+        action.setAccessible(true);
+        java.lang.reflect.Method tickIdle = KnifeSkins.class.getDeclaredMethod("tickIdleInspect", Minecraft.class, boolean.class);
+        tickIdle.setAccessible(true);
+        until(() -> game.thePlayer.onGround && action.get(knives) == null, "weapon equipped and stationary");
+        run(() -> {
+            game.inGameHasFocus = true; // Simulate focused gameplay without raising the smoke client window.
+            idle.setInt(knives, 0);
+            tickIdle.invoke(knives, game, true);
+            check(idle.getInt(knives) >= 299 && idle.getInt(knives) <= 699, "idle inspect countdown range");
+            tickIdle.invoke(knives, game, false);
+            check(idle.getInt(knives) == 0 && action.get(knives) == null, "no automatic inspect while unfocused");
+
+            idle.setInt(knives, 1);
+            game.gameSettings.thirdPersonView = 1;
+            tickIdle.invoke(knives, game, true);
+            check(idle.getInt(knives) == 0 && action.get(knives) == null, "no automatic inspect in third person");
+            game.gameSettings.thirdPersonView = 0;
+
+            game.gameSettings.weaponSkinSettings.autoInspect.set(false);
+            idle.setInt(knives, 1);
+            tickIdle.invoke(knives, game, true);
+            check(idle.getInt(knives) == 0 && action.get(knives) == null, "automatic inspect respects its setting");
+
+            game.gameSettings.weaponSkinSettings.autoInspect.set(true);
+            idle.setInt(knives, 1);
+            tickIdle.invoke(knives, game, true);
+            check(action.get(knives) != null, "stationary weapon plays the scheduled inspect");
+            return null;
+        });
+    }
+
+    private static void sendKey(int key) throws Exception {
+        java.lang.reflect.Method input = net.minecraft.client.platform.Keyboard.class
+            .getDeclaredMethod("onKey", int.class, int.class, int.class);
+        input.setAccessible(true);
+        int scan = glfwGetKeyScancode(key);
+        input.invoke(null, key, scan, GLFW_PRESS);
+        input.invoke(null, key, scan, GLFW_RELEASE);
     }
 
     private static void press(GuiScreen screen, int id) throws Exception {

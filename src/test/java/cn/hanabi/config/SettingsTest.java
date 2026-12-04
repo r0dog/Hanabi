@@ -5,6 +5,7 @@ import cn.hanabi.module.ColorSetting;
 import cn.hanabi.module.ItemSetting;
 import cn.hanabi.module.ModuleManager;
 import cn.hanabi.module.Setting;
+import cn.hanabi.module.WeaponSkinSettings;
 import java.awt.geom.Point2D;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -59,6 +60,30 @@ public class SettingsTest {
         assertTrue(restored.tint.get().glow);
         restored.enabled.set(true);
         assertTrue(restored.label.visible());
+    }
+
+    @Test
+    public void weaponActionBindingsRestoreIndependentlyAndOverrideLegacyDefaults() {
+        Path file = temp.getRoot().toPath().resolve("Hanabi/config.json");
+        ConfigManager config = new ConfigManager(file);
+        WeaponSkinSettings original = new WeaponSkinSettings();
+        original.menuKey.set(25); // Simulate options.txt loading first.
+        new ModuleManager(config).register(original);
+        assertTrue(original.menuKey.matches(25));
+        original.inspectKey.set(-96);
+        original.autoInspect.set(false);
+        config.save();
+
+        WeaponSkinSettings restored = new WeaponSkinSettings();
+        restored.menuKey.set(37);
+        new ModuleManager(new ConfigManager(file)).register(restored);
+        assertTrue(restored.menuKey.matches(25));
+        assertTrue(restored.inspectKey.matches(-96));
+        assertEquals("MOUSE5", restored.inspectKey.keyName());
+        assertFalse(restored.autoInspect.get());
+        assertFalse(restored.keybind.matches(25));
+        restored.menuKey.reset();
+        assertTrue(restored.menuKey.matches(37));
     }
 
     @Test

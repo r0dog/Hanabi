@@ -10,6 +10,7 @@ import cn.hanabi.module.ClickGuiModule;
 import cn.hanabi.module.ItemCounter;
 import cn.hanabi.module.MenuAnimations;
 import cn.hanabi.module.ModuleManager;
+import cn.hanabi.module.WeaponSkinSettings;
 import cn.hanabi.ui.HudOverlay;
 import cn.hanabi.ui.Notifications;
 import java.nio.file.Path;
@@ -36,8 +37,12 @@ public final class Hanabi {
     }
 
     public Hanabi(Path gameDir, java.util.List<String> externalKnives) {
+        this(gameDir, externalKnives, new WeaponSkinSettings());
+    }
+
+    public Hanabi(Path gameDir, java.util.List<String> externalKnives, WeaponSkinSettings weaponSkinSettings) {
         config = new ConfigManager(gameDir.resolve(NAME).resolve("config.json"));
-        knives = new KnifeSkins(config, externalKnives);
+        knives = new KnifeSkins(config, externalKnives, weaponSkinSettings);
         modules = new ModuleManager(config, notifications::moduleChanged);
         commands = new ClientCommands(modules, config);
         modules.register(fps);
@@ -48,6 +53,7 @@ public final class Hanabi {
         modules.register(notifications);
         modules.register(chat);
         modules.register(shadows);
+        modules.register(weaponSkinSettings);
         config.save();
     }
 

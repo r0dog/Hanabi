@@ -5,7 +5,6 @@ import cn.hanabi.module.ItemSetting;
 import cn.hanabi.module.KeybindSetting;
 import cn.hanabi.module.ModuleSelection;
 import cn.hanabi.module.Setting;
-import net.minecraft.client.platform.Keyboard;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -18,14 +17,14 @@ public final class SettingValues {
     static Collection<String> choices(Setting<?> setting) {
         if (setting instanceof Setting.Option) return Arrays.asList("true", "false", "on", "off");
         if (setting instanceof Setting.Mode) return ((Setting.Mode)setting).choices;
-        if (setting instanceof KeybindSetting) return Keyboard.keyNames();
+        if (setting instanceof KeybindSetting) return KeybindSetting.keyNames();
         if (setting instanceof ColorSetting) return Arrays.asList("solid", "gradient", "rainbow");
         return Collections.emptyList();
     }
 
     public static String format(Setting<?> setting) {
         if (setting instanceof Setting.Slider) return ((Setting.Slider)setting).formatted();
-        if (setting instanceof KeybindSetting) return Keyboard.getKeyName(((KeybindSetting)setting).get());
+        if (setting instanceof KeybindSetting) return ((KeybindSetting)setting).keyName();
         if (setting instanceof Setting.Text) return "\"" + setting.get() + "\"";
         if (setting instanceof ItemSetting || setting instanceof ModuleSelection) {
             String items = String.join(",", setting instanceof ItemSetting ?
@@ -58,8 +57,8 @@ public final class SettingValues {
                 return ClientCommands.message("range", slider.min, slider.max, slider.step);
             slider.set(number);
         } else if (setting instanceof KeybindSetting) {
-            int key = Keyboard.keyByName(value);
-            if (key < 0) return ClientCommands.message("unknown_key", value);
+            int key = KeybindSetting.keyByName(value);
+            if (key == -1) return ClientCommands.message("unknown_key", value);
             ((KeybindSetting)setting).set(key);
         } else if (setting instanceof ModuleSelection) {
             Collection<String> ids = "none".equalsIgnoreCase(value) ? Collections.emptyList() : Arrays.asList(value.split(",", -1));

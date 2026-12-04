@@ -5,6 +5,7 @@ import cn.hanabi.module.ColorSetting;
 import cn.hanabi.module.ItemSetting;
 import cn.hanabi.module.ModuleSelection;
 import cn.hanabi.module.Setting;
+import cn.hanabi.module.KeybindSetting;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -198,8 +199,8 @@ final class AzureCard {
             return;
         }
         int valueX = line.valueX(), right = width - PAD, valueWidth = right - valueX;
-        if (s == module.keybind) {
-            keybind.draw(mc, STYLE, module.keybind, PAD, valueX, y + 4, valueWidth, hot);
+        if (s instanceof KeybindSetting) {
+            keybind.draw(mc, STYLE, (KeybindSetting)s, PAD, valueX, y + 4, valueWidth, hot);
             return;
         }
         String title = SettingsEditor.title(s);
@@ -358,10 +359,10 @@ final class AzureCard {
             if (s == null) {
                 if (detail != null && detail.group == line.group) { fadeDetail(); closeDetail(); }
                 line.group.open = !line.group.open;
-            } else if (s == module.keybind) {
+            } else if (s instanceof KeybindSetting) {
                 if (mx >= line.valueX() && mx < width - PAD) {
                     closeDetail();
-                    keybind.listen(module.keybind);
+                    keybind.listen((KeybindSetting)s);
                 }
             } else if (s instanceof Setting.Option) {
                 Setting.Option option = (Setting.Option)s;

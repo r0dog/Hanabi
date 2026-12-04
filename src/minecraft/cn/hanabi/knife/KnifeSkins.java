@@ -1,6 +1,9 @@
 package cn.hanabi.knife;
 
 import cn.hanabi.config.ConfigManager;
+import cn.hanabi.module.WeaponSkinSettings;
+import net.minecraft.client.platform.GameWindow;
+import cn.hanabi.ui.WeaponSkinScreen;
 import java.util.EnumMap;
 import java.util.Collections;
 import java.io.IOException;
@@ -8,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSoundRecord;
@@ -16,6 +20,7 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.Entity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemBow;
@@ -25,7 +30,9 @@ import org.apache.logging.log4j.LogManager;
 public final class KnifeSkins implements IResourceManagerReloadListener {
     public static final String VANILLA = "vanilla";
     public final List<String> choices;
+    private static final int MIN_IDLE_TICKS = 15 * 20, MAX_IDLE_TICKS = 35 * 20;
     private final ConfigManager config;
+    private final WeaponSkinSettings settings;
     private final EnumMap<WeaponTarget, String> mappings = new EnumMap<>(WeaponTarget.class);
     private final Map<String, KnifeModel> models = new HashMap<>();
     private final List<ISound> playing = new ArrayList<>();
@@ -37,9 +44,12 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
     private KnifeClip action;
     private float soundCursor;
     private boolean transition;
+    private boolean inspectRequested;
+    private int idleInspectTicks;
 
-    public KnifeSkins(ConfigManager config, List<String> external) {
+    public KnifeSkins(ConfigManager config, List<String> external, WeaponSkinSettings settings) {
         this.config = config;
+        this.settings = settings;
         List<String> choices = new ArrayList<>(java.util.Arrays.asList("future_butterfly", "future_dagger",
             "desire_blade", "eternal_karambit", "eternal_axe", "thunder_hammer"));
         for (String id : external) {
@@ -91,7 +101,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
     }
 
     private KnifeModel model(ItemStack stack) {
-        if (mappings.isEmpty()) return null;
+        if (!settings.isEnabled() || mappings.isEmpty()) return null;
         return load(effective(WeaponTarget.of(stack)));
     }
 
@@ -122,6 +132,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         action = null;
         hitTarget = null;
         nextAttack = 0;
+        idleInspectTicks = 0;
     }
 
     private boolean equipped(Minecraft mc) {
@@ -148,6 +159,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         action = active.clips.get(name);
         started = owner.ticksExisted;
         soundCursor = -1;
+        idleInspectTicks = 0;
         advanceSound(0);
     }
 
@@ -180,17 +192,54 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         hitTarget = null;
     }
 
-    public void tick(Minecraft mc) {
-        while (mc.gameSettings.weaponSkinMenu.isPressed()) {
-            if (mc.currentScreen == null && mc.thePlayer != null) mc.displayGuiScreen(new cn.hanabi.ui.WeaponSkinScreen(null));
+    public boolean onKeyPress(Minecraft mc, int key) {
+        if (mc.currentScreen != null || mc.thePlayer == null || !mc.inGameHasFocus) return false;
+        if (settings.menuKey.matches(key)) {
+            mc.displayGuiScreen(new WeaponSkinScreen(null));
+            return true;
         }
-        boolean inspect = false, heavy = false;
-        while (mc.gameSettings.knifeInspect.isPressed()) inspect = true;
+        if (settings.inspectKey.matches(key)) inspectRequested = true;
+        return false;
+    }
+
+    private boolean canInspect() {
+        KnifeClip inspect = active.clips.get("inspect");
+        return inspect != null && inspect.duration > 0;
+    }
+
+    private void tickIdleInspect(Minecraft mc, boolean windowFocused) {
+        GameSettings keys = mc.gameSettings;
+        if (!settings.autoInspect.get() || action != null || !canInspect()
+                || mc.currentScreen != null || !mc.inGameHasFocus || !windowFocused
+                || keys.thirdPersonView != 0 || keys.hideGUI || mc.getRenderViewEntity() != owner
+                || owner.isPlayerSleeping() || !owner.onGround
+                || owner.moveForward != 0 || owner.moveStrafing != 0
+                || owner.posX != owner.prevPosX || owner.posZ != owner.prevPosZ
+                || keys.keyBindForward.isKeyDown() || keys.keyBindBack.isKeyDown()
+                || keys.keyBindLeft.isKeyDown() || keys.keyBindRight.isKeyDown() || keys.keyBindJump.isKeyDown()
+                || owner.isUsingItem() || owner.isSwingInProgress
+                || keys.keyBindAttack.isKeyDown() || keys.keyBindUseItem.isKeyDown()) {
+            idleInspectTicks = 0;
+            return;
+        }
+        if (idleInspectTicks == 0) {
+            idleInspectTicks = ThreadLocalRandom.current().nextInt(MIN_IDLE_TICKS, MAX_IDLE_TICKS + 1);
+        }
+        if (--idleInspectTicks == 0) start("inspect", true);
+    }
+
+    public void tick(Minecraft mc) {
+        boolean inspect = inspectRequested;
+        inspectRequested = false;
+        boolean heavy = false;
         while (mc.gameSettings.knifeHeavy.isPressed()) heavy = true;
-        if (!equipped(mc) || mc.isGamePaused()) return;
+        if (!equipped(mc) || mc.isGamePaused()) {
+            idleInspectTicks = 0;
+            return;
+        }
         if (mc.currentScreen == null && !owner.isUsingItem()) {
             if (heavy && active.clips.containsKey("melee_3")) start("melee_3", true);
-            else if (inspect && active.clips.containsKey("inspect")) start("inspect", true);
+            else if (inspect && canInspect()) start("inspect", true);
         }
         if (owner.isUsingItem() && action != null) {
             action = null;
@@ -201,6 +250,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
             advanceSound(time);
             if (time >= action.duration) action = null;
         }
+        tickIdleInspect(mc, GameWindow.isActive());
         if (hitTarget != null && owner.ticksExisted > hitDeadline) hitTarget = null;
     }
 

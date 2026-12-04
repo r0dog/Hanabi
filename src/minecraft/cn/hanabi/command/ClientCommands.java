@@ -6,6 +6,7 @@ import cn.hanabi.module.ClientModule;
 import cn.hanabi.module.ModuleManager;
 import cn.hanabi.module.Setting;
 import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.module.KeybindSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -143,8 +144,8 @@ public final class ClientCommands {
             case BIND:
             case UNBIND:
                 if (command == Command.UNBIND || words.length == 3) {
-                    int key = command == Command.UNBIND ? Keyboard.KEY_NONE : Keyboard.keyByName(words[2]);
-                    if (key < 0) {
+                    int key = command == Command.UNBIND ? Keyboard.KEY_NONE : KeybindSetting.keyByName(words[2]);
+                    if (key == -1) {
                         reply.accept(message("unknown_key", words[2]));
                         return;
                     }
@@ -194,7 +195,7 @@ public final class ClientCommands {
     }
 
     private static ChatComponentTranslation binding(ClientModule module) {
-        return message("binding", module.id, Keyboard.getKeyName(module.keybind.get()));
+        return message("binding", module.id, module.keybind.keyName());
     }
 
     static ChatComponentTranslation message(String key, Object... args) {
@@ -269,7 +270,7 @@ public final class ClientCommands {
             } else if (words.length == 2 && command == Command.HELP) {
                 for (Command entry : Command.values()) suggest(result, entry.name, words[1]);
             } else if (words.length == 3 && command == Command.BIND) {
-                for (String key : Keyboard.keyNames()) suggest(result, key, words[2]);
+                for (String key : KeybindSetting.keyNames()) suggest(result, key, words[2]);
             } else if (command == Command.GET || command == Command.SET || command == Command.RESET) {
                 ClientModule module = findModule(words[1]);
                 if (module == null) return result;
