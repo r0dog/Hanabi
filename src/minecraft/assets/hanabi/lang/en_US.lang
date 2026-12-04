@@ -1,3 +1,17 @@
+hanabi.startup.sound=Starting audio
+hanabi.startup.fonts=Loading fonts and colors
+hanabi.startup.states=Reading block states
+hanabi.startup.blocks=Loading block models
+hanabi.startup.items=Loading item models
+hanabi.startup.measure=Measuring textures
+hanabi.startup.textures=Building the texture atlas
+hanabi.startup.mipmaps=Generating mipmaps
+hanabi.startup.bake_items=Baking item models
+hanabi.startup.bake_blocks=Baking block models
+hanabi.startup.renderers=Preparing the renderer
+hanabi.startup.client=Loading client settings
+hanabi.startup.interface=Preparing the interface
+hanabi.startup.ready=Ready
 hanabi.modules=Modules
 hanabi.category.render=Render
 hanabi.module.fps=FPS counter

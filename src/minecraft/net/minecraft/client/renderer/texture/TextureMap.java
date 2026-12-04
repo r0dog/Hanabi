@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.Map.Entry;
 import java.util.concurrent.Callable;
+import cn.hanabi.ui.StartupScreen.Stage;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.StitcherException;
 import net.minecraft.client.resources.IResource;
@@ -135,8 +137,10 @@ public class TextureMap extends AbstractTexture implements ITickableTextureObjec
       int countCustomLoader = 0;
       int countCustomLoaderSkipped = 0;
 
+      int spritesRead = 0;
       for (Entry<String, TextureAtlasSprite> entry : this.mapRegisteredSprites.entrySet()) {
          if (!this.skipFirst) {
+            Minecraft.reportStartupProgress(Stage.TEXTURES, spritesRead++, this.mapRegisteredSprites.size());
             TextureAtlasSprite textureatlassprite = entry.getValue();
             ResourceLocation resourcelocation = new ResourceLocation(textureatlassprite.getIconName());
             ResourceLocation resourcelocation1 = this.completeResourceLocation(resourcelocation, 0);
@@ -251,7 +255,9 @@ public class TextureMap extends AbstractTexture implements ITickableTextureObjec
          this.mipmapLevels = k1;
       }
 
+      int mipmaps = 0;
       for (final TextureAtlasSprite textureatlassprite1 : this.mapRegisteredSprites.values()) {
+         Minecraft.reportStartupProgress(Stage.MIPMAPS, mipmaps++, this.mapRegisteredSprites.size());
          if (this.skipFirst) {
             break;
          }
@@ -636,7 +642,9 @@ public class TextureMap extends AbstractTexture implements ITickableTextureObjec
    private int detectMinimumSpriteSize(Map<String, TextureAtlasSprite> sprites, IResourceManager resources, int percentile) {
       Map<Integer, Integer> sizeCounts = new TreeMap<>();
       int countSprites = 0;
+      int examined = 0;
       for (TextureAtlasSprite sprite : sprites.values()) {
+         Minecraft.reportStartupProgress(Stage.TEXTURE_SIZES, examined++, sprites.size());
          ResourceLocation location = new ResourceLocation(sprite.getIconName());
          if (sprite.hasCustomLoader(resources, location)) {
             continue;

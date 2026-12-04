@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Map.Entry;
+import cn.hanabi.ui.StartupScreen.Stage;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BlockModelShapes;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockPart;
@@ -134,7 +136,10 @@ public class ModelBakery {
    }
 
    private void loadVariants(Collection<ModelResourceLocation> p_177591_1_) {
+      int completed = 0;
+      int total = p_177591_1_.size();
       for (ModelResourceLocation modelresourcelocation : p_177591_1_) {
+         Minecraft.reportStartupProgress(Stage.BLOCK_STATES, completed++, total);
          try {
             ModelBlockDefinition modelblockdefinition = this.getModelBlockDefinition(modelresourcelocation);
 
@@ -198,7 +203,10 @@ public class ModelBakery {
    }
 
    private void loadVariantModels() {
+      int completed = 0;
+      int total = this.variants.size();
       for (ModelResourceLocation modelresourcelocation : this.variants.keySet()) {
+         Minecraft.reportStartupProgress(Stage.BLOCK_MODELS, completed++, total);
          for (Variant modelblockdefinition$variant : this.variants.get(modelresourcelocation).getVariants()) {
             ResourceLocation resourcelocation = modelblockdefinition$variant.getModelLocation();
             if (this.models.get(resourcelocation) == null) {
@@ -271,7 +279,10 @@ public class ModelBakery {
    private void loadItemModels() {
       this.registerVariantNames();
 
+      int completed = 0;
+      int total = Item.itemRegistry.getKeys().size();
       for (Item item : Item.itemRegistry) {
+         Minecraft.reportStartupProgress(Stage.ITEM_MODELS, completed++, total);
          for (String s : this.getVariantNames(item)) {
             ResourceLocation resourcelocation = this.getItemLocation(s);
             this.itemLocations.put(s, resourcelocation);
@@ -530,7 +541,10 @@ public class ModelBakery {
    }
 
    private void bakeBlockModels() {
+      int completed = 0;
+      int total = this.variants.size();
       for (ModelResourceLocation modelresourcelocation : this.variants.keySet()) {
+         Minecraft.reportStartupProgress(Stage.BAKE_BLOCKS, completed++, total);
          Builder weightedbakedmodel$builder = new Builder();
          int i = 0;
 
@@ -797,7 +811,10 @@ public class ModelBakery {
    }
 
    private void bakeItemModels() {
+      int completed = 0;
+      int total = this.itemLocations.size();
       for (ResourceLocation resourcelocation : this.itemLocations.values()) {
+         Minecraft.reportStartupProgress(Stage.BAKE_ITEMS, completed++, total);
          ModelBlock modelblock = this.models.get(resourcelocation);
          if (this.hasItemModel(modelblock)) {
             ModelBlock modelblock1 = this.makeItemModel(modelblock);

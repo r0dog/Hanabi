@@ -1,3 +1,17 @@
+hanabi.startup.sound=正在启动声音系统
+hanabi.startup.fonts=正在载入字体与配色
+hanabi.startup.states=正在读取方块状态
+hanabi.startup.blocks=正在载入方块模型
+hanabi.startup.items=正在载入物品模型
+hanabi.startup.measure=正在读取纹理尺寸
+hanabi.startup.textures=正在构建纹理图集
+hanabi.startup.mipmaps=正在生成多级纹理
+hanabi.startup.bake_items=正在烘焙物品模型
+hanabi.startup.bake_blocks=正在烘焙方块模型
+hanabi.startup.renderers=正在初始化渲染器
+hanabi.startup.client=正在载入客户端设置
+hanabi.startup.interface=正在准备游戏界面
+hanabi.startup.ready=加载完成
 hanabi.modules=模块管理
 hanabi.category.render=渲染
 hanabi.module.fps=帧率显示
