@@ -16,7 +16,7 @@ import net.minecraft.client.resources.I18n;
 /** A module owns its controls, disclosures and text focus. All geometry is local to the card. */
 final class AzureCard {
     static final int HEADER = 34, PAD = 12;
-    private static final int GROUP = 26, ROW = 30, SLIDER = 39, CHOICE = 21;
+    private static final int GROUP = 26, ROW = 30, SLIDER = 39;
     private static final int INK = 0xffeef3f8, MUTED = 0xffbdcfdf;
     private static final ControlStyle STYLE = ControlStyle.AZURE;
     final ClientModule module;
@@ -24,6 +24,7 @@ final class AzureCard {
     float top, height;
     private final Minecraft mc;
     private final KeybindControl keybind;
+    private final ModeCombo combo;
     private final List<Line> lines = new ArrayList<>();
     private final Animation enable, disclosure;
     private boolean expanded;
@@ -70,10 +71,11 @@ final class AzureCard {
         int valueX() { return Math.max(PAD + 62, width / 2); }
     }
 
-    AzureCard(Minecraft mc, ClientModule module, KeybindControl keybind) {
+    AzureCard(Minecraft mc, ClientModule module, KeybindControl keybind, ModeCombo combo) {
         this.mc = mc;
         this.module = module;
         this.keybind = keybind;
+        this.combo = combo;
         expanded = mc.getHanabi().clickGui().inline.get();
         enable = new Animation(module.isEnabled() ? 1 : 0);
         disclosure = new Animation(expanded ? 1 : 0);
@@ -87,8 +89,7 @@ final class AzureCard {
     }
 
     private int extraHeight() {
-        if (detail == null) return 0;
-        return page == null ? ((Setting.Mode)detail.setting).choices.size() * CHOICE + 4 : page.bodyHeight() + 10;
+        return page == null ? 0 : page.bodyHeight() + 10;
     }
 
     void measure(int width, int viewport) {
@@ -148,7 +149,7 @@ final class AzureCard {
                     if (line == detail && line.below > .5f) {
                         int start = (int)Math.round(line.y + line.shown);
                         space.clip(PAD, start, width - 2 * PAD, line.below);
-                        try { drawDetail(space, start, mx, bodyMouse); }
+                        try { page.draw(space, PAD - 16, start + 4 - 39, width - PAD * 2, mx, bodyMouse); }
                         finally { space.unclip(); }
                     }
                 }
@@ -190,6 +191,8 @@ final class AzureCard {
     private void drawLine(GuiSpace space, Line line, int y, int mx, int my) {
         Setting<?> s = line.setting;
         boolean over = mx >= PAD && mx < width - PAD && my >= y && my < y + line.shown;
+        if (s instanceof Setting.Mode)
+            over = mx >= line.valueX() && mx < width - PAD && my >= y + 4 && my < y + 25;
         float hot = line.hover.toward(mc, over ? 1 : 0, 34);
         if (s == null) {
             String name = I18n.format("hanabi.group." + line.group.name);
@@ -221,6 +224,8 @@ final class AzureCard {
         } else if (line.field != null) {
             if (line != editing) line.field.replace(((Setting.Text)s).get());
             line.field.draw(space, valueX, y + 4, valueWidth, 21, "", mx, my);
+        } else if (s instanceof Setting.Mode) {
+            combo.field(mc, space, STYLE, (Setting.Mode)s, valueX, y + 4, valueWidth, 21, hot);
         } else {
             float open = line.indicator.toward(mc, line == detail ? 1 : 0, 34);
             AzurePage.Skin.VALUE_MENU.draw(mc, valueX, y + 4, valueWidth, 21, .82f);
@@ -229,32 +234,12 @@ final class AzureCard {
                 STYLE.preview(valueX + 20, y + 10, valueWidth - 37, 9, ((ColorSetting)s).get(), hot);
             } else {
                 int start = valueX + 6;
-                String value;
-                if (s instanceof ItemSetting || s instanceof ModuleSelection) {
-                    UiIcon.PACKAGE.draw(mc, start, y + 9, 11, MUTED);
-                    start += 16;
-                    value = I18n.format("hanabi.pick", ((java.util.Set<?>)s.get()).size());
-                } else value = SettingsEditor.choice((Setting.Mode)s, ((Setting.Mode)s).get());
+                UiIcon.PACKAGE.draw(mc, start, y + 9, 11, MUTED);
+                start += 16;
+                String value = I18n.format("hanabi.pick", ((java.util.Set<?>)s.get()).size());
                 STYLE.fittedLabel(mc, value, start, y + 14.5f, 10, right - start - 16, INK);
             }
             UiIcon.CHEVRON.draw(mc, right - 13, y + 10, 9, MUTED, 90 * open);
-        }
-    }
-
-    private void drawDetail(GuiSpace space, int start, int mx, int my) {
-        if (page != null) {
-            page.draw(space, PAD - 16, start + 4 - 39, width - PAD * 2, mx, my);
-            return;
-        }
-        Setting.Mode mode = (Setting.Mode)detail.setting;
-        int left = detail.valueX(), right = width - PAD;
-        for (int i = 0; i < mode.choices.size(); i++) {
-            String choice = mode.choices.get(i);
-            int y = start + i * CHOICE;
-            boolean selected = choice.equals(mode.get());
-            AzurePage.Skin.VALUE_MENU.draw(mc, left, y, right - left, CHOICE - 1, selected ? .9f : .55f);
-            STYLE.fittedLabel(mc, SettingsEditor.choice(mode, choice), left + 6, y + (CHOICE - 1) * .5f, 10, right - left - 24, INK);
-            if (selected) UiIcon.CHECK.draw(mc, right - 15, y + 5, 11, 0xff63c2ff);
         }
     }
 
@@ -335,22 +320,9 @@ final class AzureCard {
             if (!line.active || my < line.y) continue;
             float dy = my - line.y;
             if (line == detail && dy >= line.shown && dy < line.shown + line.below) {
-                if (page != null) {
-                    int previousHeight = page.bodyHeight();
-                    page.click(mx, my, button);
-                    reveal = page.bodyHeight() > previousHeight;
-                } else if (mx >= line.valueX() && mx < width - PAD) {
-                    Setting.Mode mode = (Setting.Mode)line.setting;
-                    int index = (my - Math.round(line.y + line.shown)) / CHOICE;
-                    if (index >= 0 && index < mode.choices.size()) {
-                        String next = mode.choices.get(index);
-                        if (mode == mc.getHanabi().clickGui().mode && !next.equals(mode.get())) UiTransition.screen(mc);
-                        else fadeDetail();
-                        mode.set(next);
-                        closeDetail();
-                        mc.getHanabi().config().save();
-                    }
-                }
+                int previousHeight = page.bodyHeight();
+                page.click(mx, my, button);
+                reveal = page.bodyHeight() > previousHeight;
                 return;
             }
             if (dy >= line.shown) continue;
@@ -378,6 +350,10 @@ final class AzureCard {
                     editing = line;
                     line.field.click(mx, line.valueX());
                 }
+            } else if (s instanceof Setting.Mode) {
+                int fieldTop = (int)Math.floor(line.y) + 4;
+                if (mx >= line.valueX() && mx < width - PAD && my >= fieldTop && my < fieldTop + 21)
+                    combo.open((Setting.Mode)s);
             } else toggleDetail(line);
             mc.getHanabi().config().save();
             return;

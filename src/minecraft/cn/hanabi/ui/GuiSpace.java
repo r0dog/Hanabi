@@ -46,6 +46,8 @@ final class GuiSpace {
     void end() {
         GlStateManager.popMatrix();
     }
+    float screenX(float x) { return panX + x; }
+    float screenY(float y) { return panY + y; }
     void translate(float dx, float dy) {
         panX += dx;
         panY += dy;

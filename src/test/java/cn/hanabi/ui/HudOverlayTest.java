@@ -1,9 +1,11 @@
 package cn.hanabi.ui;
 
 import cn.hanabi.Hanabi;
+import cn.hanabi.event.RenderEvents;
 import cn.hanabi.module.ClientModule;
 import cn.hanabi.module.ModuleSelection;
 import cn.hanabi.module.Setting;
+import java.awt.Rectangle;
 import java.nio.file.Path;
 import org.junit.Rule;
 import org.junit.Test;
@@ -18,6 +20,24 @@ public class HudOverlayTest {
         assertEquals(10, HudOverlay.visibleRows(12, 189, 16));
         assertEquals(20, HudOverlay.visibleRows(20, 318, 16));
         assertEquals(0, HudOverlay.visibleRows(3, 8, 16));
+    }
+
+    @Test public void scoreboardYieldsVerticallyUntilTheLastListRowMustFold() {
+        Rectangle board = new Rectangle(300, 76, 98, 70);
+        RenderEvents.HudPanels panels = new RenderEvents.HudPanels(null, null, 0, 237, board);
+        assertEquals(164, panels.bottomLimit);
+        assertEquals(73, panels.placeSidebar(40, false));
+        assertEquals(76, board.y);
+        assertEquals(103, panels.placeSidebar(103, false));
+        assertEquals(106, board.y);
+
+        // Starting at Y=6, ten rows (14 high, 16 apart) fit exactly above the board.
+        assertEquals(10, HudOverlay.visibleRows(10, panels.bottomLimit - 6, 16));
+        assertEquals(164, panels.placeSidebar(164, false));
+        assertEquals(237, board.y + board.height);
+        assertEquals(9, HudOverlay.visibleRows(11, panels.bottomLimit - 6, 16));
+        panels.placeSidebar(160, true);
+        assertEquals(new Rectangle(300, 167, 98, 70), board);
     }
 
     private static Setting<?> setting(ClientModule module, String id) {

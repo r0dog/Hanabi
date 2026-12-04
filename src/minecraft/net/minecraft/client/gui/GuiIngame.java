@@ -5,6 +5,7 @@ import cn.hanabi.event.RenderEvents;
 import com.google.common.base.Predicate;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
+import java.awt.Rectangle;
 import java.util.Collection;
 import java.util.List;
 import java.util.Random;
@@ -264,13 +265,7 @@ public class GuiIngame extends Gui {
       }
 
       ScoreObjective scoreobjective1 = scoreobjective != null ? scoreobjective : scoreboard.getObjectiveInDisplaySlot(1);
-      java.awt.Rectangle sidebar = scoreobjective1 == null ? null : this.renderScoreboard(scoreobjective1, scaledresolution);
-      if (!this.mc.gameSettings.showDebugInfo) {
-         int rightLimit = sidebar == null ? j - 3 : Math.min(j - 3, sidebar.y - 3);
-         int top = this.mc.guiAchievement.occupiesTopRight() ? 36 : this.mc.isDemo() ? 16 : 0;
-         this.mc.getHanabi().events().render.hudPanels.post(new RenderEvents.HudPanels(
-            this.mc, scaledresolution, top, rightLimit, sidebar));
-      }
+      this.renderRightHud(scoreobjective1, scaledresolution);
 
       GlStateManager.enableBlend();
       GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -446,7 +441,20 @@ public class GuiIngame extends Gui {
       this.streamIndicator.render(scaledRes.getScaledWidth() - 10, 10);
    }
 
-   private java.awt.Rectangle renderScoreboard(ScoreObjective objective, ScaledResolution scaledRes) {
+   private void renderHudPanels(ScaledResolution scaledRes, Rectangle sidebar) {
+      if (this.mc.gameSettings.showDebugInfo) return;
+      int top = this.mc.guiAchievement.occupiesTopRight() ? 36 : this.mc.isDemo() ? 16 : 0;
+      this.mc.getHanabi().events().render.hudPanels.post(new RenderEvents.HudPanels(
+         this.mc, scaledRes, top, scaledRes.getScaledHeight() - 3, sidebar));
+   }
+
+   private void renderRightHud(ScoreObjective objective, ScaledResolution scaledRes) {
+      boolean modern = this.mc.getHanabi().clickGui().modern() && this.mc.getHanabi().hud.isEnabled() && !this.mc.gameSettings.showDebugInfo;
+      if (objective == null) {
+         if (modern) this.mc.getHanabi().clickGui().interfaceScreen(this.mc).sidebar(null, java.util.Collections.emptyList());
+         this.renderHudPanels(scaledRes, null);
+         return;
+      }
       Scoreboard scoreboard = objective.getScoreboard();
       Collection<Score> collection = scoreboard.getSortedScores(objective);
       List<Score> list = Lists.newArrayList(Iterables.filter(collection, new Predicate<Score>() {
@@ -459,6 +467,11 @@ public class GuiIngame extends Gui {
          collection = Lists.newArrayList(Iterables.skip(list, list.size() - limit));
       } else {
          collection = list;
+      }
+      if (modern) this.mc.getHanabi().clickGui().interfaceScreen(this.mc).sidebar(objective, collection);
+      if (modern || collection.isEmpty()) {
+         this.renderHudPanels(scaledRes, null);
+         return;
       }
 
       int i = this.getFontRenderer().getStringWidth(objective.getDisplayName());
@@ -473,6 +486,10 @@ public class GuiIngame extends Gui {
       int j1 = scaledRes.getScaledHeight() / 2 + i1 / 3;
       int k1 = 3;
       int l1 = scaledRes.getScaledWidth() - i - k1;
+      int boardHeight = i1 + this.getFontRenderer().FONT_HEIGHT + 1;
+      Rectangle sidebar = new Rectangle(l1 - 2, j1 - boardHeight, i + 4, boardHeight);
+      this.renderHudPanels(scaledRes, sidebar);
+      j1 = sidebar.y + boardHeight;
       int j = 0;
 
       for (Score score1 : collection) {
@@ -492,8 +509,6 @@ public class GuiIngame extends Gui {
             this.getFontRenderer().drawString(s3, l1 + i / 2 - this.getFontRenderer().getStringWidth(s3) / 2, k - this.getFontRenderer().FONT_HEIGHT, 553648127);
          }
       }
-      int top = j1 - i1 - this.getFontRenderer().FONT_HEIGHT - 1;
-      return collection.isEmpty() ? null : new java.awt.Rectangle(l1 - 2, top, i + 4, j1 - top);
    }
 
    private void renderPlayerStats(ScaledResolution scaledRes) {

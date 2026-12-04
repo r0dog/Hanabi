@@ -35,18 +35,28 @@ public final class RenderEvents {
     }
 
     public static final class HudPanels {
+        private static final int SIDEBAR_GAP = 3;
         public final Minecraft client;
         public final ScaledResolution resolution;
         public final int top;
         public final int bottomLimit;
         public final Rectangle sidebar;
 
-        public HudPanels(Minecraft client, ScaledResolution resolution, int top, int bottomLimit, Rectangle sidebar) {
+        public HudPanels(Minecraft client, ScaledResolution resolution, int top, int screenBottom, Rectangle sidebar) {
             this.client = client;
             this.resolution = resolution;
             this.top = top;
-            this.bottomLimit = bottomLimit;
+            this.bottomLimit = sidebar == null ? screenBottom : screenBottom - sidebar.height - SIDEBAR_GAP;
             this.sidebar = sidebar;
+        }
+
+        /** Positions the measured scoreboard and returns the space left above it for other HUD elements. */
+        public int placeSidebar(int contentBottom, boolean folded) {
+            if (sidebar == null) return bottomLimit;
+            int lowestTop = bottomLimit + SIDEBAR_GAP;
+            int target = folded ? lowestTop : Math.max(sidebar.y, contentBottom + SIDEBAR_GAP);
+            sidebar.y = Math.max(0, Math.min(lowestTop, target));
+            return sidebar.y - SIDEBAR_GAP;
         }
     }
 

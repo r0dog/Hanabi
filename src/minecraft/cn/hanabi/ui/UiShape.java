@@ -1,8 +1,5 @@
 package cn.hanabi.ui;
 
-import java.io.IOException;
-import java.io.InputStream;
-import org.apache.commons.io.IOUtils;
 import static org.lwjgl.opengl.GL20.*;
 
 /** One coverage calculation for fills, hairline borders and color controls at any GUI scale. */
@@ -51,44 +48,15 @@ final class UiShape {
         glUniform4f(location, (c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f);
     }
 
-    private static int compile(int type, String file) {
-        try (InputStream in = UiShape.class.getResourceAsStream("/assets/hanabi/shaders/" + file)) {
-            if (in == null) throw new IllegalStateException(file);
-            int shader = glCreateShader(type);
-            glShaderSource(shader, IOUtils.toString(in, "UTF-8"));
-            glCompileShader(shader);
-            if (glGetShaderi(shader, GL_COMPILE_STATUS) != 0) return shader;
-            String error = glGetShaderInfoLog(shader);
-            glDeleteShader(shader);
-            throw new IllegalStateException(error);
-        } catch (IOException e) {
-            throw new IllegalStateException(file, e);
-        }
-    }
-
     private static void init() {
-        int vs = compile(GL_VERTEX_SHADER, "control.vert");
-        try {
-            int fs = compile(GL_FRAGMENT_SHADER, "control.frag");
-            try {
-                program = glCreateProgram();
-                glAttachShader(program, vs);
-                glAttachShader(program, fs);
-                glLinkProgram(program);
-                if (glGetProgrami(program, GL_LINK_STATUS) == 0) {
-                    String error = glGetProgramInfoLog(program);
-                    close();
-                    throw new IllegalStateException(error);
-                }
-                size = glGetUniformLocation(program, "size");
-                corner = glGetUniformLocation(program, "radius");
-                line = glGetUniformLocation(program, "stroke");
-                kind = glGetUniformLocation(program, "pattern");
-                start = glGetUniformLocation(program, "leftColor");
-                end = glGetUniformLocation(program, "rightColor");
-                edge = glGetUniformLocation(program, "border");
-            } finally { glDeleteShader(fs); }
-        } finally { glDeleteShader(vs); }
+        program = UiShaderProgram.link("control.vert", "control.frag");
+        size = glGetUniformLocation(program, "size");
+        corner = glGetUniformLocation(program, "radius");
+        line = glGetUniformLocation(program, "stroke");
+        kind = glGetUniformLocation(program, "pattern");
+        start = glGetUniformLocation(program, "leftColor");
+        end = glGetUniformLocation(program, "rightColor");
+        edge = glGetUniformLocation(program, "border");
     }
 
     static void close() {

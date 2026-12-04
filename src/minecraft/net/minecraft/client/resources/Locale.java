@@ -36,7 +36,7 @@ public class Locale
             {
                 try
                 {
-                    this.loadLocaleData(resourceManager.getAllResources(new ResourceLocation(s2, s1)));
+                    this.loadLocaleData(resourceManager.getAllResources(new ResourceLocation(s2, s1)), "en_US".equals(s));
                 }
                 catch (IOException var9)
                 {
@@ -80,7 +80,7 @@ public class Locale
     /**
      * Loads the locale data for the list of resources.
      */
-    private void loadLocaleData(List<IResource> resourcesList) throws IOException
+    private void loadLocaleData(List<IResource> resourcesList, boolean english) throws IOException
     {
         for (IResource iresource : resourcesList)
         {
@@ -88,7 +88,7 @@ public class Locale
 
             try
             {
-                this.loadLocaleData(inputstream);
+                this.loadLocaleData(inputstream, english);
             }
             finally
             {
@@ -97,7 +97,7 @@ public class Locale
         }
     }
 
-    private void loadLocaleData(InputStream inputStreamIn) throws IOException
+    private void loadLocaleData(InputStream inputStreamIn, boolean english) throws IOException
     {
         for (String s : IOUtils.readLines(inputStreamIn, Charsets.UTF_8))
         {
@@ -108,6 +108,8 @@ public class Locale
                 if (astring != null && astring.length == 2)
                 {
                     String s1 = astring[0];
+                    // Module names are shared identifiers in the list, HUD and notifications.
+                    if (!english && s1.startsWith("hanabi.module.")) continue;
                     String s2 = pattern.matcher(astring[1]).replaceAll("%$1s");
                     this.properties.put(s1, s2);
                 }

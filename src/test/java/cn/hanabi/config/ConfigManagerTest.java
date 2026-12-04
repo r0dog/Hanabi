@@ -38,6 +38,14 @@ public class ConfigManagerTest {
     }
 
     @Test
+    public void freshClickGuiUsesModernWithLegacyControlsHidden() {
+        ClickGuiModule ui = new ClickGuiModule();
+        assertTrue(ui.modern());
+        assertFalse(ui.blur.visible());
+        assertFalse(ui.inline.visible());
+    }
+
+    @Test
     public void clickGuiMigratesTheOldThemeAndKeepsIndependentModeOptions() throws Exception {
         Path file = temp.newFile("ui.json").toPath();
         Files.write(file, ("{\"clickGui\":\"azureware\",\"settings\":{" +
@@ -48,10 +56,12 @@ public class ConfigManagerTest {
         new ModuleManager(config).register(ui);
         assertTrue(ui.azure());
         assertTrue(ui.inline.visible());
+        assertFalse(ui.inline.get());
         assertFalse(ui.blur.visible());
         assertFalse(ui.blur.get());
         assertEquals(85, ui.sheetOpacity.get(), 0);
         ui.cardWidth.set(180);
+        ui.inline.set(true);
         ui.mode.set("classic");
         ui.searchBar.set(false);
         config.save();
@@ -64,6 +74,7 @@ public class ConfigManagerTest {
         assertTrue(restored.blur.visible());
         assertFalse(restored.cardWidth.visible());
         restored.mode.set("azureware");
+        assertTrue(restored.inline.get());
         assertEquals(180, restored.cardWidth.get(), 0);
         JsonObject root = new JsonParser().parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)).getAsJsonObject();
         assertFalse(root.has("clickGui"));

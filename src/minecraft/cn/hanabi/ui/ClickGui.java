@@ -17,6 +17,7 @@ public final class ClickGui extends GuiScreen {
     private final List<ModulePanel> panels = new ArrayList<>();
     private final MenuBlur blur = new MenuBlur();
     private final KeybindControl keybind = new KeybindControl();
+    private final ModeCombo combo = new ModeCombo();
     private GuiSpace space;
     private EditField search;
     private AzurePage azure;
@@ -30,6 +31,7 @@ public final class ClickGui extends GuiScreen {
 
     @Override
     public void initGui() {
+        combo.reset();
         keybind.cancel();
         finishDrag();
         space = new GuiSpace(mc, width, height, mc.getHanabi().clickGui().azure());
@@ -40,7 +42,7 @@ public final class ClickGui extends GuiScreen {
                 editor.release();
                 editor = null;
             }
-            if (azure == null) azure = new AzurePage(mc, keybind);
+            if (azure == null) azure = new AzurePage(mc, keybind, combo);
             azure.layout(space);
         } else {
             azure = null;
@@ -76,7 +78,9 @@ public final class ClickGui extends GuiScreen {
 
     @Override
     public void drawScreen(int ignoredX, int ignoredY, float ticks) {
+        if (mc.getHanabi().clickGui().modern()) { mc.getHanabi().clickGui().interfaceScreen(mc).open(parent); return; }
         if ((azure != null) != mc.getHanabi().clickGui().azure()) initGui();
+        combo.beginFrame(mc);
         float fx = space.x(Mouse.windowX()), fy = space.y(Mouse.windowY());
         int mx = (int) Math.floor(fx), my = (int) Math.floor(fy);
         if (dragging != null)
@@ -108,8 +112,10 @@ public final class ClickGui extends GuiScreen {
         try {
             if (azure == null)
                 drawClassic(mx, my, glass);
-            else
+            else {
                 azure.draw(space, mx, my);
+                combo.draw(mc, space, mx, my);
+            }
         } finally {
             space.end();
         }
@@ -121,6 +127,7 @@ public final class ClickGui extends GuiScreen {
             try {
                 drawRect(0, 0, space.w, space.h, 0x28000000);
                 editor.draw(space, mx, my);
+                combo.draw(mc, space, mx, my);
             } finally {
                 space.end();
             }
@@ -159,6 +166,7 @@ public final class ClickGui extends GuiScreen {
         }
         float fx = space.x(Mouse.eventWindowX()), fy = space.y(Mouse.eventWindowY());
         int x = (int) Math.floor(fx), y = (int) Math.floor(fy);
+        if (combo.click(mc, x, y, button)) return;
         if (editor != null) {
             if (editor.contains(x, y))
                 editor.click(x, y, button);
@@ -225,6 +233,10 @@ public final class ClickGui extends GuiScreen {
         int delta = -Integer.signum(Mouse.getEventDWheel());
         if (delta == 0)
             return;
+        if (combo.isOpen()) {
+            combo.scroll(delta);
+            return;
+        }
         keybind.cancel();
         float x = space.x(Mouse.eventWindowX()), y = space.y(Mouse.eventWindowY());
         if (editor != null) {
@@ -240,7 +252,7 @@ public final class ClickGui extends GuiScreen {
     }
     private void openEditor(ClientModule module) {
         UiTransition.screen(mc);
-        editor = new SettingsEditor(mc, module, keybind);
+        editor = new SettingsEditor(mc, module, keybind, combo);
     }
     private void closeEditor() {
         UiTransition.screen(mc);
@@ -255,6 +267,10 @@ public final class ClickGui extends GuiScreen {
     }
     @Override
     public void handleKeyboardInput() throws IOException {
+        if (combo.isOpen()) {
+            if (Keyboard.getEventKeyState()) combo.key(mc, Keyboard.getEventKey());
+            return;
+        }
         if (keybind.listening()) {
             if (Keyboard.getEventKeyState()) keybind.key(Keyboard.getEventKey(), mc);
             return;

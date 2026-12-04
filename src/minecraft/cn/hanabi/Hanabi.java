@@ -165,7 +165,7 @@ public final class Hanabi {
         events.render.hudElement.subscribe(this::onHudElement);
         events.render.hudPanels.subscribe(event -> {
             float noticeBottom = notifications.draw(event.client, event.resolution, event.top, event.bottomLimit);
-            hud.draw(event.client, event.resolution, noticeBottom, event.bottomLimit, event.sidebar);
+            hud.draw(event, noticeBottom);
             modules.renderHud(event.client);
             if (!(event.client.currentScreen instanceof ClickGui))
                 notifications.drawFeedback(event.client, event.resolution.getScaledWidth(), event.resolution.getScaledHeight());

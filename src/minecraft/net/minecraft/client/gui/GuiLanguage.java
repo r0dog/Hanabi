@@ -14,6 +14,20 @@ import net.optifine.shaders.Shaders;
 
 public class GuiLanguage extends GuiScreen
 {
+    /** Shared by the vanilla language list and the in-game client settings. */
+    public static void applyLanguage(Minecraft mc, Language language)
+    {
+        LanguageManager manager = mc.getLanguageManager();
+        manager.setCurrentLanguage(language);
+        mc.gameSettings.language = language.getLanguageCode();
+        manager.onResourceManagerReload(mc.getResourceManager());
+        Lang.resourcesReloaded();
+        Shaders.loadShaderPackTranslations();
+        mc.fontRendererObj.setUnicodeFlag(manager.isCurrentLocaleUnicode() || mc.gameSettings.forceUnicodeFont);
+        mc.fontRendererObj.setBidiFlag(manager.isCurrentLanguageBidirectional());
+        mc.gameSettings.saveOptions();
+    }
+
     /** The parent Gui screen */
     protected GuiScreen parentScreen;
 
@@ -137,13 +151,7 @@ public class GuiLanguage extends GuiScreen
                 return;
             }
 
-            GuiLanguage.this.languageManager.setCurrentLanguage(language);
-            GuiLanguage.this.game_settings_3.language = language.getLanguageCode();
-            GuiLanguage.this.languageManager.onResourceManagerReload(this.mc.getResourceManager());
-            Lang.resourcesReloaded();
-            Shaders.loadShaderPackTranslations();
-            GuiLanguage.this.fontRendererObj.setUnicodeFlag(GuiLanguage.this.languageManager.isCurrentLocaleUnicode() || GuiLanguage.this.game_settings_3.forceUnicodeFont);
-            GuiLanguage.this.fontRendererObj.setBidiFlag(GuiLanguage.this.languageManager.isCurrentLanguageBidirectional());
+            applyLanguage(this.mc, language);
             ScaledResolution resolution = new ScaledResolution(this.mc);
             if (resolution.getScaledWidth() != GuiLanguage.this.width || resolution.getScaledHeight() != GuiLanguage.this.height)
             {
@@ -152,7 +160,6 @@ public class GuiLanguage extends GuiScreen
             }
             GuiLanguage.this.confirmSettingsBtn.displayString = I18n.format("gui.done", new Object[0]);
             GuiLanguage.this.forceUnicodeFontBtn.displayString = GuiLanguage.this.game_settings_3.getKeyBinding(GameSettings.Options.FORCE_UNICODE_FONT);
-            GuiLanguage.this.game_settings_3.saveOptions();
         }
 
         protected boolean isSelected(int slotIndex)

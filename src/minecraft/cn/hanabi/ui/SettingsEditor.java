@@ -14,7 +14,7 @@ final class SettingsEditor {
     private final Set<String> collapsed = new HashSet<>();
     private final List<Row> rows = new ArrayList<>();
     private final Map<String, List<Setting<?>>> groups = new LinkedHashMap<>();
-    private Setting.Mode dropdown;
+    private final ModeCombo combo;
     private Setting.Slider dragging;
     private Row editing;
     private SettingsPage page;
@@ -23,18 +23,15 @@ final class SettingsEditor {
     private float sheetY, drawnScroll, contentHeight;
     private GuiSpace space;
 
-    SettingsEditor(Minecraft mc, ClientModule module, KeybindControl keybind) {
+    SettingsEditor(Minecraft mc, ClientModule module, KeybindControl keybind, ModeCombo combo) {
         this.mc = mc;
         this.module = module;
         this.keybind = keybind;
+        this.combo = combo;
         for (Setting<?> s : module.settings()) groups.computeIfAbsent(s.group(), k -> new ArrayList<>()).add(s);
         for (Map.Entry<String, List<Setting<?>>> group : groups.entrySet()) {
-            rows.add(new Row(group.getKey(), null, null));
-            for (Setting<?> s : group.getValue()) {
-                rows.add(new Row(group.getKey(), s, null));
-                if (s instanceof Setting.Mode)
-                    for (String alt : ((Setting.Mode)s).choices) rows.add(new Row(group.getKey(), s, alt));
-            }
+            rows.add(new Row(group.getKey(), null));
+            for (Setting<?> s : group.getValue()) rows.add(new Row(group.getKey(), s));
         }
     }
 
@@ -50,15 +47,14 @@ final class SettingsEditor {
     }
 
     private final class Row {
-        final String group, alternative;
+        final String group;
         final Setting<?> setting;
         final EditField field;
         final Animation height, hover = new Animation(0), value;
         float top, shown;
-        Row(String group, Setting<?> s, String alternative) {
+        Row(String group, Setting<?> s) {
             this.group = group;
             this.setting = s;
-            this.alternative = alternative;
             height = new Animation(targetHeight());
             value = new Animation(s instanceof Setting.Option && ((Setting.Option)s).get() ? 1
                     : s instanceof Setting.Slider ? ((Setting.Slider)s).fraction() : 0);
@@ -70,8 +66,7 @@ final class SettingsEditor {
                 return 0;
             }
             if (!setting.visible() || collapsed.contains(group)) return 0;
-            if (alternative != null) return dropdown == setting && !alternative.equals(setting.get()) ? 18 : 0;
-            return setting == dropdown ? 23 : 30;
+            return 30;
         }
     }
 
@@ -138,17 +133,13 @@ final class SettingsEditor {
     private void drawRow(ControlStyle style, Row row, int mx, float my) {
         Setting<?> s = row.setting;
         boolean over = mx >= (s == null ? 12 : 126) && mx < 226 && my >= 0 && my < row.shown;
+        if (s instanceof Setting.Mode) over = mx >= 130 && mx < 220 && my >= 2 && my < 22;
         float hot = row.hover.toward(mc, over ? 1 : 0, 38);
         if (s == null) {
             style.label(mc, I18n.format("hanabi.group." + row.group), 16, 8, 9, 0xffc4c3c2, false);
             HanabiUi.rounded(211, 7.5f, 6, 1, .5f, style.accent);
             float fold = row.value.toward(mc, collapsed.contains(row.group) ? 1 : 0, 32);
             HanabiUi.rounded(213.5f, 8-3*fold, 1, 6*fold, .5f, style.accent);
-            return;
-        }
-        if (row.alternative != null) {
-            style.field(mc, 130, 0, 90, 17, hot, 0);
-            style.label(mc, choice((Setting.Mode)s, row.alternative), 138, 8.5f, 10, -1, false);
             return;
         }
         if (s instanceof KeybindSetting) {
@@ -165,15 +156,14 @@ final class SettingsEditor {
             if (hot > .015f || dragging == a)
                 style.label(mc, a.formatted(), 130 + 90*fraction, 5, 8,
                         (Math.round(255 * (dragging == a ? 1 : hot)) << 24) | 0xffffff, true);
-        } else if (s instanceof Setting.Mode || s instanceof ItemSetting || s instanceof ModuleSelection) {
-            boolean mode = s instanceof Setting.Mode;
-            float opened = row.value.toward(mc, dropdown == s ? 1 : 0, 36);
-            style.field(mc, 130, 2, 90, 20, hot, opened);
-            String label = mode ? choice((Setting.Mode)s, ((Setting.Mode)s).get()) :
-                    I18n.format("hanabi.pick", ((Set<?>)s.get()).size());
-            if (!mode) UiIcon.PACKAGE.draw(mc, 135, 6, 11, style.accent);
-            style.fittedLabel(mc, label, mode ? 138 : 151, 12, 10, mode ? 64 : 51, -1);
-            style.chevron(211, 12, mode ? 90 + 180*opened : 0);
+        } else if (s instanceof Setting.Mode) {
+            combo.field(mc, space, style, (Setting.Mode)s, 130, 2, 90, 20, hot);
+        } else if (s instanceof ItemSetting || s instanceof ModuleSelection) {
+            style.field(mc, 130, 2, 90, 20, hot, 0);
+            String label = I18n.format("hanabi.pick", ((Set<?>)s.get()).size());
+            UiIcon.PACKAGE.draw(mc, 135, 6, 11, style.accent);
+            style.fittedLabel(mc, label, 151, 12, 10, 51, -1);
+            style.chevron(211, 12, 0);
         } else if (s instanceof ColorSetting) {
             UiIcon.PALETTE.draw(mc, 131, 6, 12, style.accent);
             style.preview(148, 4, 72, 16, ((ColorSetting)s).get(), hot);
@@ -198,17 +188,13 @@ final class SettingsEditor {
             Setting<?> s = r.setting;
             if (s == null) {
                 if (!collapsed.remove(r.group)) collapsed.add(r.group);
-                dropdown = null;
             } else if (dx >= 126 && dx <= 228) {
                 if (s instanceof KeybindSetting) {
-                    dropdown = null;
                     keybind.listen((KeybindSetting)s);
-                } else if (r.alternative != null) {
-                    if (s == mc.getHanabi().clickGui().mode) UiTransition.screen(mc);
-                    ((Setting.Mode)s).set(r.alternative);
-                    dropdown = null;
-                } else if (s instanceof Setting.Mode) dropdown = dropdown == s ? null : (Setting.Mode)s;
-                else if (s instanceof Setting.Option) {
+                } else if (s instanceof Setting.Mode) {
+                    if (dx >= 130 && dx < 220 && pos - r.top >= 2 && pos - r.top < 22)
+                        combo.open((Setting.Mode)s);
+                } else if (s instanceof Setting.Option) {
                     Setting.Option a = (Setting.Option)s;
                     a.set(!a.get());
                 } else if (s instanceof Setting.Slider) {
@@ -271,7 +257,6 @@ final class SettingsEditor {
             page = null;
             return true;
         }
-        if (dropdown != null) { dropdown = null; return true; }
         return false;
     }
 }
