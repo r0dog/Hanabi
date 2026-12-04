@@ -464,7 +464,6 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          worldClientIn.addWorldAccess(this);
          this.loadRenderers();
       } else {
-         this.clearRenderInfos();
          if (this.viewFrustum != null) {
             this.viewFrustum.deleteGlResources();
          }
@@ -530,6 +529,14 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       this.chunksToUpdate.clear();
       this.chunksToUpdateForced.clear();
       this.chunksToResortTransparency.clear();
+      this.clearRenderInfos();
+      this.renderInfosNormal.clear();
+      this.renderInfosEntitiesNormal.clear();
+      this.renderInfosTileEntitiesNormal.clear();
+      this.renderInfosShadow.clear();
+      this.renderInfosEntitiesShadow.clear();
+      this.renderInfosTileEntitiesShadow.clear();
+      this.visibilityDeque.clear();
       this.mainTerrainLayers.clear();
       this.shadowTerrainLayers.clear();
       this.renderDispatcher.stopChunkUpdates();
@@ -539,6 +546,11 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       this.chunksToUpdate.remove(chunk);
       this.chunksToUpdateForced.remove(chunk);
       this.chunksToResortTransparency.remove(chunk);
+   }
+
+   public void invalidateTerrainLayers() {
+      this.mainTerrainLayers.invalidate();
+      this.shadowTerrainLayers.invalidate();
    }
 
    void compactVboRegions() {
@@ -897,11 +909,11 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       RenderChunk renderChunkPlayer = this.viewFrustum
          .getRenderChunk(new BlockPos(viewEntity.posX, viewEntity.posY, viewEntity.posZ));
       if (Shaders.isShadowPass) {
-         this.shadowTerrainLayers.invalidate();
          this.renderInfos = this.renderInfosShadow;
          this.renderInfosEntities = this.renderInfosEntitiesShadow;
          this.renderInfosTileEntities = this.renderInfosTileEntitiesShadow;
          if (!flag && this.displayListEntitiesDirty) {
+            this.shadowTerrainLayers.invalidate();
             this.clearRenderInfos();
             if (renderChunkPlayer != null && renderChunkPlayer.getPosition().getY() > maxChunkY) {
                this.renderInfosEntities.add(renderChunkPlayer.getRenderInfo());
@@ -930,7 +942,6 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
             }
          }
       } else {
-         this.mainTerrainLayers.invalidate();
          this.renderInfos = this.renderInfosNormal;
          this.renderInfosEntities = this.renderInfosEntitiesNormal;
          this.renderInfosTileEntities = this.renderInfosTileEntitiesNormal;
@@ -938,6 +949,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
       if (!flag && this.displayListEntitiesDirty && !Shaders.isShadowPass) {
          this.displayListEntitiesDirty = false;
+         this.mainTerrainLayers.invalidate();
          this.clearRenderInfos();
          this.visibilityDeque.clear();
          Deque queue = this.visibilityDeque;
@@ -2937,7 +2949,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
    private static final class TerrainLayers {
       private final List<List<RenderChunk>> layers = new ArrayList<>();
-      private boolean valid;
+      private List<ContainerLocalRenderInformation> source;
 
       private TerrainLayers() {
          for (EnumWorldBlockLayer layer : RenderChunk.ENUM_WORLD_BLOCK_LAYERS) {
@@ -2946,7 +2958,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       }
 
       private List<RenderChunk> get(List<ContainerLocalRenderInformation> visible, EnumWorldBlockLayer layer) {
-         if (!this.valid) {
+         if (this.source != visible) {
             this.clear();
             for (ContainerLocalRenderInformation info : visible) {
                RenderChunk chunk = info.renderChunk;
@@ -2957,13 +2969,13 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
                }
             }
             Collections.reverse(this.layers.get(EnumWorldBlockLayer.TRANSLUCENT.ordinal()));
-            this.valid = true;
+            this.source = visible;
          }
          return this.layers.get(layer.ordinal());
       }
 
       private void invalidate() {
-         this.valid = false;
+         this.source = null;
       }
 
       private void clear() {

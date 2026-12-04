@@ -354,7 +354,11 @@ public class RenderChunk {
       this.lockCompiledChunk.lock();
 
       try {
+         int previousMask = this.compiledChunk.getLayerMask();
          this.compiledChunk = compiledChunkIn;
+         if (previousMask != compiledChunkIn.getLayerMask()) {
+            this.renderGlobal.invalidateTerrainLayers();
+         }
       } finally {
          this.lockCompiledChunk.unlock();
       }
@@ -362,7 +366,7 @@ public class RenderChunk {
 
    public void stopCompileTask() {
       this.finishCompileTask();
-      this.compiledChunk = CompiledChunk.DUMMY;
+      this.setCompiledChunk(CompiledChunk.DUMMY);
    }
 
    public void deleteGlResources() {
