@@ -1,5 +1,7 @@
 package net.minecraft.client.gui;
 
+import cn.hanabi.event.GameEvents;
+
 import java.io.IOException;
 import java.util.List;
 import net.minecraft.client.resources.I18n;
@@ -42,9 +44,15 @@ public class GuiDisconnected extends GuiScreen
      */
     public void updateScreen()
     {
-        if (previousServer == null || !mc.getHanabi().features().actions.reconnect.isEnabled()) return;
-        if (++elapsed >= mc.getHanabi().features().actions.reconnect.value() * 20)
+        if (previousServer == null) return;
+        int delay = this.reconnectDelay();
+        if (delay >= 0 && ++elapsed >= delay * 20)
             mc.displayGuiScreen(new net.minecraft.client.multiplayer.GuiConnecting(parentScreen, mc, previousServer));
+    }
+
+    private int reconnectDelay()
+    {
+        return this.mc.getHanabi().events().game.reconnectDelay.post(new GameEvents.ReconnectDelay()).seconds;
     }
 
     public void initGui()
@@ -84,8 +92,9 @@ public class GuiDisconnected extends GuiScreen
             }
         }
 
-        if (previousServer != null && mc.getHanabi().features().actions.reconnect.isEnabled()) {
-            int seconds = Math.max(0, mc.getHanabi().features().actions.reconnect.value() - elapsed / 20);
+        int delay = previousServer == null ? -1 : this.reconnectDelay();
+        if (delay >= 0) {
+            int seconds = Math.max(0, delay - elapsed / 20);
             drawCenteredString(fontRendererObj, I18n.format("hanabi.reconnect", seconds), width / 2, height / 2 + field_175353_i / 2 + 36, 0xffc8d8e0);
         }
         super.drawScreen(mouseX, mouseY, partialTicks);

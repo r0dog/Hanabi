@@ -1,5 +1,7 @@
 package net.minecraft.client.renderer;
 
+import cn.hanabi.event.RenderEvents;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
@@ -52,7 +54,8 @@ public class ItemRenderer {
       if (heldStack != null) {
          if (transform == TransformType.THIRD_PERSON && entityIn == this.mc.thePlayer
                && !(heldStack.getItem() instanceof net.minecraft.item.ItemBow && this.mc.thePlayer.isUsingItem())
-               && this.mc.getHanabi().knives().display(heldStack, "thirdperson_righthand")) return;
+               && this.mc.getHanabi().events().render.item.post(new RenderEvents.ItemRender(
+                   this.mc, heldStack, RenderEvents.ItemRender.View.THIRD_PERSON, 0, 0)).isCancelled()) return;
          Item item = heldStack.getItem();
          Block block = Block.getBlockFromItem(item);
          GlStateManager.pushMatrix();
@@ -232,9 +235,10 @@ public class ItemRenderer {
    }
 
    private void transformFirstPersonItem(float equipProgress, float swingProgress) {
-      cn.hanabi.module.MenuAnimations animation = this.mc.getHanabi().animations();
-      equipProgress = animation.handProgress(equipProgress);
-      swingProgress = animation.handProgress(swingProgress);
+      RenderEvents.HandTransform transform = this.mc.getHanabi().events().render.handTransform.post(
+         new RenderEvents.HandTransform(equipProgress, swingProgress));
+      equipProgress = transform.equipProgress;
+      swingProgress = transform.swingProgress;
       GlStateManager.translate(0.56F, -0.52F, -0.71999997F);
       GlStateManager.translate(0.0F, equipProgress * -0.6F, 0.0F);
       GlStateManager.rotate(45.0F, 0.0F, 1.0F, 0.0F);
@@ -288,8 +292,9 @@ public class ItemRenderer {
          this.rotateWithPlayerRotations((EntityPlayerSP)abstractclientplayer, partialTicks);
          GlStateManager.enableRescaleNormal();
          GlStateManager.pushMatrix();
-         boolean knifeDrawn = this.mc.getHanabi().knives().firstPerson(this.mc, this.itemToRender, partialTicks, f);
-         if (this.itemToRender != null && !knifeDrawn) {
+         boolean customItemDrawn = this.mc.getHanabi().events().render.item.post(new RenderEvents.ItemRender(
+            this.mc, this.itemToRender, RenderEvents.ItemRender.View.FIRST_PERSON, partialTicks, f)).isCancelled();
+         if (this.itemToRender != null && !customItemDrawn) {
             if (this.itemToRender.getItem() instanceof ItemMap) {
                this.renderItemMap(abstractclientplayer, f2, f, f1);
             } else if (abstractclientplayer.getItemInUseCount() > 0) {
@@ -317,7 +322,7 @@ public class ItemRenderer {
             }
 
             this.renderItem(abstractclientplayer, this.itemToRender, TransformType.FIRST_PERSON);
-         } else if (!knifeDrawn && !abstractclientplayer.isInvisible()) {
+         } else if (!customItemDrawn && !abstractclientplayer.isInvisible()) {
             this.renderPlayerArm(abstractclientplayer, f, f1);
          }
 

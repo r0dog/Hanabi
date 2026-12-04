@@ -1,5 +1,7 @@
 package net.minecraft.client.gui;
 
+import cn.hanabi.event.GameEvents;
+
 import java.io.IOException;
 import net.minecraft.client.multiplayer.WorldClient;
 import net.minecraft.client.renderer.GlStateManager;
@@ -136,7 +138,7 @@ public class GuiGameOver extends GuiScreen implements GuiYesNoCallback
     {
         super.updateScreen();
         ++this.enableButtonsTimer;
-        this.mc.getHanabi().features().actions.deathScreen(this.mc, this.enableButtonsTimer);
+        this.mc.getHanabi().events().game.deathScreenTick.post(new GameEvents.DeathScreenTick(this.mc, this.enableButtonsTimer));
 
         if (this.enableButtonsTimer == 20)
         {

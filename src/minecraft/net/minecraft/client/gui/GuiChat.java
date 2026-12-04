@@ -1,7 +1,7 @@
 package net.minecraft.client.gui;
 
-import cn.hanabi.Hanabi;
-import cn.hanabi.command.ClientCommands;
+import cn.hanabi.event.GameEvents;
+
 import cn.hanabi.ui.ChatCommandPreview;
 import com.google.common.collect.Lists;
 import java.io.IOException;
@@ -157,13 +157,8 @@ public class GuiChat extends GuiScreen
     }
 
     protected boolean submitClientCommand(String text, boolean close) {
-        ClientCommands commands = this.mc.getHanabi().commands();
-        if (!commands.matches(text)) return false;
-        this.mc.ingameGUI.getChatGUI().addToSentMessages(text);
-        if (close) this.closeChat();
-        commands.execute(text, reply -> this.mc.ingameGUI.getChatGUI().printChatMessage(
-                new ChatComponentText("[" + Hanabi.NAME + "] ").appendSibling(reply)));
-        return true;
+        return this.mc.getHanabi().events().game.chatSubmit.post(
+            new GameEvents.ChatSubmit(this.mc, text, close ? this::closeChat : null)).isCancelled();
     }
 
     /**

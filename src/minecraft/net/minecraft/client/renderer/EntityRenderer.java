@@ -1,5 +1,8 @@
 package net.minecraft.client.renderer;
 
+import cn.hanabi.event.InputEvents;
+import cn.hanabi.event.RenderEvents;
+
 import com.google.common.base.Predicate;
 import com.google.common.base.Predicates;
 import com.google.gson.JsonSyntaxException;
@@ -372,11 +375,9 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          this.mc.pointedEntity = null;
          double d0 = (double)this.mc.playerController.getBlockReachDistance();
          Vec3 vec3 = entity.getPositionEyes(partialTicks);
-         cn.hanabi.features.Features features = this.mc.getHanabi().features();
-         boolean independentView = entity == this.mc.thePlayer && features.viewRotation.active();
-         Vec3 vec31 = independentView
-            ? cn.hanabi.features.ActionRotation.direction(features.display.yaw(entity.rotationYaw), features.display.pitch(entity.rotationPitch))
-            : entity.getLook(partialTicks);
+         Vec3 direction = this.mc.getHanabi().events().input.targeting.post(new InputEvents.Targeting(this.mc, entity)).direction;
+         boolean independentView = direction != null;
+         Vec3 vec31 = independentView ? direction : entity.getLook(partialTicks);
          this.mc.objectMouseOver = independentView
             ? this.mc.theWorld.rayTraceBlocks(vec3, vec3.addVector(vec31.xCoord * d0, vec31.yCoord * d0, vec31.zCoord * d0), false, false, true)
             : entity.rayTrace(d0, partialTicks);
@@ -483,16 +484,12 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          Entity entity = this.mc.getRenderViewEntity();
          float f = 70.0F;
          if (useFOVSetting) {
-            f = this.mc.gameSettings.fovSetting;
-            if (Config.isDynamicFov()) {
-               float dynamic = this.fovModifierHandPrev + (this.fovModifierHand - this.fovModifierHandPrev) * partialTicks;
-               cn.hanabi.features.Feature stable = this.mc.getHanabi().features().display.noFov;
-               f *= stable.isEnabled() ? 1 + (dynamic - 1) * stable.value() / 100f : dynamic;
-            }
+            boolean dynamic = Config.isDynamicFov();
+            float handMultiplier = dynamic
+               ? this.fovModifierHandPrev + (this.fovModifierHand - this.fovModifierHandPrev) * partialTicks : 1.0F;
+            f = this.mc.getHanabi().events().render.fov.post(new RenderEvents.Fov(
+               this.mc.gameSettings.fovSetting, dynamic, handMultiplier)).value;
          }
-
-         if (useFOVSetting && this.mc.getHanabi().features().display.zoom.isEnabled())
-            f /= this.mc.getHanabi().features().display.zoom.value();
 
          boolean zoomActive = false;
          if (this.mc.currentScreen == null) {
@@ -592,7 +589,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             GlStateManager.rotate(entity.prevRotationPitch + (entity.rotationPitch - entity.prevRotationPitch) * partialTicks, -1.0F, 0.0F, 0.0F);
          }
       } else if (this.mc.gameSettings.thirdPersonView > 0) {
-         double d3 = this.mc.getHanabi().features().display.camera.isEnabled() ? this.mc.getHanabi().features().display.camera.value() : (double)(this.thirdPersonDistanceTemp + (this.thirdPersonDistance - this.thirdPersonDistanceTemp) * partialTicks);
+         double distance = this.thirdPersonDistanceTemp + (this.thirdPersonDistance - this.thirdPersonDistanceTemp) * partialTicks;
+         double d3 = this.mc.getHanabi().events().render.cameraDistance.post(new RenderEvents.CameraDistance(distance)).value;
          if (this.mc.gameSettings.debugCamEnable) {
             GlStateManager.translate(0.0F, 0.0F, (float)(-d3));
          } else {
@@ -866,8 +864,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             float f = world.getSunBrightness(1.0F);
             float f1 = f * 0.95F + 0.05F;
 
-            cn.hanabi.features.Feature brightness = this.mc.getHanabi().features().display.fullbright;
-            int floor = brightness.isEnabled() ? brightness.value() * 255 / 100 : 0;
+            int floor = MathHelper.clamp_int(
+               this.mc.getHanabi().events().render.lightmap.post(new RenderEvents.Lightmap()).minimumChannel, 0, 255);
             for (int i = 0; i < 256; i++) {
                float f2 = world.provider.getLightBrightnessTable()[i / 16] * f1;
                float f3 = world.provider.getLightBrightnessTable()[i % 16] * (this.torchFlickerX * 0.1F + 1.5F);
@@ -1022,12 +1020,13 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             this.smoothCamPartialTicks = partialTicks;
             f2 = this.smoothCamFilterX * f4;
             f3 = this.smoothCamFilterY * f4;
-            this.mc.getHanabi().features().display.turn(this.mc.thePlayer, f2, f3 * (float)i);
          } else {
             this.smoothCamYaw = 0.0F;
             this.smoothCamPitch = 0.0F;
-            this.mc.getHanabi().features().display.turn(this.mc.thePlayer, f2, f3 * (float)i);
          }
+         InputEvents.Turn turn = new InputEvents.Turn(this.mc.thePlayer, f2, f3 * (float)i);
+         if (!this.mc.getHanabi().events().input.turn.post(turn).isCancelled())
+            this.mc.thePlayer.setAngles(turn.yawDelta, turn.pitchDelta);
       }
 
       this.mc.mcProfiler.endSection();
@@ -1482,8 +1481,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          this.renderCloudsCheck(renderglobal, partialTicks, pass);
       }
 
-      if (!Shaders.isShadowPass) {
-         this.mc.getHanabi().features().overlays.draw(this.mc, partialTicks);
+      if (!Shaders.isShadowPass && this.mc.getHanabi().events().worldRender.hasListeners()) {
+         this.mc.getHanabi().events().worldRender.post(new cn.hanabi.event.ClientEvents.WorldRender(this.mc, partialTicks, pass));
       }
       this.mc.mcProfiler.endStartSection("hand");
       if (this.renderHand && !Shaders.isShadowPass) {

@@ -1,5 +1,7 @@
 package net.minecraft.client.entity;
 
+import cn.hanabi.event.InputEvents;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.MovingSoundMinecartRiding;
 import net.minecraft.client.audio.PositionedSoundRecord;
@@ -179,9 +181,9 @@ public class EntityPlayerSP extends AbstractClientPlayer
             }
             else
             {
-                this.mc.getHanabi().features().viewRotation.beforeWalkingUpdate(this);
+                this.mc.getHanabi().events().beforeWalkingUpdate.post(this);
                 this.onUpdateWalkingPlayer();
-                this.mc.getHanabi().features().viewRotation.movementSent(this);
+                this.mc.getHanabi().events().afterWalkingUpdate.post(this);
             }
         }
     }
@@ -299,6 +301,16 @@ public class EntityPlayerSP extends AbstractClientPlayer
     public void sendChatMessage(String message)
     {
         this.sendQueue.addToSendQueue(new C01PacketChatMessage(message));
+    }
+
+    public boolean shouldGuardEdge()
+    {
+        return this.movementCheck(InputEvents.MovementCheck.Kind.EDGE_GUARD);
+    }
+
+    private boolean movementCheck(InputEvents.MovementCheck.Kind kind)
+    {
+        return this.mc.getHanabi().events().input.movementCheck.post(new InputEvents.MovementCheck(this.mc, this, kind)).enabled;
     }
 
     /**
@@ -708,7 +720,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
 
     protected boolean isCurrentViewEntity()
     {
-        return this.mc.getRenderViewEntity() == this || this.mc.getHanabi().features().display.freecam.isEnabled();
+        return this.mc.getRenderViewEntity() == this || this.movementCheck(InputEvents.MovementCheck.Kind.UPDATE_AS_VIEW_PLAYER);
     }
 
     /**
@@ -787,7 +799,8 @@ public class EntityPlayerSP extends AbstractClientPlayer
         float f = 0.8F;
         boolean flag2 = this.sprintForwardInput >= f;
         this.movementInput.updatePlayerMoveState();
-        this.sprintForwardInput = this.mc.getHanabi().features().actions.move(this.mc, this.movementInput);
+        this.sprintForwardInput = this.mc.getHanabi().events().input.move.post(
+            new InputEvents.Move(this.mc, this.movementInput)).sprintForward;
 
         cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
         if (this.isUsingItem() && !this.isRiding() && (rules == null || !rules.fullUseSpeed(this)))
@@ -816,7 +829,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
             }
         }
 
-        if (!this.isSprinting() && this.sprintForwardInput >= f && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness) && (this.mc.gameSettings.keyBindSprint.isKeyDown() || this.mc.getHanabi().features().actions.wantsSprint(this.mc)))
+        if (!this.isSprinting() && this.sprintForwardInput >= f && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness) && (this.mc.gameSettings.keyBindSprint.isKeyDown() || this.movementCheck(InputEvents.MovementCheck.Kind.SPRINT)))
         {
             this.setSprinting(true);
         }

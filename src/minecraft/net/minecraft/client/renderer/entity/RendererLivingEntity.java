@@ -1,5 +1,7 @@
 package net.minecraft.client.renderer.entity;
 
+import cn.hanabi.event.RenderEvents;
+
 import com.google.common.collect.Lists;
 import java.nio.Buffer;
 import java.nio.FloatBuffer;
@@ -292,16 +294,17 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    protected boolean setBrightness(T entitylivingbaseIn, float partialTicks, boolean combineTextures) {
       float f = entitylivingbaseIn.getBrightness(partialTicks);
       int i = this.getColorMultiplier(entitylivingbaseIn, f, partialTicks);
-      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
-      if (view != null && view.chams.isEnabled()) i = view.chams.argb();
-      boolean flag = (i >> 24 & 0xFF) > 0;
       boolean flag1 = entitylivingbaseIn.hurtTime > 0 || entitylivingbaseIn.deathTime > 0;
-      if (flag1 && view != null && view.hitColor.isEnabled()) {
-         int tint = view.hitColor.argb();
-         i = (255 - (tint >>> 24)) << 24 | (tint & 0xffffff);
-         flag = true;
-         flag1 = false;
+      boolean forceOverlay = false;
+      Minecraft client = Minecraft.getMinecraft();
+      if (client != null && client.getHanabi() != null) {
+         RenderEvents.EntityTint tint = client.getHanabi().events().render.entityTint.post(
+            new RenderEvents.EntityTint(entitylivingbaseIn, i, flag1));
+         i = tint.color;
+         flag1 = tint.damageFlash;
+         forceOverlay = tint.forceOverlay;
       }
+      boolean flag = forceOverlay || (i >> 24 & 0xFF) > 0;
       if (!flag && !flag1) {
          return false;
       } else if (!flag && !combineTextures) {

@@ -1,5 +1,7 @@
 package net.minecraft.client.network;
 
+import cn.hanabi.event.GameEvents;
+
 import com.google.common.collect.Maps;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
@@ -713,7 +715,7 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
             f += entityplayer.rotationYaw;
         }
 
-        this.gameController.getHanabi().features().viewRotation.release();
+        this.gameController.getHanabi().events().game.beforePositionCorrection.post(this.gameController);
         entityplayer.setPositionAndRotation(d0, d1, d2, f, f1);
         this.netManager.sendPacket(new C03PacketPlayer.C06PacketPlayerPosLook(entityplayer.posX, entityplayer.getEntityBoundingBox().minY, entityplayer.posZ, entityplayer.rotationYaw, entityplayer.rotationPitch, false));
 
@@ -851,7 +853,8 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
     public void handleChat(S02PacketChat packetIn)
     {
         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.gameController);
-        this.gameController.getHanabi().features().actions.serverMessage(this.gameController, packetIn.getChatComponent().getUnformattedText());
+        this.gameController.getHanabi().events().game.serverMessage.post(new GameEvents.ServerMessage(
+            this.gameController, packetIn.getChatComponent().getUnformattedText()));
 
         if (packetIn.getType() == 2)
         {
@@ -1038,7 +1041,8 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
             else
             {
                 entity.handleStatusUpdate(packetIn.getOpCode());
-                if (packetIn.getOpCode() == 2) this.gameController.getHanabi().knives().hurt(entity);
+                if (packetIn.getOpCode() == 2)
+                    this.gameController.getHanabi().events().game.entityHurt.post(entity);
             }
         }
     }

@@ -1,5 +1,7 @@
 package net.minecraft.client.gui;
 
+import cn.hanabi.event.RenderEvents;
+
 import com.google.common.base.Predicate;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
@@ -91,13 +93,17 @@ public class GuiIngame extends Gui {
       this.titleFadeOut = 20;
    }
 
+   private boolean allowHudElement(RenderEvents.HudElement.Element element, int x, int y) {
+      return !this.mc.getHanabi().events().render.hudElement.post(new RenderEvents.HudElement(element, x, y)).isCancelled();
+   }
+
    public void renderGameOverlay(float partialTicks) {
       ScaledResolution scaledresolution = new ScaledResolution(this.mc);
       int i = scaledresolution.getScaledWidth();
       int j = scaledresolution.getScaledHeight();
       this.mc.entityRenderer.setupOverlayRendering();
       GlStateManager.enableBlend();
-      if (Config.isVignetteEnabled() && !(this.mc.getHanabi().features().display.noRender.isEnabled() && this.mc.getHanabi().features().display.vignette.get())) {
+      if (Config.isVignetteEnabled() && this.allowHudElement(RenderEvents.HudElement.Element.VIGNETTE, 0, 0)) {
          this.renderVignette(this.mc.thePlayer.getBrightness(partialTicks), scaledresolution);
       } else {
          GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -105,14 +111,14 @@ public class GuiIngame extends Gui {
 
       ItemStack itemstack = this.mc.thePlayer.inventory.armorItemInSlot(3);
       if (this.mc.gameSettings.thirdPersonView == 0 && itemstack != null && itemstack.getItem() == Item.getItemFromBlock(Blocks.pumpkin)) {
-         if (!(this.mc.getHanabi().features().display.noRender.isEnabled() && this.mc.getHanabi().features().display.pumpkin.get())) this.renderPumpkinOverlay(scaledresolution);
+         if (this.allowHudElement(RenderEvents.HudElement.Element.PUMPKIN, 0, 0)) this.renderPumpkinOverlay(scaledresolution);
       }
 
       if (!this.mc.thePlayer.isPotionActive(Potion.confusion)) {
          float f = this.mc.thePlayer.prevTimeInPortal
             + (this.mc.thePlayer.timeInPortal - this.mc.thePlayer.prevTimeInPortal) * partialTicks;
          if (f > 0.0F) {
-            if (!(this.mc.getHanabi().features().display.noRender.isEnabled() && this.mc.getHanabi().features().display.portal.get())) this.renderPortal(f, scaledresolution);
+            if (this.allowHudElement(RenderEvents.HudElement.Element.PORTAL, 0, 0)) this.renderPortal(f, scaledresolution);
          }
       }
 
@@ -125,9 +131,7 @@ public class GuiIngame extends Gui {
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
       this.mc.getTextureManager().bindTexture(icons);
       GlStateManager.enableBlend();
-      if (this.showCrosshair() && this.mc.getHanabi().features().display.crosshair.isEnabled()) {
-         this.mc.getHanabi().features().display.drawCrosshair(i / 2, j / 2);
-      } else if (this.showCrosshair()) {
+      if (this.showCrosshair() && this.allowHudElement(RenderEvents.HudElement.Element.CROSSHAIR, i / 2, j / 2)) {
          GlStateManager.tryBlendFuncSeparate(775, 769, 1, 0);
          GlStateManager.enableAlpha();
          this.drawTexturedModalRect(i / 2 - 7, j / 2 - 7, 0, 0, 16, 16);
@@ -183,8 +187,7 @@ public class GuiIngame extends Gui {
       if (this.mc.gameSettings.showDebugInfo) {
          this.overlayDebug.renderDebugInfo(scaledresolution);
       } else {
-         this.mc.getHanabi().features().display.hud(this.mc);
-         this.mc.getHanabi().features().overlays.hud(this.mc);
+         this.mc.getHanabi().events().hudRender.post(this.mc);
       }
 
       if (this.recordPlayingUpFor > 0) {
@@ -265,11 +268,8 @@ public class GuiIngame extends Gui {
       if (!this.mc.gameSettings.showDebugInfo) {
          int rightLimit = sidebar == null ? j - 3 : Math.min(j - 3, sidebar.y - 3);
          int top = this.mc.guiAchievement.occupiesTopRight() ? 36 : this.mc.isDemo() ? 16 : 0;
-         float noticeBottom = this.mc.getHanabi().notifications.draw(this.mc, scaledresolution, top, rightLimit);
-         this.mc.getHanabi().hud.draw(this.mc, scaledresolution, noticeBottom, rightLimit, sidebar);
-         this.mc.getHanabi().modules().renderHud(this.mc);
-         if (!(this.mc.currentScreen instanceof cn.hanabi.ui.ClickGui))
-            this.mc.getHanabi().notifications.drawFeedback(this.mc, i, j);
+         this.mc.getHanabi().events().render.hudPanels.post(new RenderEvents.HudPanels(
+            this.mc, scaledresolution, top, rightLimit, sidebar));
       }
 
       GlStateManager.enableBlend();
@@ -454,7 +454,7 @@ public class GuiIngame extends Gui {
             return p_apply_1_.getPlayerName() != null && !p_apply_1_.getPlayerName().startsWith("#");
          }
       }));
-      int limit = this.mc.getHanabi().features().display.scoreboard.isEnabled() ? this.mc.getHanabi().features().display.scoreboard.value() : 15;
+      int limit = Math.max(0, this.mc.getHanabi().events().render.scoreboard.post(new RenderEvents.Scoreboard()).maxRows);
       if (list.size() > limit) {
          collection = Lists.newArrayList(Iterables.skip(list, list.size() - limit));
       } else {

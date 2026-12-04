@@ -1,5 +1,8 @@
 package net.minecraft.client.gui;
 
+import cn.hanabi.event.GameEvents;
+import cn.hanabi.event.InputEvents;
+
 import cn.hanabi.platform.Keyboard;
 import cn.hanabi.ui.HanabiMainMenu;
 import java.io.IOException;
@@ -74,11 +77,9 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    public void handleKeyboardInput() throws IOException {
-      if (this.mc.getHanabi().clickGui().keybind.matches(Keyboard.getEventKey())) {
-         if (Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent())
-            this.mc.getHanabi().clickGui().open(this.mc, this);
-         return;
-      }
+      InputEvents.MainMenuKey event = new InputEvents.MainMenuKey(
+         this.mc, this, Keyboard.getEventKey(), Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent());
+      if (this.mc.getHanabi().events().input.mainMenuKey.post(event).isCancelled()) return;
       super.handleKeyboardInput();
    }
 
@@ -116,7 +117,8 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    protected void actionPerformed(GuiButton button) throws IOException {
-      if (button.id == HanabiMainMenu.MODULES) this.mc.getHanabi().clickGui().open(this.mc, this);
+      if (button.id == HanabiMainMenu.MODULES)
+         this.mc.getHanabi().events().game.moduleMenuRequested.post(new GameEvents.ModuleMenu(this.mc, this));
 
       if (button.id == 0) {
          this.mc.displayGuiScreen(new GuiOptions(this, this.mc.gameSettings));

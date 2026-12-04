@@ -1,6 +1,8 @@
 package net.minecraft.client;
 
 import cn.hanabi.Hanabi;
+import cn.hanabi.event.ClientEvents;
+import cn.hanabi.event.InputEvents;
 import cn.hanabi.ui.StartupScreen;
 import cn.hanabi.ui.StartupScreen.Stage;
 import cn.hanabi.ui.UiTransition;
@@ -866,7 +868,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     public void displayGuiScreen(GuiScreen guiScreenIn)
     {
-        if (guiScreenIn != null && this.hanabi != null) this.hanabi.features().viewRotation.release();
+        if (guiScreenIn != null && this.hanabi != null) this.hanabi.events().game.screenOpening.post(this);
         if (this.hanabi != null && this.currentScreen != guiScreenIn &&
                 (this.currentScreen instanceof GuiMainMenu || this.currentScreen instanceof ClickGui ||
                  guiScreenIn instanceof ClickGui || (guiScreenIn instanceof GuiMainMenu && this.currentScreen != null)))
@@ -1380,9 +1382,14 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
     }
 
+    private boolean allowInteraction(InputEvents.Interaction.Action action)
+    {
+        return !this.hanabi.events().input.interaction.post(new InputEvents.Interaction(this, action)).isCancelled();
+    }
+
     private void sendClickBlockToController(boolean leftClick)
     {
-        if (this.hanabi.features().display.freecam.isEnabled()) return;
+        if (!this.allowInteraction(InputEvents.Interaction.Action.CONTINUE_BREAKING)) return;
         if (!leftClick)
         {
             this.leftClickCounter = 0;
@@ -1399,10 +1406,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                     this.effectRenderer.addBlockHitEffects(blockpos, this.objectMouseOver.sideHit);
                     int previousSwing = this.thePlayer.swingProgressInt;
                     this.thePlayer.swingItem();
-                    if (previousSwing != -1 && this.thePlayer.swingProgressInt == -1) this.hanabi.knives().swing(this, null);
+                    if (previousSwing != -1 && this.thePlayer.swingProgressInt == -1) this.hanabi.events().input.swing.post(new InputEvents.Swing(this, null));
                 }
             }
-            else if (!this.hanabi.features().building.isMining())
+            else if (this.allowInteraction(InputEvents.Interaction.Action.RESET_BREAKING))
             {
                 this.playerController.resetBlockRemoving();
             }
@@ -1411,12 +1418,12 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
     private void clickMouse()
     {
-        this.hanabi.features().viewRotation.release();
-        if (this.hanabi.features().display.freecam.isEnabled()) return;
+        if (!this.allowInteraction(InputEvents.Interaction.Action.ATTACK)) return;
         if (this.leftClickCounter <= 0)
         {
             this.thePlayer.swingItem();
-            this.hanabi.knives().swing(this, this.objectMouseOver == null ? null : this.objectMouseOver.entityHit);
+            this.hanabi.events().input.swing.post(new InputEvents.Swing(
+                this, this.objectMouseOver == null ? null : this.objectMouseOver.entityHit));
 
             if (this.objectMouseOver == null)
             {
@@ -1462,8 +1469,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     private void rightClickMouse()
     {
-        this.hanabi.features().viewRotation.release();
-        if (this.hanabi.features().display.freecam.isEnabled()) return;
+        if (!this.allowInteraction(InputEvents.Interaction.Action.USE)) return;
         if (!this.playerController.getIsHittingBlock())
         {
             cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this.thePlayer);
@@ -1699,8 +1705,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                 int i = Mouse.getEventButton();
                 if (i >= 0 && this.currentScreen == null && Mouse.getEventButtonState())
                 {
-                    this.hanabi.modules().onKeyPress(i - 100);
-                    if (this.currentScreen != null || this.hanabi.knives().onKeyPress(this, i - 100)) continue;
+                    if (this.hanabi.events().input.keyPress.post(new InputEvents.KeyPress(this, i - 100)).isCancelled())
+                        continue;
                 }
                 KeyBinding.setKeyBindState(i - 100, Mouse.getEventButtonState());
 
@@ -1779,8 +1785,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                 }
                 if (this.currentScreen == null && Keyboard.getEventKeyState() && !Keyboard.isRepeatEvent())
                 {
-                    this.getHanabi().modules().onKeyPress(k);
-                    if (this.currentScreen != null || this.hanabi.knives().onKeyPress(this, k)) continue;
+                    if (this.hanabi.events().input.keyPress.post(new InputEvents.KeyPress(this, k)).isCancelled())
+                        continue;
                 }
                 KeyBinding.setKeyBindState(k, Keyboard.getEventKeyState());
 
@@ -2000,8 +2006,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
             if (this.thePlayer.isUsingItem())
             {
-                if (!this.gameSettings.keyBindUseItem.isKeyDown() && !this.hanabi.features().inventory.holdingUse(this)
-                        && !this.hanabi.features().actions.holdingBlock(this))
+                if (!this.gameSettings.keyBindUseItem.isKeyDown()
+                        && this.allowInteraction(InputEvents.Interaction.Action.RELEASE_USE))
                 {
                     this.playerController.onStoppedUsingItem(this.thePlayer);
                 }
@@ -2048,9 +2054,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
 
         if (this.hanabi != null) {
-            this.hanabi.notifications.tick(this);
-            this.hanabi.features().tick(this);
-            this.hanabi.knives().tick(this);
+            this.hanabi.events().afterInput.post(this);
         }
 
         if (this.theWorld != null)
@@ -2237,6 +2241,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     public void loadWorld(WorldClient worldClientIn, String loadingMessage)
     {
+        WorldClient previousWorld = this.theWorld;
         if (worldClientIn == null)
         {
             NetHandlerPlayClient nethandlerplayclient = this.getNetHandler();
@@ -2308,6 +2313,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
 
         this.systemTime = 0L;
+
+        if (previousWorld != worldClientIn && this.hanabi != null && this.hanabi.events().worldChanged.hasListeners())
+        {
+            this.hanabi.events().worldChanged.post(new ClientEvents.WorldChange(this, previousWorld, worldClientIn));
+        }
     }
 
     public void setDimensionAndSpawnPlayer(int dimension)
@@ -2381,7 +2391,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     private void middleClickMouse()
     {
-        if (this.hanabi.features().display.freecam.isEnabled()) return;
+        if (!this.allowInteraction(InputEvents.Interaction.Action.PICK)) return;
         if (this.objectMouseOver != null)
         {
             boolean flag = this.thePlayer.capabilities.isCreativeMode;

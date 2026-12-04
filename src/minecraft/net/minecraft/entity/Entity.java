@@ -624,7 +624,7 @@ public abstract class Entity implements ICommandSender
             double d4 = y;
             double d5 = z;
             boolean flag = this.onGround && this instanceof EntityPlayer && (this.isSneaking() ||
-                    (this instanceof net.minecraft.client.entity.EntityPlayerSP && cn.hanabi.features.Features.current().actions.guardsEdge((EntityPlayer)this)));
+                    (this instanceof net.minecraft.client.entity.EntityPlayerSP && ((net.minecraft.client.entity.EntityPlayerSP)this).shouldGuardEdge()));
 
             if (flag)
             {

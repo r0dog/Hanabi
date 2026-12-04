@@ -1,5 +1,7 @@
 package net.minecraft.client.renderer;
 
+import cn.hanabi.event.RenderEvents;
+
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -2264,8 +2266,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       if (execute == 0 && movingObjectPositionIn.typeOfHit == MovingObjectType.BLOCK) {
          GlStateManager.enableBlend();
          GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-         cn.hanabi.features.Feature outline = this.mc.getHanabi().features().display.blockOverlay;
-         int color = outline.isEnabled() ? outline.argb() : 0x66000000;
+         BlockPos blockpos = movingObjectPositionIn.getBlockPos();
+         int color = this.mc.getHanabi().events().render.blockOutline.post(new RenderEvents.BlockOutline(blockpos)).argb;
          GlStateManager.color(((color >> 16)&255)/255f, ((color >> 8)&255)/255f, (color&255)/255f, (color >>> 24)/255f);
          GL11.glLineWidth(2.0F);
          GlStateManager.disableTexture2D();
@@ -2275,7 +2277,6 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
          GlStateManager.depthMask(false);
          float f = 0.002F;
-         BlockPos blockpos = movingObjectPositionIn.getBlockPos();
          Block block = this.theWorld.getBlockState(blockpos).getBlock();
          if (block.getMaterial() != Material.air && this.theWorld.getWorldBorder().contains(blockpos)) {
             block.setBlockBoundsBasedOnState(this.theWorld, blockpos);
