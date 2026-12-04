@@ -507,7 +507,11 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
 
         if (entity != null)
         {
-            entity.setVelocity((double)packetIn.getMotionX() / 8000.0D, (double)packetIn.getMotionY() / 8000.0D, (double)packetIn.getMotionZ() / 8000.0D);
+            double scale = entity == this.gameController.thePlayer
+                ? cn.hanabi.features.LocalRules.incomingVelocityScale(this.gameController) : 1.0;
+            if (scale != 0)
+                entity.setVelocity(scale * packetIn.getMotionX() / 8000.0, scale * packetIn.getMotionY() / 8000.0,
+                    scale * packetIn.getMotionZ() / 8000.0);
         }
     }
 
@@ -817,6 +821,16 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
 
     public void addToSendQueue(Packet p_147297_1_)
     {
+        GameEvents.PacketOut event = new GameEvents.PacketOut(p_147297_1_);
+        this.gameController.getHanabi().events().game.packetSend.post(event);
+        if (event.isCancelled())
+            return;
+        this.netManager.sendPacket(event.packet);
+    }
+
+    /** Sends a packet without publishing it to the packet-send listeners. */
+    public void sendPacketNoEvent(Packet p_147297_1_)
+    {
         this.netManager.sendPacket(p_147297_1_);
     }
 
@@ -1088,9 +1102,10 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.gameController);
         Explosion explosion = new Explosion(this.gameController.theWorld, (Entity)null, packetIn.getX(), packetIn.getY(), packetIn.getZ(), packetIn.getStrength(), packetIn.getAffectedBlockPositions());
         explosion.doExplosionB(true);
-        this.gameController.thePlayer.motionX += (double)packetIn.func_149149_c();
-        this.gameController.thePlayer.motionY += (double)packetIn.func_149144_d();
-        this.gameController.thePlayer.motionZ += (double)packetIn.func_149147_e();
+        double scale = cn.hanabi.features.LocalRules.incomingVelocityScale(this.gameController);
+        this.gameController.thePlayer.motionX += scale * packetIn.func_149149_c();
+        this.gameController.thePlayer.motionY += scale * packetIn.func_149144_d();
+        this.gameController.thePlayer.motionZ += scale * packetIn.func_149147_e();
     }
 
     /**
@@ -1527,6 +1542,8 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
     public void handleCombatEvent(S42PacketCombatEvent packetIn)
     {
         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.gameController);
+        if (packetIn.eventType == S42PacketCombatEvent.Event.ENTER_COMBAT || packetIn.eventType == S42PacketCombatEvent.Event.END_COMBAT)
+            this.gameController.thePlayer.setServerInCombat(packetIn.eventType == S42PacketCombatEvent.Event.ENTER_COMBAT);
         Entity entity = this.clientWorldController.getEntityByID(packetIn.field_179775_c);
         EntityLivingBase entitylivingbase = entity instanceof EntityLivingBase ? (EntityLivingBase)entity : null;
 

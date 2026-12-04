@@ -19,26 +19,30 @@ final class ModernSettings {
     private EditField input;
     private SettingsEditor picker;
     private GuiSpace pickerSpace;
-    private int offset, sliderX, sliderWidth;
+    private final ScrollMotion choicesScroll = new ScrollMotion();
+    private int choiceOffset, sliderX, sliderWidth;
 
     ModernSettings(ModernClickGui ui) { this.ui = ui; }
     private Minecraft mc() { return Minecraft.getMinecraft(); }
     private void save() { mc().getHanabi().config().save(); }
 
-    List<Setting<?>> hudSettings(ClientModule module) {
+    List<Setting<?>> hudSettings(HudOverlay module) {
         List<Setting<?>> result = new ArrayList<>();
         for (Setting<?> s : module.settings())
-            if (s.visible() && (s instanceof KeybindSetting || s.group().equals("list_filter") ||
+            if (s.visible() && (s == module.hudStyle || s instanceof KeybindSetting || s.group().equals(HudOverlay.LIST) || s.group().equals("list_filter") ||
                     s.group().equals("hidden_categories"))) result.add(s);
         return result;
     }
 
-    void draw(ClientModule module, int left, int top, int right, int rows) {
+    void draw(ClientModule module, int left, int top, int right) {
         List<Setting<?>> visible = new ArrayList<>();
         for (Setting<?> s : module.settings()) if (s.visible()) visible.add(s);
-        ui.settingOffset = ui.clamp(ui.settingOffset, 0, visible.size() - rows);
-        for (int i = 0; i < rows && i + ui.settingOffset < visible.size(); i++)
-            row(visible.get(i + ui.settingOffset), left, top + i * 16, right);
+        int scroll = ui.settingsOffset(visible.size(),16);
+        for (int i=Math.max(0,scroll/16); i<visible.size(); i++) {
+            int y=top+i*16-scroll;
+            if(y-8>=ui.wy+ui.windowHeight-25) break;
+            row(visible.get(i),left,y,right);
+        }
     }
 
     void row(Setting<?> s, int left, int y, int right) {
@@ -47,7 +51,7 @@ final class ModernSettings {
         ui.fit(SettingsEditor.title(s), left, y, 8, x - left - 3, ui.ink());
         if (s instanceof Setting.Option) {
             Setting.Option option = (Setting.Option)s;
-            ui.activeRow = ui.module.id + "." + s.id;
+            ui.activeRow = (ui.editing && ui.selected!=null ? ui.selected.part.name() : ui.module.id) + "." + s.id;
             ui.toggle(right-15,y,option.get(),()->{option.set(!option.get());save();});
         } else if (s instanceof Setting.Slider) {
             Setting.Slider number = (Setting.Slider)s;
@@ -86,7 +90,7 @@ final class ModernSettings {
         if (s instanceof Setting.Mode) {
             mode=(Setting.Mode)s;
             field.setBounds(x,y-5,width,11);
-            offset=Math.max(0,mode.choices.indexOf(mode.get())-3);
+            choicesScroll.seek(13*ui.clamp(mode.choices.indexOf(mode.get())-3,0,mode.choices.size()-8));
             positionMenu();
         } else if(s instanceof KeybindSetting) keys.listen((KeybindSetting)s);
         else if(s instanceof Setting.Text) {
@@ -103,7 +107,6 @@ final class ModernSettings {
 
     private void positionMenu() {
         int rows = Math.min(8,mode.choices.size());
-        offset=ui.clamp(offset,0,mode.choices.size()-rows);
         int h=rows*13+4;
         int y=field.y+field.height+2;
         if(y+h>ui.height)y=field.y-h-2;
@@ -118,13 +121,19 @@ final class ModernSettings {
         }
         positionMenu();
         UiShape.box(menu.x,menu.y,menu.width,menu.height,3,ui.surface(),ui.line(),.65f);
-        for(int i=0;i<Math.min(8,mode.choices.size());i++) {
-            String choice=mode.choices.get(i+offset);
-            int y=menu.y+2+i*13;
-            if(choice.equals(mode.get()) || ui.over(menu.x,y,menu.width,13))
-                ui.box(menu.x+2,y,menu.width-4,13,ui.highlight());
-            ui.fit(SettingsEditor.choice(mode,choice),menu.x+5,y+6,7.5f,menu.width-10,ui.ink());
-        }
+        int viewport = menu.height-4;
+        choiceOffset = choicesScroll.offset(13*mode.choices.size(),viewport);
+        ui.beginClip(menu.x,menu.y+2,menu.width,viewport);
+        try {
+            for(int i=Math.max(0,choiceOffset/13);i<mode.choices.size();i++) {
+                int y=menu.y+2+i*13-choiceOffset;
+                if (y>=menu.y+menu.height-2) break;
+                String choice=mode.choices.get(i);
+                if(choice.equals(mode.get()) || ui.over(menu.x,y,menu.width,13))
+                    ui.box(menu.x+2,y,menu.width-4,13,ui.highlight());
+                ui.fit(SettingsEditor.choice(mode,choice),menu.x+5,y+6,7.5f,menu.width-10,ui.ink());
+            }
+        } finally { ui.endClip(); }
     }
     private int pixel(int value) { return (int)Math.floor(value/pickerSpace.scale); }
 
@@ -137,9 +146,9 @@ final class ModernSettings {
             return true;
         }
         if(mode!=null){
-            int row=y-menu.y-2;
-            if(button==0 && menu.contains(x,y) && row>=0 && row/13<Math.min(8,mode.choices.size())) {
-                mode.set(mode.choices.get(offset+row/13));save();
+            int row=y-menu.y-2+choiceOffset;
+            if(button==0 && menu.contains(x,y) && y>=menu.y+2 && y<menu.y+menu.height-2 && row>=0 && row/13<mode.choices.size()) {
+                mode.set(mode.choices.get(row/13));save();
             }
             mode=null;return true;
         }
@@ -152,9 +161,9 @@ final class ModernSettings {
         slider.set(slider.min+(slider.max-slider.min)*(x-sliderX)/sliderWidth);return true;
     }
     void release(){if(picker!=null)picker.release();if(slider!=null){slider=null;save();}}
-    boolean wheel(int delta){
-        if(mode!=null){offset+=delta;positionMenu();return true;}
-        if(picker!=null){picker.scroll(delta);return true;}
+    boolean wheel(double delta){
+        if(mode!=null){choicesScroll.wheel(delta,18);return true;}
+        if(picker!=null){picker.smoothScroll(delta);return true;}
         return false;
     }
     boolean key(char ch,int code){

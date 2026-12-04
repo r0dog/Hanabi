@@ -25,6 +25,7 @@ final class ItemPicker implements SettingsPage {
     private final List<String> results = new ArrayList<>();
     private int x, y, offset, firstRow;
     private float remainder;
+    private final ScrollMotion smooth = new ScrollMotion();
     private final Animation scroll = new Animation(0);
     private final Map<String, Animation> selection = new java.util.HashMap<>();
     private final Map<String, Animation> hoverMotion = new java.util.HashMap<>();
@@ -57,6 +58,7 @@ final class ItemPicker implements SettingsPage {
         String query = search.text().trim().toLowerCase(Locale.ROOT);
         results.clear();
         offset = 0;
+        smooth.reset();
         for (Map.Entry<String, ItemStack> entry : catalog.entrySet()) {
             if (query.isEmpty() || entry.getKey().contains(query)
                     || entry.getValue().getDisplayName().toLowerCase(Locale.ROOT).contains(query))
@@ -72,6 +74,7 @@ final class ItemPicker implements SettingsPage {
         int dx = mx - x - 16, dy = my - y - 72;
         if (dx < 0 || dy < 0 || dx >= columns * CELL || dy >= visibleRows() * CELL)
             return null;
+        if (dy + remainder < 0) return null;
         int index = firstRow * columns + (int)((dy + remainder) / CELL) * columns + dx / CELL;
         return index < results.size() ? results.get(index) : null;
     }
@@ -84,8 +87,10 @@ final class ItemPicker implements SettingsPage {
         this.y = y;
         ControlStyle style = ControlStyle.of(mc);
         search.draw(space, x + 16, y + 40, width, 22, I18n.format("hanabi.find_item"), mx, my);
-        float row = scroll.toward(mc, offset, 34);
-        firstRow = (int)row;
+        float row = mc.getHanabi().clickGui().modern()
+                ? smooth.offset(((results.size()+columns-1)/columns)*CELL,visibleRows()*CELL)/(float)CELL
+                : scroll.toward(mc, offset, 34);
+        firstRow = Math.max(0,(int)row);
         remainder = (row - firstRow) * CELL;
         int shown = visibleRows();
         int end = Math.min(results.size(), (firstRow + shown + 1) * columns);
@@ -156,6 +161,7 @@ final class ItemPicker implements SettingsPage {
         scroll(delta);
         return previous != offset;
     }
+    public void smoothScroll(double delta) { smooth.wheel(delta,CELL); }
     public void scroll(int delta) {
         offset = Math.max(0, Math.min(maxOffset(), offset + delta));
     }

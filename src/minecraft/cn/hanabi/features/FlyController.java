@@ -10,10 +10,20 @@ final class FlyController {
     private final Feature flight;
     private final Setting.Slider zoomSpeed;
     private boolean vanillaActive, damaged;
+    private int takeoff;
 
     FlyController(Feature flight, Setting.Slider zoomSpeed) {
         this.flight = flight;
         this.zoomSpeed = zoomSpeed;
+    }
+
+    void disabled(Minecraft mc) {
+        if (flight.using("zoomfly") && mc != null && mc.thePlayer != null) {
+            EntityPlayerSP player = mc.thePlayer;
+            player.motionX = player.motionY = player.motionZ = 0;
+        }
+        damaged = false;
+        takeoff = 0;
     }
 
     void tick(Minecraft mc) {
@@ -24,18 +34,24 @@ final class FlyController {
             && !mc.getHanabi().features().display.freecam.isEnabled();
         if (active && flight.using("vanilla")) {
             p.capabilities.isFlying = true;
-            vanillaActive = true;
+            if (!vanillaActive) {
+                vanillaActive = true;
+                p.sendPlayerAbilities();
+            }
         } else if (vanillaActive) {
             p.capabilities.isFlying = false;
+            p.sendPlayerAbilities();
             vanillaActive = false;
         }
         if (!active || !flight.using("zoomfly")) {
             damaged = false;
+            takeoff = 0;
             return;
         }
         if (!damaged && p.onGround && !p.isInWater() && !p.isInLava()) {
             damage(mc, p);
             damaged = true;
+            takeoff = 1;
         }
     }
 
@@ -61,11 +77,17 @@ final class FlyController {
         double cos = Math.cos(radians), sin = Math.sin(radians);
         p.motionX = (strafe * cos - forward * sin) * speed;
         p.motionZ = (forward * cos + strafe * sin) * speed;
-        p.motionY = 0;
-        if (p.movementInput.jump)
+        // Zoom fly lifts off once after the damage burst, then holds altitude like the flat modes.
+        if (takeoff > 0) {
+            p.motionY = .42;
+            takeoff--;
+        } else if (p.movementInput.jump) {
             p.motionY = .4;
-        else if (p.movementInput.sneak)
+        } else if (p.movementInput.sneak) {
             p.motionY = -.4;
+        } else {
+            p.motionY = 0;
+        }
         p.onGround = false;
         p.fallDistance = 0;
         p.moveEntity(p.motionX, p.motionY, p.motionZ);
@@ -73,7 +95,11 @@ final class FlyController {
         return true;
     }
 
-    /** Up/down position packets make the server accumulate fall distance, so zoom fly loses health to launch. */
+    /**
+     * The server accumulates fall distance from downward position deltas, then applies fall damage when a packet
+     * reports {@code onGround}. Alternating up/down jumps nets one 0.0625 chunk per pair, so this builds just over
+     * three blocks and lands one heart of damage to launch zoom fly.
+     */
     private static void damage(Minecraft mc, EntityPlayerSP p) {
         double offset = .0625;
         int steps = (int) Math.ceil(3.25 / offset);

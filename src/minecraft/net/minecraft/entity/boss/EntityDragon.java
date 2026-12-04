@@ -435,7 +435,7 @@ public class EntityDragon extends EntityLiving implements IBossDisplayData, IEnt
                 double d2 = entity.posX - d0;
                 double d3 = entity.posZ - d1;
                 double d4 = d2 * d2 + d3 * d3;
-                entity.addVelocity(d2 / d4 * 4.0D, 0.20000000298023224D, d3 / d4 * 4.0D);
+                cn.hanabi.features.LocalRules.addKnockback(entity, d2 / d4 * 4.0D, 0.20000000298023224D, d3 / d4 * 4.0D);
             }
         }
     }

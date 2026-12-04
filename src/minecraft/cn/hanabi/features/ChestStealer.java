@@ -3,6 +3,8 @@ package cn.hanabi.features;
 import cn.hanabi.module.ItemSetting;
 import cn.hanabi.module.Setting;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Items;
@@ -19,18 +21,30 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
 import net.minecraft.util.MovingObjectPosition;
 
-/** Uses the same shift-click as the chest GUI, with at most one unsettled transfer per window. */
+/** Uses the same shift-click as the chest GUI, in bounded batches, waiting for settlement before continuing. */
 public final class ChestStealer {
     private final Feature feature;
     private final ItemSetting selection;
     private final Setting.Option reverse, closeFinished, onlyChests, includeTools;
-    private final Setting.Slider openingDelay;
+    private final Setting.Slider openingDelay, batchSize;
     private ContainerChest window;
     private boolean recognizedChest;
-    private int delay, pendingSlot = -1, rejectedRevision = -1;
-    private short transaction;
-    private ItemStack before;
-    private ItemStack[] rejected;
+    private static final int MAX_ATTEMPTS = 3, REPLY_TIMEOUT = 40;
+    private int delay, waitTicks, finishDelay;
+    private final Map<Short, Transfer> pending = new HashMap<>();
+    private Transfer waitingForRestore;
+    private Transfer[] lastAttempt;
+    private static final class Transfer {
+        final int slot, revision;
+        int count;
+        final ItemStack before;
+        Transfer(int slot, ItemStack before, int revision, int count) {
+            this.slot = slot;
+            this.before = before;
+            this.revision = revision;
+            this.count = count;
+        }
+    }
 
     ChestStealer(Feature feature) {
         this.feature = feature;
@@ -39,14 +53,16 @@ public final class ChestStealer {
         closeFinished = feature.toggle("close_finished", true);
         onlyChests = feature.toggle("only_chests", true);
         includeTools = feature.optionWhen("loot_tools", true, () -> feature.using("useful_items"));
+        batchSize = feature.slider("loot_batch", 1, 9, 1);
         openingDelay = feature.slider("chest_open_delay", 0, 20, 2);
     }
 
     void reset() {
         window = null;
-        before = null;
-        rejected = null;
-        pendingSlot = rejectedRevision = -1;
+        pending.clear();
+        lastAttempt = null;
+        waitingForRestore = null;
+        waitTicks = finishDelay = 0;
     }
 
     void tick(Minecraft mc, ContainerChest chest) {
@@ -56,20 +72,30 @@ public final class ChestStealer {
             window = chest;
             recognizedChest = isChest(source) || namedChestAtCrosshair(mc, source);
             delay = openingDelay.get().intValue();
-            rejected = new ItemStack[source.getSizeInventory()];
+            lastAttempt = new Transfer[source.getSizeInventory()];
         }
         if (onlyChests.get() && !recognizedChest) return;
-        if (chest.getContentsRevision() == 0 || pendingSlot >= 0 || rejectedRevision == chest.getContentsRevision()) return;
+        if (waitingForServer(chest)) return;
         if (delay > 0) { delay--; return; }
 
-        int slot = nextSlot(chest, mc.thePlayer.inventory);
-        if (slot >= 0) {
-            before = chest.getSlot(slot).getStack().copy();
+        for (int i = 0; i < batchSize.get().intValue(); i++) {
+            int slot = nextSlot(chest, mc.thePlayer.inventory);
+            if (slot < 0) break;
+            ItemStack before = chest.getSlot(slot).getStack().copy();
+            Transfer previous = lastAttempt[slot];
+            int count = previous != null && ItemStack.areItemStacksEqual(previous.before, before) ? previous.count + 1 : 1;
+            Transfer action = new Transfer(slot, before, chest.getChestSlotRevision(slot), count);
             mc.playerController.windowClick(chest.windowId, slot, 0, 1, mc.thePlayer);
-            transaction = chest.getTransactionID();
-            pendingSlot = slot;
+            lastAttempt[slot] = action;
+            pending.put(chest.getTransactionID(), action);
+            if (ItemStack.areItemStacksEqual(action.before, chest.getSlot(slot).getStack())) break;
+        }
+        if (!pending.isEmpty()) {
             delay = feature.value() - 1;
-        } else if (closeFinished.get() && !hasRejectedItems(chest)) {
+            finishDelay = 2;
+        } else if (finishDelay > 0) {
+            finishDelay--;
+        } else if (closeFinished.get()) {
             mc.thePlayer.closeScreen();
             reset();
         }
@@ -77,18 +103,32 @@ public final class ChestStealer {
 
     /** Called on the client thread after vanilla has matched the server reply to its window. */
     public void confirm(ContainerChest chest, short action, boolean accepted) {
-        if (chest != window || pendingSlot < 0 || action != transaction) return;
-        if (!accepted) {
-            rejected[pendingSlot] = before;
-            rejectedRevision = chest.getContentsRevision();
+        if (chest != window) return;
+        Transfer attempt = pending.remove(action);
+        if (attempt != null && !accepted) {
+            waitingForRestore = attempt;
+            waitTicks = 0;
+            delay = Math.max(delay, 2 * attempt.count);
+            // A rejection can invalidate later clicks in the same batch before the server processes them.
+            for (Map.Entry<Short, Transfer> entry : pending.entrySet()) {
+                Transfer later = entry.getValue();
+                if ((short)(entry.getKey() - action) > 0 && lastAttempt[later.slot] == later) later.count--;
+            }
+            pending.clear();
         }
-        pendingSlot = -1;
-        before = null;
     }
 
-    private boolean hasRejectedItems(ContainerChest chest) {
-        for (int i = 0; i < rejected.length; i++)
-            if (rejected[i] != null && ItemStack.areItemStacksEqual(rejected[i], chest.getSlot(i).getStack())) return true;
+    private boolean waitingForServer(ContainerChest chest) {
+        if (!pending.isEmpty())
+            pending.values().removeIf(t -> chest.getChestSlotRevision(t.slot) != t.revision);
+        if (waitingForRestore != null && chest.getChestSlotRevision(waitingForRestore.slot) != waitingForRestore.revision)
+            waitingForRestore = null;
+        if (chest.getContentsRevision() == 0 || !pending.isEmpty() || waitingForRestore != null) {
+            if (++waitTicks < REPLY_TIMEOUT) return true;
+            pending.clear();
+            waitingForRestore = null;
+        }
+        waitTicks = 0;
         return false;
     }
 
@@ -117,10 +157,8 @@ public final class ChestStealer {
             Slot slot = chest.getSlot(index);
             ItemStack stack = slot.getStack();
             if (stack == null || stack.stackSize <= 0 || !slot.canTakeStack(inventory.player)) continue;
-            if (rejected != null && rejected[index] != null) {
-                if (ItemStack.areItemStacksEqual(rejected[index], stack)) continue;
-                rejected[index] = null;
-            }
+            Transfer last = lastAttempt == null ? null : lastAttempt[index];
+            if (last != null && last.count >= MAX_ATTEMPTS && ItemStack.areItemStacksEqual(last.before, stack)) continue;
             if (accepted(stack, chest, inventory) && fits(stack, chest, count)) return index;
         }
         return -1;

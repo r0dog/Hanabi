@@ -18,6 +18,7 @@ public final class DisplayFeatures extends FeatureGroup {
     public final Feature chams = add("chams", RENDER).tint(0x9875ceff);
     public final Feature xray = add("xray", WORLD).items("minecraft:diamond_ore");
     public final Feature nameProtect = add("nameprotect", RENDER).text("alias", "Player");
+    private final cn.hanabi.ui.TargetHud targetPanel = new cn.hanabi.ui.TargetHud();
     public final Feature targetHud = add("targethud", RENDER).modes("panel", "panel", "text_only");
     public final Feature noRender = add("norender", RENDER);
     public final Feature crosshair = add("crosshair", RENDER)
@@ -25,6 +26,8 @@ public final class DisplayFeatures extends FeatureGroup {
                                          .range("size", 2, 15, 5)
                                          .tint(0xff70deff);
     public final Feature itemPhysics = add("itemphysics", RENDER).modes("flat", "flat", "upright");
+    public final Feature blockAnimation = add("blockanimation", RENDER)
+        .modes("classic_17", "classic_17", "exhibition", "tap", "slide", "wack", "zeroday");
     public final Feature cape = add("cape", RENDER).tint(0xff40acff);
     public final Feature scoreboard = add("scoreboard", RENDER).range("rows", 1, 15, 6);
     public final Feature ambience = add("ambience", RENDER).tint(0x8875a9ff);
@@ -57,6 +60,10 @@ public final class DisplayFeatures extends FeatureGroup {
     private final cn.hanabi.module.Setting.Slider sensitivity = freeLook.slider("sensitivity", 10, 200, 100);
     private final cn.hanabi.module.Setting.Slider particleRange = damageParticles.slider("radius", 4, 64, 32);
     private final cn.hanabi.module.Setting.Slider capeInterval = cape.slider("interval_ticks", 1, 12, 2);
+
+    public String blockAnimationMode() {
+        return blockAnimation.isEnabled() ? blockAnimation.mode.get() : "vanilla";
+    }
 
     public int skyTime() {
         if (time.using("dawn"))
@@ -97,6 +104,7 @@ public final class DisplayFeatures extends FeatureGroup {
     }
 
     void reset(Minecraft mc) {
+        targetPanel.clear();
         if (cameraEntity != null && mc.getRenderViewEntity() == cameraEntity)
             mc.setRenderViewEntity(mc.thePlayer);
         cameraEntity = null;
@@ -261,28 +269,23 @@ public final class DisplayFeatures extends FeatureGroup {
         Gui.drawRect(x - lo, y + gap + hi, x + hi, y + gap + hi + size, color);
     }
 
+    public void previewTarget(Minecraft mc) {
+        targetPanel.draw(mc,new ScaledResolution(mc),mc.thePlayer,targetHud.using("text_only"));
+    }
+
     public void hud(Minecraft mc) {
+        if (cn.hanabi.ui.ModernClickGui.editingHud(mc)) return;
         ScaledResolution res = new ScaledResolution(mc);
         EntityLivingBase target = mc.getHanabi().features().actions.combatTarget();
         if (target == null && mc.objectMouseOver != null
             && mc.objectMouseOver.entityHit instanceof EntityLivingBase)
             target = (EntityLivingBase) mc.objectMouseOver.entityHit;
-        if (targetHud.isEnabled() && target != null) {
-            String title =
-                target.getDisplayName().getFormattedText() + "  " + Math.round(target.getHealth()) + " HP";
-            int x = res.getScaledWidth() / 2 + 14, y = res.getScaledHeight() / 2 + 12;
-            if (targetHud.using("text_only")) {
-                mc.fontRendererObj.drawStringWithShadow(title, x, y, -1);
-                return;
-            }
-            int width = Math.max(72, mc.fontRendererObj.getStringWidth(title) + 10);
-            Gui.drawRect(x, y, x + width, y + 20, 0xad101820);
-            Gui.drawRect(x, y + 18,
-                x
-                    + Math.round(width
-                        * MathHelper.clamp_float(target.getHealth() / Math.max(1, target.getMaxHealth()), 0, 1)),
-                y + 20, 0xff4cd9a3);
-            mc.fontRendererObj.drawStringWithShadow(title, x + 5, y + 4, -1);
+        if (!targetHud.isEnabled() || target == null || target.worldObj != mc.theWorld
+                || target instanceof net.minecraft.entity.item.EntityArmorStand || target == mc.thePlayer || target.isDead) {
+            targetPanel.clear();
+            return;
         }
+        targetPanel.draw(mc,res,target,targetHud.using("text_only"));
+
     }
 }

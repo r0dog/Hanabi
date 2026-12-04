@@ -449,7 +449,7 @@ public class GuiIngame extends Gui {
    }
 
    private void renderRightHud(ScoreObjective objective, ScaledResolution scaledRes) {
-      boolean modern = this.mc.getHanabi().clickGui().modern() && this.mc.getHanabi().hud.isEnabled() && !this.mc.gameSettings.showDebugInfo;
+      boolean modern = this.mc.getHanabi().hud.modernStyle() && this.mc.getHanabi().hud.isEnabled() && !this.mc.gameSettings.showDebugInfo;
       if (objective == null) {
          if (modern) this.mc.getHanabi().clickGui().interfaceScreen(this.mc).sidebar(null, java.util.Collections.emptyList());
          this.renderHudPanels(scaledRes, null);

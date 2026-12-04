@@ -5,6 +5,7 @@ import static cn.hanabi.module.ClientModule.Category.*;
 import cn.hanabi.module.Setting;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -30,7 +31,8 @@ public final class LocalRules extends FeatureGroup {
         add("nofall", PLAYER).modes("adaptive", "adaptive", "water_bucket", "warn", "private_rule");
     public final Feature velocity = add("velocity", COMBAT).range("percent", 0, 100, 50);
     public final Feature criticals = add("criticals", COMBAT).modes("always", "always", "sprint_only");
-    public final Feature step = add("step", MOVEMENT).range("height", 1, 3, 1);
+    public final Feature step = add("step", MOVEMENT).modes("vanilla", "vanilla", "hypixel")
+        .rangeWhen("height", 1, 3, 1, "vanilla");
     public final Feature longJump = add("longjump", MOVEMENT).range("percent", 20, 150, 45);
     public final Feature phase = add("phase", MOVEMENT).modes("always", "always", "sneak_key");
     public final Feature timer = add("timer", WORLD).range("percent", 25, 200, 125);
@@ -39,7 +41,7 @@ public final class LocalRules extends FeatureGroup {
     public final Feature regen = add("regen", PLAYER)
                                      .modes("adaptive", "adaptive", "potion", "private_rule")
                                      .range("interval_ticks", 5, 100, 30);
-    public final Feature fastUse = add("fastuse", PLAYER).range("use_rate", 2, 5, 2);
+    public final Feature fastUse = add("fastuse", PLAYER).modes("food_and_drink", "food_and_drink", "food_only", "drink_only").range("use_rate", 2, 5, 2);
     public final Feature highJump = add("highjump", MOVEMENT)
                                         .modes("adaptive", "adaptive", "potion", "private_rule")
                                         .range("percent", 110, 200, 140);
@@ -51,6 +53,26 @@ public final class LocalRules extends FeatureGroup {
     public final Feature reverse = add("reverseknockback", COMBAT).modes("always", "always", "ground_only");
     public final Feature waterWalk = add("waterwalk", MOVEMENT).modes("all_liquid", "all_liquid", "source_only");
     public final Feature fastPlace = add("fastplace", WORLD).range("interval_ticks", 1, 4, 2);
+    public double velocityScale() { return velocity.isEnabled() ? velocity.value() / 100.0 : 1.0; }
+
+    public static void addKnockback(Entity target, double x, double y, double z) {
+        LocalRules rules = forPlayer(target);
+        double scale = rules == null ? 1.0 : rules.velocityScale();
+        if (scale != 0) target.addVelocity(x*scale, y*scale, z*scale);
+    }
+
+    public static double incomingVelocityScale(Minecraft mc) {
+        return forPlayer(mc.thePlayer) == null ? mc.getHanabi().features().rules.velocityScale() : 1.0;
+    }
+
+    public int useRate(net.minecraft.item.ItemStack stack) {
+        if (!fastUse.isEnabled()) return 1;
+        net.minecraft.item.EnumAction action = stack.getItemUseAction();
+        if (action == net.minecraft.item.EnumAction.EAT && !fastUse.using("drink_only")
+                || action == net.minecraft.item.EnumAction.DRINK && !fastUse.using("food_only")) return fastUse.value();
+        return 1;
+    }
+
     public static LocalRules forPlayer(Entity entity) {
         if (!(entity instanceof EntityPlayer))
             return null;
@@ -65,6 +87,17 @@ public final class LocalRules extends FeatureGroup {
                 || !entity.getName().equals(server.getServerOwner())))
             return null;
         return mc.getHanabi().features().rules;
+    }
+
+    /** Local controls also apply to the host player when their integrated world is shared. */
+    public static LocalRules forLocalControl(Entity entity) {
+        if (!(entity instanceof EntityPlayer)) return null;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc == null || mc.getHanabi() == null) return null;
+        if (entity == mc.thePlayer) return mc.getHanabi().features().rules;
+        IntegratedServer server = mc.getIntegratedServer();
+        return server != null && entity instanceof EntityPlayerMP && ((EntityPlayerMP)entity).mcServer == server
+                && entity.getName().equals(server.getServerOwner()) ? mc.getHanabi().features().rules : null;
     }
 
     public static boolean updateFlightPermission(EntityPlayerMP p, boolean granted) {
@@ -96,7 +129,7 @@ public final class LocalRules extends FeatureGroup {
     }
 
     public static float tickRate(Minecraft mc) {
-        LocalRules rules = forPlayer(mc.thePlayer);
+        LocalRules rules = forLocalControl(mc.thePlayer);
         return rules != null && rules.timer.isEnabled() ? rules.timer.value() / 100f : 1f;
     }
 
@@ -131,8 +164,33 @@ public final class LocalRules extends FeatureGroup {
     }
 
     public static double step(Entity entity, double normal) {
-        LocalRules rules = forPlayer(entity);
-        return rules != null && rules.step.isEnabled() ? Math.max(normal, rules.step.value()) : normal;
+        LocalRules rules = forLocalControl(entity);
+        return rules != null && rules.step.isEnabled() && rules.step.using("vanilla") ? Math.max(normal, rules.step.value()) : normal;
+    }
+
+    boolean stepJump(EntityPlayerSP player, MovementInput input) {
+        if (!step.isEnabled() || !step.using("hypixel") || !player.onGround || !player.isCollidedHorizontally
+            || input.sneak || player.isInWater() || player.isInLava() || player.isOnLadder()
+            || player.isRiding() || player.capabilities.isFlying || player.isSpectator())
+            return false;
+        double length = Math.hypot(input.moveForward, input.moveStrafe);
+        if (length == 0) return false;
+        double yaw = Math.toRadians(player.rotationYaw);
+        double dx = (input.moveStrafe * Math.cos(yaw) - input.moveForward * Math.sin(yaw)) * .25 / length;
+        double dz = (input.moveForward * Math.cos(yaw) + input.moveStrafe * Math.sin(yaw)) * .25 / length;
+        AxisAlignedBB body = player.getEntityBoundingBox();
+        AxisAlignedBB ahead = body.offset(dx, 0, dz);
+        return !player.worldObj.getCollisionBoxes(ahead.offset(0, player.stepHeight, 0)).isEmpty()
+            && player.worldObj.getCollisionBoxes(body.addCoord(dx, 0, dz).offset(0, 1, 0).addCoord(0, .25, 0)).isEmpty();
+    }
+
+    public static float jumpYaw(Entity entity) {
+        if (entity instanceof EntityPlayerSP) {
+            Features features = Features.current();
+            if (features != null && features.viewRotation.steeringMovement((EntityPlayerSP)entity))
+                return features.display.yaw(entity.rotationYaw);
+        }
+        return entity.rotationYaw;
     }
 
     public static void jump(Entity entity) {
@@ -142,7 +200,7 @@ public final class LocalRules extends FeatureGroup {
         if (rules.highJump.isEnabled() && !rules.highJump.using("potion"))
             entity.motionY *= rules.highJump.value() / 100d;
         if (rules.longJump.isEnabled()) {
-            double angle = Math.toRadians(entity.rotationYaw), boost = rules.longJump.value() / 100d;
+            double angle = Math.toRadians(jumpYaw(entity)), boost = rules.longJump.value() / 100d;
             entity.motionX -= Math.sin(angle) * boost;
             entity.motionZ += Math.cos(angle) * boost;
         }

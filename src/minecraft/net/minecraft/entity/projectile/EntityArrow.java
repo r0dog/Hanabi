@@ -330,7 +330,7 @@ public class EntityArrow extends Entity implements IProjectile
 
                                 if (f7 > 0.0F)
                                 {
-                                    movingobjectposition.entityHit.addVelocity(this.motionX * (double)this.knockbackStrength * 0.6000000238418579D / (double)f7, 0.1D, this.motionZ * (double)this.knockbackStrength * 0.6000000238418579D / (double)f7);
+                                    cn.hanabi.features.LocalRules.addKnockback(movingobjectposition.entityHit, this.motionX * (double)this.knockbackStrength * 0.6000000238418579D / (double)f7, 0.1D, this.motionZ * (double)this.knockbackStrength * 0.6000000238418579D / (double)f7);
                                 }
                             }
 

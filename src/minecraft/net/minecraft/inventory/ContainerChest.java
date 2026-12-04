@@ -11,6 +11,7 @@ public class ContainerChest extends Container
     public ContainerChest(IInventory playerInventory, IInventory chestInventory, EntityPlayer player)
     {
         this.lowerChestInventory = chestInventory;
+        this.slotRevisions = new int[chestInventory.getSizeInventory()];
         this.numRows = chestInventory.getSizeInventory() / 9;
         chestInventory.openInventory(player);
         int i = (this.numRows - 4) * 18;
@@ -38,13 +39,24 @@ public class ContainerChest extends Container
     }
 
     private int contentsRevision;
+    private int fullRevision;
+    private final int[] slotRevisions;
 
     @Override
     public void putStacksInSlots(ItemStack[] stacks)
     {
         super.putStacksInSlots(stacks);
-        ++this.contentsRevision;
+        fullRevision = ++contentsRevision;
     }
+
+    @Override
+    public void putStackInSlot(int slot, ItemStack stack)
+    {
+        super.putStackInSlot(slot, stack);
+        if (slot < slotRevisions.length) slotRevisions[slot] = ++contentsRevision;
+    }
+
+    public int getChestSlotRevision(int slot) { return Math.max(fullRevision, slotRevisions[slot]); }
 
     /** Zero until the server has supplied the initial contents for this window. */
     public int getContentsRevision() { return this.contentsRevision; }

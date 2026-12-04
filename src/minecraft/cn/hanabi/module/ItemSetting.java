@@ -15,8 +15,8 @@ public final class ItemSetting extends Setting<Set<String>> {
     private static final Pattern KEY = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+(@[0-9]{1,5})?");
     public final boolean multiple;
 
-    public ItemSetting(String id, boolean multiple, String initial) {
-        super(id, Collections.singleton(initial));
+    public ItemSetting(String id, boolean multiple, String... initial) {
+        super(id, Collections.unmodifiableSet(new LinkedHashSet<>(java.util.Arrays.asList(initial))));
         this.multiple = multiple;
     }
 

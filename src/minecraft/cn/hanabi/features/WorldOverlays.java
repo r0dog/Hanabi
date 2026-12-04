@@ -3,12 +3,15 @@ package cn.hanabi.features;
 import static cn.hanabi.module.ClientModule.Category.*;
 
 import java.util.*;
+import cn.hanabi.ui.ModernClickGui;
+import java.awt.Rectangle;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.entity.*;
 import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.item.EntityArmorStand;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.IInventory;
@@ -46,6 +49,8 @@ public final class WorldOverlays extends FeatureGroup {
     private final cn.hanabi.module.Setting.Slider steps = trajectory.slider("prediction_ticks", 16, 200, 160);
     private final cn.hanabi.module.Setting.Option groundMark = waypoint.toggle("world_marker", true);
     private final cn.hanabi.module.Setting.Option distanceLabel = waypoint.toggle("distance_label", true);
+    private final ProjectedNames projectedNames = new ProjectedNames();
+    private final cn.hanabi.module.Setting.Option espStands = esp.toggle("show_armor_stands", false);
     private final Deque<Vec3> path = new ArrayDeque<>();
     private final List<BlockPos> markedBlocks = new ArrayList<>(), shelters = new ArrayList<>();
     private boolean scanning;
@@ -53,6 +58,7 @@ public final class WorldOverlays extends FeatureGroup {
     private List<BlockPos> saved = new ArrayList<>();
 
     void reset() {
+        projectedNames.clear();
         path.clear();
         markedBlocks.clear();
         shelters.clear();
@@ -130,6 +136,8 @@ public final class WorldOverlays extends FeatureGroup {
     }
 
     public void draw(Minecraft mc, float partial) {
+        if (names.isEnabled()) projectedNames.project(mc, partial, this);
+        else projectedNames.clear();
         if (!(esp.isEnabled() || players.isEnabled() || items.isEnabled() || tracers.isEnabled()
                 || chests.isEnabled() || blocks.isEnabled() || holes.isEnabled() || trail.isEnabled()
                 || waypoint.isEnabled() || trajectory.isEnabled()))
@@ -167,7 +175,7 @@ public final class WorldOverlays extends FeatureGroup {
                     Vec3 pos = new Vec3(entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partial,
                         entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partial,
                         entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partial);
-                    if (mark != null && mark.isEnabled())
+                    if (mark != null && mark.isEnabled() && (!(entity instanceof EntityArmorStand) || espStands.get()))
                         box(entity.getEntityBoundingBox().offset(
                                 pos.xCoord - entity.posX, pos.yCoord - entity.posY, pos.zCoord - entity.posZ),
                             mark);
@@ -225,20 +233,21 @@ public final class WorldOverlays extends FeatureGroup {
         Item item = held.getItem();
         boolean bow = item == Items.bow;
         boolean potion = item == Items.potionitem && net.minecraft.item.ItemPotion.isSplash(held.getMetadata());
-        if (!(bow || potion || item == Items.snowball || item == Items.egg || item == Items.ender_pearl))
+        boolean experience = item == Items.experience_bottle;
+        if (!(bow || potion || experience || item == Items.snowball || item == Items.egg || item == Items.ender_pearl))
             return;
-        double speed = potion ? .5 : 1.5;
+        double speed = potion ? .5 : experience ? .7 : 1.5;
         if (bow) {
             if (!mc.thePlayer.isUsingItem())
                 return;
             float charge = mc.thePlayer.getItemInUseDuration() / 20f;
             speed = Math.min(1, (charge * charge + charge * 2) / 3) * 3;
+            if (speed < .3) return;
         }
         Vec3 pos = mc.thePlayer.getPositionEyes(partial);
-        double yaw = Math.toRadians(DisplayFeatures.cameraYaw(mc.thePlayer, mc.thePlayer.rotationYaw)),
-               pitch = Math.toRadians(DisplayFeatures.cameraPitch(mc.thePlayer, mc.thePlayer.rotationPitch));
+        double yaw = Math.toRadians(mc.thePlayer.rotationYaw), pitch = Math.toRadians(mc.thePlayer.rotationPitch);
         pos = pos.addVector(-Math.cos(yaw) * .16, -.1, -Math.sin(yaw) * .16);
-        Vec3 dir = new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch - (potion ? Math.PI / 9 : 0)),
+        Vec3 dir = new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch - (potion || experience ? Math.PI / 9 : 0)),
             Math.cos(yaw) * Math.cos(pitch))
                        .normalize();
         double dx = dir.xCoord * speed, dy = dir.yCoord * speed, dz = dir.zCoord * speed;
@@ -251,7 +260,7 @@ public final class WorldOverlays extends FeatureGroup {
         }
         for (int i = 0; i < steps.get().intValue() && pos.yCoord > 0; i++) {
             Vec3 next = pos.addVector(dx, dy, dz);
-            MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(pos, next, false, true, false);
+            MovingObjectPosition hit = projectileHit(mc, pos, next);
             if (hit != null) {
                 impact = hit.hitVec;
                 if (line)
@@ -267,7 +276,7 @@ public final class WorldOverlays extends FeatureGroup {
                 : .99;
             dx *= drag;
             dz *= drag;
-            dy = dy * drag - (bow || potion ? .05 : .03);
+            dy = dy * drag - (experience ? .07 : bow || potion ? .05 : .03);
         }
         if (line)
             GL11.glEnd();
@@ -275,6 +284,25 @@ public final class WorldOverlays extends FeatureGroup {
             double x = impact.xCoord, y = impact.yCoord, z = impact.zCoord;
             box(new AxisAlignedBB(x - .13, y - .05, z - .13, x + .13, y + .05, z + .13), trajectory);
         }
+    }
+
+    static MovingObjectPosition projectileHit(Minecraft mc, Vec3 start, Vec3 end) {
+        MovingObjectPosition closest = mc.theWorld.rayTraceBlocks(start, end, false, true, false);
+        Vec3 limit = closest == null ? end : closest.hitVec;
+        AxisAlignedBB path = new AxisAlignedBB(start.xCoord, start.yCoord, start.zCoord,
+                limit.xCoord, limit.yCoord, limit.zCoord).expand(.3, .3, .3);
+        double distance = start.squareDistanceTo(limit);
+        for (Entity entity : mc.theWorld.getEntitiesWithinAABBExcludingEntity(mc.thePlayer, path)) {
+            if (!entity.canBeCollidedWith() || entity instanceof EntityPlayer && ((EntityPlayer)entity).isSpectator()) continue;
+            AxisAlignedBB bounds = entity.getEntityBoundingBox().expand(.3, .3, .3);
+            MovingObjectPosition intercept = bounds.calculateIntercept(start, limit);
+            Vec3 point = bounds.isVecInside(start) ? start : intercept == null ? null : intercept.hitVec;
+            if (point != null && start.squareDistanceTo(point) < distance) {
+                closest = new MovingObjectPosition(entity, point);
+                distance = start.squareDistanceTo(point);
+            }
+        }
+        return closest;
     }
 
     public String nameSuffix(EntityLivingBase entity, double distanceSquared) {
@@ -315,20 +343,31 @@ public final class WorldOverlays extends FeatureGroup {
     }
 
     public void hud(Minecraft mc) {
-        if (waypoint.isEnabled() && distanceLabel.get()) {
+        if (names.isEnabled()) projectedNames.draw(mc);
+        if (!ModernClickGui.editingHud(mc)) drawWidgets(mc,false);
+    }
+
+    public void drawWidgets(Minecraft mc, boolean preview) {
+        if (preview || (waypoint.isEnabled() && distanceLabel.get())) {
             BlockPos p = waypoint(mc);
             BlockPos here = mc.thePlayer.getPosition();
             for (BlockPos mark : saved)
                 if (p == null || mark.distanceSq(here) < p.distanceSq(here))
                     p = mark;
-            if (p != null)
-                mc.fontRendererObj.drawStringWithShadow("◆ " + p.getX() + " " + p.getY() + " " + p.getZ() + "   "
-                        + Math.round(Math.sqrt(p.distanceSq(mc.thePlayer.getPosition()))) + " m",
-                    mc.getHanabi().hud.isEnabled() ? mc.getHanabi().hud.brandRight() + 5 : 6, 32, waypoint.argb());
+            if (p != null || preview) {
+                String label = p == null ? net.minecraft.client.resources.I18n.format("hanabi.modern.waypoint")
+                        : "◆ " + p.getX() + " " + p.getY() + " " + p.getZ() + "   "
+                                + Math.round(Math.sqrt(p.distanceSq(here))) + " m";
+                int left=mc.getHanabi().hud.isEnabled()?mc.getHanabi().hud.brandRight()+5:6;
+                Rectangle bounds=ModernClickGui.anchor(mc,ModernClickGui.Part.WAYPOINT,left,32,
+                        mc.fontRendererObj.getStringWidth(label)+2,mc.fontRendererObj.FONT_HEIGHT+2);
+                mc.fontRendererObj.drawStringWithShadow(label,bounds.x,bounds.y,waypoint.argb());
+            }
         }
-        if (!radar.isEnabled())
-            return;
-        int r = radarSize.get().intValue(), x = 10 + r, y = 54 + r;
+        if (!preview && !radar.isEnabled()) return;
+        int r = radarSize.get().intValue();
+        Rectangle bounds=ModernClickGui.anchor(mc,ModernClickGui.Part.RADAR,10,54,2*r+1,2*r+1);
+        int x=bounds.x+r,y=bounds.y+r;
         double angle = radar.using("heading_up")
             ? Math.toRadians(180 - DisplayFeatures.cameraYaw(mc.thePlayer, mc.thePlayer.rotationYaw))
             : 0;

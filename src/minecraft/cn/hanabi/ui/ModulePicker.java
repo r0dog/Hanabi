@@ -17,7 +17,8 @@ final class ModulePicker implements SettingsPage {
     private final EditField search;
     private final List<ClientModule> matches = new ArrayList<>();
     private final int limit;
-    private int x, y, width, offset;
+    private int x, y, width, offset, pixels;
+    private final ScrollMotion smooth = new ScrollMotion();
 
     ModulePicker(Minecraft mc, ModuleSelection selected, int limit) {
         this.mc = mc;
@@ -36,6 +37,7 @@ final class ModulePicker implements SettingsPage {
         }
         matches.sort(Comparator.comparing(ModulePanel::label, String.CASE_INSENSITIVE_ORDER));
         offset = 0;
+        smooth.reset();
     }
 
     private int shown() { return Math.min(limit, matches.size()); }
@@ -46,15 +48,20 @@ final class ModulePicker implements SettingsPage {
         this.width = width;
         ControlStyle skin = ControlStyle.of(mc);
         search.draw(space, this.x, this.y, width, 22, I18n.format("hanabi.search"), mx, my);
-        for (int i = 0; i < shown(); i++) {
-            ClientModule module = matches.get(offset + i);
-            int top = this.y + 27 + i * ROW;
-            boolean on = selected.get().contains(module.id);
-            boolean hover = mx >= this.x && mx < this.x + width && my >= top && my < top + ROW;
-            skin.field(mc, this.x, top, width, ROW - 1, hover ? 1 : 0, on ? 1 : 0);
-            skin.fittedLabel(mc, ModulePanel.label(module), this.x + 7, top + 9, 10, width - 28, -1);
-            if (on) UiIcon.CHECK.draw(mc, this.x + width - 17, top + 3, 12, skin.accent);
-        }
+        pixels = mc.getHanabi().clickGui().modern() ? smooth.offset(matches.size()*ROW,shown()*ROW) : offset*ROW;
+        space.clip(this.x,this.y+27,width,shown()*ROW);
+        try {
+            for (int i = Math.max(0,pixels/ROW); i<matches.size(); i++) {
+                ClientModule module = matches.get(i);
+                int top = this.y + 27 + i * ROW - pixels;
+                if (top >= this.y+27+shown()*ROW) break;
+                boolean on = selected.get().contains(module.id);
+                boolean hover = mx >= this.x && mx < this.x + width && my >= top && my < top + ROW;
+                skin.field(mc, this.x, top, width, ROW - 1, hover ? 1 : 0, on ? 1 : 0);
+                skin.fittedLabel(mc, ModulePanel.label(module), this.x + 7, top + 9, 10, width - 28, -1);
+                if (on) UiIcon.CHECK.draw(mc, this.x + width - 17, top + 3, 12, skin.accent);
+            }
+        } finally { space.unclip(); }
         skin.fittedLabel(mc, I18n.format("hanabi.selected", selected.get().size(), matches.size()),
                 this.x, this.y + 36 + shown() * ROW, 9, width, 0xffc4ccd2);
     }
@@ -72,7 +79,8 @@ final class ModulePicker implements SettingsPage {
         blur();
         int dy = my - y - 27;
         if (inside && dy >= 0 && dy < shown() * ROW) {
-            selected.toggle(matches.get(offset + dy / ROW).id);
+            if (dy+pixels < 0 || (dy+pixels)/ROW >= matches.size()) return;
+            selected.toggle(matches.get((dy+pixels)/ROW).id);
             mc.getHanabi().config().save();
         }
     }
@@ -84,6 +92,7 @@ final class ModulePicker implements SettingsPage {
         return true;
     }
 
+    public void smoothScroll(double delta) { smooth.wheel(delta,ROW); }
     public void scroll(int delta) {
         offset = Math.max(0, Math.min(Math.max(0, matches.size() - limit), offset + delta));
     }

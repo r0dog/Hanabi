@@ -64,7 +64,7 @@ public final class KnifePreview {
     }
 
     private KnifeClip clip(Action requested) {
-        if (model == null) return null;
+        if (model == null || !skins.animationsEnabled()) return null;
         switch (requested) {
             case DRAW: return model.clips.get("draw");
             case INSPECT: return model.clips.get("inspect");
@@ -112,7 +112,7 @@ public final class KnifePreview {
     public boolean render(Minecraft mc, int x, int y, int width, int height) {
         if (model == null || width < 1 || height < 1) return false;
         float seconds = (System.nanoTime() - started) / 1_000_000_000f;
-        if (clip != null && seconds >= clip.duration) clip = null;
+        if (clip != null && (!skins.animationsEnabled() || seconds >= clip.duration)) clip = null;
 
         int scale = new ScaledResolution(mc).getScaleFactor();
         int left = x * scale, bottom = mc.displayHeight - (y + height) * scale;

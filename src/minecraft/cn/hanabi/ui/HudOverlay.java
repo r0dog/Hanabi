@@ -7,6 +7,7 @@ import cn.hanabi.module.ClientModule;
 import cn.hanabi.module.ColorSetting;
 import cn.hanabi.module.ModuleSelection;
 import cn.hanabi.module.Setting;
+import java.awt.Rectangle;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
@@ -23,11 +24,15 @@ import net.minecraft.util.StatCollector;
 
 public final class HudOverlay extends ClientModule {
     private static final ResourceLocation LOGO = new ResourceLocation("hanabi:icons/logo128.png");
-    private static final String LIST = "module_list";
+    static final String LIST = "module_list";
     private static final int FONT = 10, HEIGHT = 14;
-    private final Setting.Mode style = setting(LIST,
+    final Setting.Mode hudStyle = setting(new Setting.Mode("hud_style", "modern", "modern", "classic"));
+
+    public boolean modernStyle() { return hudStyle.get().equals("modern"); }
+
+    final Setting.Mode style = setting(LIST,
             new Setting.Mode("list_style", "text_only", "text_only", "rail", "pills"));
-    private final Setting.Mode motion = setting(LIST,
+    final Setting.Mode motion = setting(LIST,
             new Setting.Mode("list_motion", "slide", "slide", "fade", "rise", "instant"));
     private final Setting.Mode order = setting(LIST,
             new Setting.Mode("list_order", "by_width", "by_width", "by_name"));
@@ -44,12 +49,13 @@ public final class HudOverlay extends ClientModule {
     private final ModuleSelection whitelist = setting("list_filter", new ModuleSelection("whitelist"),
             () -> filter.get().equals("whitelist"));
     private final EnumMap<Category, Setting.Option> hiddenCategories = new EnumMap<>(Category.class);
-    private final Setting.Option stats = setting("text", new Setting.Option("status_text", false));
+    private final Setting.Option stats = setting("text", new Setting.Option("status_text", false), () -> !modernStyle());
     private final Setting.Mode statusLayout = setting("text",
-            new Setting.Mode("mode", "compact", "compact", "stacked"), stats::get);
+            new Setting.Mode("mode", "compact", "compact", "stacked"), () -> !modernStyle() && stats.get());
     private static final String[] AXES = {"X", "Y", "Z"};
     private final DecimalFormat oneDecimal = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.ROOT));
 
+    private final Rectangle listBounds = new Rectangle();
     private final List<Row> rows = new ArrayList<>();
     private int catalogSize = -1, labelLimit, rightBottom, rightLimit;
     private int screenWidth, screenHeight;
@@ -120,7 +126,7 @@ public final class HudOverlay extends ClientModule {
             placeSidebar(panels, rightBottom, false);
             return;
         }
-        if (mc.getHanabi().clickGui().modern()) {
+        if (modernStyle()) {
             rightLimit = panels.bottomLimit;
             mc.getHanabi().clickGui().interfaceScreen(mc).renderOverlay(screenWidth, screenHeight, rightBottom);
             return;
@@ -129,16 +135,34 @@ public final class HudOverlay extends ClientModule {
         HanabiUi.image(mc, LOGO, 6, 4, 32, 32, 0, 0, 128, 128, 128, 128);
         if (stats.get()) drawStats(mc, h);
 
-        int edge = margin.get().intValue();
-        float top = Math.max(edge, noticeBottom);
-        int bottom = Math.min(h - edge, panels.bottomLimit);
-        int step = HEIGHT + spacing.get().intValue();
-        int enabled = 0;
-        for (ClientModule module : mc.getHanabi().modules().all()) if (listed(module)) enabled++;
-        int right = w - edge;
-        int maxWidth = Math.max(18, (int) (w * .30f) - edge);
+        int enabled = measureList(mc, w, listBounds);
+        int edge = listMargin();
+        listBounds.setLocation(w - edge - listBounds.width, Math.max(edge, rightBottom));
+        boolean folded = drawList(mc, w, h, listBounds, Math.min(h - edge, panels.bottomLimit), enabled);
+        placeSidebar(panels, listBounds.height > 0 ? listBounds.y + listBounds.height : rightBottom, folded);
+    }
+
+    int listMargin() { return margin.get().intValue(); }
+
+    int measureList(Minecraft mc, int screenW, Rectangle bounds) {
         int padding = style.get().equals("text_only") ? 0 : 14;
-        refreshRows(mc, maxWidth - padding);
+        refreshRows(mc, Math.max(18, (int)(screenW * .30f) - listMargin()) - padding);
+        int enabled = 0, widest = 0;
+        for (Row row : rows) {
+            boolean active = listed(row.module);
+            if (active) enabled++;
+            if (active || row.progress > 0) widest = Math.max(widest, (int)Math.ceil(row.width) + padding);
+        }
+        int gap = spacing.get().intValue();
+        bounds.setSize(widest, enabled == 0 ? 0 : enabled * (HEIGHT + gap) - gap);
+        return enabled;
+    }
+
+    /** Draws at the supplied anchor and returns the occupied height in bounds. */
+    boolean drawList(Minecraft mc, int w, int h, Rectangle bounds, int bottom, int enabled) {
+        int top = bounds.y, right = bounds.x + bounds.width, edge = listMargin();
+        int step = HEIGHT + spacing.get().intValue();
+        int padding = style.get().equals("text_only") ? 0 : 14;
         int visible = visibleRows(enabled, bottom - top, step);
         int hidden = Math.max(0, enabled - visible);
         long now = System.nanoTime();
@@ -185,9 +209,9 @@ public final class HudOverlay extends ClientModule {
             reserveLowerCorner(right - width, rowsBottom, width, HEIGHT);
             used = visible * step + HEIGHT;
         }
-        int contentBottom = used > 0 ? (int)Math.ceil(top + used) : rightBottom;
-        if (used > 0) rightBottom = contentBottom + 3;
-        placeSidebar(panels, contentBottom, hidden > 0);
+        bounds.height = (int)Math.ceil(used);
+        if (used > 0 && right > w / 2) rightBottom = Math.max(rightBottom, top + bounds.height + 3);
+        return hidden > 0;
     }
 
     private void placeSidebar(RenderEvents.HudPanels panels, int contentBottom, boolean folded) {
@@ -273,10 +297,11 @@ public final class HudOverlay extends ClientModule {
         ControlStyle font = ControlStyle.CLASSIC;
         String[] position = {oneDecimal.format(mc.thePlayer.posX), oneDecimal.format(mc.thePlayer.posY),
                 oneDecimal.format(mc.thePlayer.posZ)};
+        int valueFont = 8;
         float[] cells = new float[AXES.length];
         float coordWidth = 0;
         for (int i = 0; i < cells.length; i++) {
-            cells[i] = Math.max(32, 14 + font.width(mc, position[i], FONT));
+            cells[i] = Math.max(25, 11 + font.width(mc, position[i], valueFont));
             coordWidth += cells[i];
         }
         double distance = Math.hypot(mc.thePlayer.posX - mc.thePlayer.prevPosX, mc.thePlayer.posZ - mc.thePlayer.prevPosZ);
@@ -284,36 +309,36 @@ public final class HudOverlay extends ClientModule {
                 ? 0 : distance * 20 * LocalRules.tickRate(mc));
         boolean stacked = statusLayout.get().equals("stacked");
         String speedLabel = stacked ? I18n.format("hanabi.hud.speed") : "";
-        float unitWidth = font.width(mc, "BPS", 8);
-        float speedWidth = font.width(mc, speed, FONT) + 4 + unitWidth;
-        int left = 6, inset = 6;
-        float panelWidth = 2 * inset + (stacked ? Math.max(coordWidth, font.width(mc, speedLabel, 9) + 21 + speedWidth)
-                : coordWidth + 9 + speedWidth);
-        int panelHeight = stacked ? 39 : 20;
+        float unitWidth = font.width(mc, "BPS", 7);
+        float speedWidth = font.width(mc, speed, valueFont) + 3 + unitWidth;
+        int left = 6, inset = 4;
+        float panelWidth = 2 * inset + (stacked ? Math.max(coordWidth, font.width(mc, speedLabel, 7) + 16 + speedWidth)
+                : coordWidth + 7 + speedWidth);
+        int panelHeight = stacked ? 30 : 16;
         int bottom = height - 6;
         if (left + panelWidth >= screenWidth / 2f - 94) {
             int heartRows = (int)Math.ceil((mc.thePlayer.getMaxHealth() + mc.thePlayer.getAbsorptionAmount()) / 20f);
             bottom = height - 54 - Math.max(0, heartRows - 1) * Math.max(3, 12 - heartRows);
         }
         int top = bottom - panelHeight;
-        UiShape.box(left, top, panelWidth, panelHeight, 5, 0xd51a2028, 0x665d6d79, .75f);
+        UiShape.box(left, top, panelWidth, panelHeight, 4, 0xd51a2028, 0x665d6d79, .75f);
         float x = left + inset;
         for (int i = 0; i < cells.length; i++) {
-            font.label(mc, AXES[i], x, top + 10, 8, 0xff98c9ce, false);
-            font.label(mc, position[i], x + 9, top + 10, FONT, 0xfff4f6f7, false);
+            font.label(mc, AXES[i], x, top + 8, 7, 0xff98c9ce, false);
+            font.label(mc, position[i], x + 7, top + 8, valueFont, 0xfff4f6f7, false);
             x += cells[i];
         }
-        int speedY = top + (stacked ? 30 : 10);
+        int speedY = top + (stacked ? 23 : 8);
         if (stacked) {
             float start = left + inset;
-            HanabiUi.rounded(start, top + 20, panelWidth - 2 * inset, .75f, 0, 0x448c9aa6);
-            UiIcon.GAUGE.draw(mc, start, speedY - 5, 10, 0xff98c9ce);
-            font.label(mc, speedLabel, start + 13, speedY, 9, 0xffd1d9df, false);
+            HanabiUi.rounded(start, top + 15, panelWidth - 2 * inset, .75f, 0, 0x448c9aa6);
+            UiIcon.GAUGE.draw(mc, start, speedY - 4, 8, 0xff98c9ce);
+            font.label(mc, speedLabel, start + 10, speedY, 7, 0xffd1d9df, false);
         } else {
-            HanabiUi.rounded(x + 2, top + 5, .75f, 10, 0, 0x558c9aa6);
+            HanabiUi.rounded(x + 2, top + 4, .75f, 8, 0, 0x558c9aa6);
         }
         float right = left + panelWidth - inset;
-        font.label(mc, speed, right - speedWidth, speedY, FONT, 0xfff4f6f7, false);
-        font.label(mc, "BPS", right - unitWidth, speedY, 8, 0xff98c9ce, false);
+        font.label(mc, speed, right - speedWidth, speedY, valueFont, 0xfff4f6f7, false);
+        font.label(mc, "BPS", right - unitWidth, speedY, 7, 0xff98c9ce, false);
     }
 }

@@ -280,6 +280,56 @@ public class ItemRenderer {
       GlStateManager.rotate(60.0F, 0.0F, 1.0F, 0.0F);
    }
 
+   private void renderSwordBlock(float equip, float swing, float partialTicks) {
+      String mode = this.mc.getHanabi().features().display.blockAnimationMode();
+      float arc = MathHelper.sin(MathHelper.sqrt_float(swing) * (float)Math.PI);
+      switch (mode) {
+         // Blue Zenith's 1.7 block hit keeps the normal equip and swing transforms.
+         case "classic_17":
+            this.transformFirstPersonItem(equip, swing);
+            break;
+         // These poses follow Actinium's first-person block transforms.
+         case "exhibition":
+            this.transformFirstPersonItem(equip / 2.0F, 0.0F);
+            GlStateManager.translate(0.0F, 0.3F, 0.0F);
+            GlStateManager.rotate(-31.0F * arc, 1.0F, 0.0F, 2.0F);
+            GlStateManager.rotate(-33.0F * arc, 1.5F, arc / 1.1F, 0.0F);
+            break;
+         case "tap":
+            float tap = MathHelper.sin(MathHelper.sqrt_float(swing) * 3.0F);
+            GlStateManager.translate(-0.06F, 0.1F, 0.0F);
+            this.transformFirstPersonItem(equip / 2.5F, 0.0F);
+            GlStateManager.rotate(-20.0F * tap, tap / 2.0F, 1.0F, 4.0F);
+            GlStateManager.rotate(-30.0F * tap, 1.0F, tap / 3.0F, 0.0F);
+            break;
+         case "slide":
+            GlStateManager.translate(-0.02F, 0.05F, 0.0F);
+            this.transformFirstPersonItem(equip, 0.0F);
+            this.doBlockTransformations();
+            GlStateManager.translate(-0.05F, 0.2F, 0.2F);
+            GlStateManager.rotate(-35.0F * arc, -8.0F, 0.0F, 9.0F);
+            GlStateManager.rotate(-70.0F * arc, 1.0F, -0.4F, 0.0F);
+            return;
+         case "wack":
+            GlStateManager.translate(0.0F, 0.125F, 0.0F);
+            this.transformFirstPersonItem(equip, swing);
+            GlStateManager.rotate(15.0F * arc, -arc, 0.0F, 9.0F);
+            GlStateManager.rotate(40.0F * arc, 1.0F, -arc / 2.0F, 0.0F);
+            break;
+         case "zeroday":
+            float sway = MathHelper.sin(MathHelper.sqrt_float(swing) * 3.0F) * 1.75F;
+            double time = (this.mc.thePlayer.ticksExisted + (double)partialTicks) / 3.0;
+            this.transformFirstPersonItem(equip / 2.5F, 1.0F);
+            GlStateManager.translate(-0.06, 0.42 + Math.sin(time) * 0.15, 0.0);
+            GlStateManager.rotate(-20.0F * sway, 3.2F, 2.0F, 8.0F);
+            GlStateManager.rotate(-10.0F * sway - 10.0F, 1.0F, sway / 3.5F, 0.0F);
+            break;
+         default:
+            this.transformFirstPersonItem(equip, 0.0F);
+      }
+      this.doBlockTransformations();
+   }
+
    public void renderItemInFirstPerson(float partialTicks) {
       if (!Config.isShaders() || !Shaders.isSkipRenderHand()) {
          float f = 1.0F - (this.prevEquippedProgress + (this.equippedProgress - this.prevEquippedProgress) * partialTicks);
@@ -309,8 +359,7 @@ public class ItemRenderer {
                      this.transformFirstPersonItem(f, 0.0F);
                      break;
                   case BLOCK:
-                     this.transformFirstPersonItem(f, 0.0F);
-                     this.doBlockTransformations();
+                     this.renderSwordBlock(f, f1, partialTicks);
                      break;
                   case BOW:
                      this.transformFirstPersonItem(f, 0.0F);

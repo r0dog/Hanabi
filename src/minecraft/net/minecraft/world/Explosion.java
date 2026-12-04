@@ -153,7 +153,10 @@ public class Explosion
                         double d14 = (double)this.worldObj.getBlockDensity(vec3, entity.getEntityBoundingBox());
                         double d10 = (1.0D - d12) * d14;
                         entity.attackEntityFrom(DamageSource.setExplosionSource(this), (float)((int)((d10 * d10 + d10) / 2.0D * 8.0D * (double)f3 + 1.0D)));
-                        double d11 = EnchantmentProtection.func_92092_a(entity, d10);
+                        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(entity);
+                        double scale = rules == null ? 1.0 : rules.velocityScale();
+                        double d11 = EnchantmentProtection.func_92092_a(entity, d10) * scale;
+                        d10 *= scale;
                         entity.motionX += d5 * d11;
                         entity.motionY += d7 * d11;
                         entity.motionZ += d9 * d11;

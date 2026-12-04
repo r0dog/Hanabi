@@ -5,7 +5,6 @@ import static cn.hanabi.module.ClientModule.Category.*;
 import net.minecraft.block.*;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.entity.item.EntityEnderCrystal;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
@@ -16,9 +15,6 @@ public final class BuildingActions extends FeatureGroup {
     public final Feature scaffold = add("scaffold", WORLD).modes("lead", "lead", "underfoot", "extend", "telly");
     public final Feature breaker =
         add("breaker", WORLD).modes("scan", "scan", "crosshair_target").items("minecraft:bed");
-    public final Feature crystal = add("autocrystal", COMBAT)
-                                       .modes("both", "both", "place_only", "break_only")
-                                       .text("item_name", "End Crystal");
     public final Feature surround = add("surround", WORLD).modes("ring", "ring", "double_ring");
     public final Feature fill = add("holefill", WORLD).range("scan_radius", 1, 4, 3);
     public final Feature farm = add("autofarm", WORLD).modes("harvest_plant", "harvest_plant", "harvest_only");
@@ -80,7 +76,7 @@ public final class BuildingActions extends FeatureGroup {
         }
         if (!farm.isEnabled() || farm.using("harvest_only"))
             crop = null;
-        if (!digging && !(crystal.isEnabled() || surround.isEnabled() || fill.isEnabled()))
+        if (!digging && !(surround.isEnabled() || fill.isEnabled()))
             return;
         if (cooldown > 0) {
             cooldown--;
@@ -99,10 +95,6 @@ public final class BuildingActions extends FeatureGroup {
         }
         if (digging && mine(mc, base))
             return;
-        if (crystal.isEnabled() && useCrystal(mc)) {
-            cooldown = 8;
-            return;
-        }
         int slot = p.inventory.currentItem;
         if (p.getHeldItem() == null || !(p.getHeldItem().getItem() instanceof ItemBlock))
             return;
@@ -122,31 +114,6 @@ public final class BuildingActions extends FeatureGroup {
                     return;
                 }
             }
-    }
-
-    private boolean useCrystal(Minecraft mc) {
-        // Only use the ordinary interaction on a visible crystal or an exposed base.
-        MovingObjectPosition looked = mc.objectMouseOver;
-        if (!crystal.using("place_only") && looked != null && looked.entityHit instanceof EntityEnderCrystal
-            && looked.entityHit.isEntityAlive() && mc.thePlayer.getDistanceSqToEntity(looked.entityHit) <= 9
-            && mc.thePlayer.canEntityBeSeen(looked.entityHit)) {
-            mc.playerController.attackEntity(mc.thePlayer, looked.entityHit);
-            mc.thePlayer.swingItem();
-            return true;
-        }
-        ItemStack held = mc.thePlayer.getHeldItem();
-        if (crystal.using("break_only") || held == null
-            || !held.getDisplayName().equalsIgnoreCase(crystal.text.get()) || looked == null
-            || looked.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK || looked.sideHit != EnumFacing.UP)
-            return false;
-        BlockPos pos = looked.getBlockPos();
-        Block block = mc.theWorld.getBlockState(pos).getBlock();
-        if ((block != Blocks.obsidian && block != Blocks.bedrock) || !mc.theWorld.isAirBlock(pos.up())
-            || !mc.theWorld.isAirBlock(pos.up(2)))
-            return false;
-        AxisAlignedBB space = new AxisAlignedBB(pos.up(), pos.add(1, 3, 1));
-        return mc.theWorld.getEntitiesWithinAABBExcludingEntity(null, space).isEmpty()
-            && placeOn(mc, mc.thePlayer.inventory.currentItem, pos, EnumFacing.UP);
     }
 
     private boolean mine(Minecraft mc, BlockPos base) {

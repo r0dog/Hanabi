@@ -15,8 +15,11 @@ void main() {
         scene = mix(vec3(luma), scene, .72);
     } else if (finish == 3) {
         // Broad, low-contrast environmental colour, with no time-varying noise.
-        vec2 delta = 40. * view.zw;
-        scene = .25 * (texture2D(source, uv + delta).rgb + texture2D(source, uv - delta).rgb
+        vec2 delta = 20. * view.zw;
+        scene = .25 * scene + .125 * (texture2D(source, uv + vec2(delta.x,0.)).rgb
+                     + texture2D(source, uv - vec2(delta.x,0.)).rgb
+                     + texture2D(source, uv + vec2(0.,delta.y)).rgb + texture2D(source, uv - vec2(0.,delta.y)).rgb)
+                     + .0625 * (texture2D(source, uv + delta).rgb + texture2D(source, uv - delta).rgb
                      + texture2D(source, uv + vec2(delta.x,-delta.y)).rgb
                      + texture2D(source, uv + vec2(-delta.x,delta.y)).rgb);
         scene = mix(vec3(dot(scene,vec3(.2126,.7152,.0722))), scene, .50);

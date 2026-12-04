@@ -22,6 +22,7 @@ import net.minecraft.client.resources.IResourceManager;
 import net.minecraft.client.resources.IResourceManagerReloadListener;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemBow;
 import net.minecraft.util.ResourceLocation;
@@ -41,9 +42,10 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
     private EntityPlayerSP owner;
     private int slot, started, nextAttack, hitDeadline;
     private Entity hitTarget;
+    private final Map<EntityLivingBase, Integer> pendingAutoHits = new HashMap<>();
     private KnifeClip action;
     private float soundCursor;
-    private boolean transition, autoClip, queuedSwing;
+    private boolean transition, autoClip;
     private float previousGuard, guard;
     private boolean inspectRequested;
     private int idleInspectTicks;
@@ -132,15 +134,18 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         owner = null;
         action = null;
         hitTarget = null;
+        pendingAutoHits.clear();
         nextAttack = 0;
-        autoClip = queuedSwing = false;
+        autoClip = false;
         previousGuard = guard = 0;
         idleInspectTicks = 0;
     }
 
+    boolean animationsEnabled() { return settings.animations.get(); }
+
     private boolean equipped(Minecraft mc) {
         EntityPlayerSP player = mc.thePlayer;
-        KnifeModel selected = player == null || player.isSpectator() || player.isDead ? null : model(player.getHeldItem());
+        KnifeModel selected = !animationsEnabled() || player == null || player.isSpectator() || player.isDead ? null : model(player.getHeldItem());
         if (selected == null) {
             if (active != null) reset();
             return false;
@@ -159,7 +164,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         stopSounds();
         active.captureTransition();
         transition = blend;
-        autoClip = queuedSwing = false;
+        autoClip = false;
         action = active.clips.get(name);
         started = owner.ticksExisted;
         soundCursor = -1;
@@ -187,18 +192,12 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         recordTarget(target);
     }
 
-    /** Repeated confirmed attack attempts request at most one follow-up clip. */
-    public void autoSwing(Minecraft mc, Entity target) {
-        if (!equipped(mc)) return;
-        recordTarget(target);
-        if (autoClip && action != null) queuedSwing = true;
-        else startLight(true);
+    public void awaitAutoHit(Minecraft mc, EntityLivingBase target) {
+        if (equipped(mc)) pendingAutoHits.put(target, owner.ticksExisted + 10);
     }
 
-    public void endAutoCombo() { queuedSwing = false; }
-
     private void startLight(boolean automatic) {
-        start(nextAttack == 0 || !active.clips.containsKey("melee_2") ? "melee_1" : "melee_2", true);
+        start(nextAttack == 0 || !active.clips.containsKey("melee_2") ? "melee_1" : "melee_2", !automatic);
         nextAttack ^= 1;
         autoClip = automatic;
     }
@@ -208,11 +207,18 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         hitDeadline = owner.ticksExisted + 10;
     }
 
-    /** Only play contact audio after the targeted entity receives a hurt status. */
+    /** Called after vanilla applies the hurt status and refreshes the target's hurtTime. */
     public void hurt(Entity entity) {
-        if (hitTarget == null || !equipped(Minecraft.getMinecraft()) || entity != hitTarget) return;
-        if (owner.ticksExisted <= hitDeadline && active.hitSound != null) play(active.hitSound);
-        hitTarget = null;
+        if (!(entity instanceof EntityLivingBase) || ((EntityLivingBase)entity).hurtTime <= 0
+            || (entity != hitTarget && !pendingAutoHits.containsKey(entity))) return;
+        Minecraft mc = Minecraft.getMinecraft();
+        if (!equipped(mc)) return;
+        Integer deadline = pendingAutoHits.remove(entity);
+        boolean confirmed = deadline != null && owner.ticksExisted <= deadline && mc.getHanabi().features().actions.aura.isEnabled();
+        boolean manual = entity == hitTarget && owner.ticksExisted <= hitDeadline;
+        if (entity == hitTarget) hitTarget = null;
+        if (confirmed) startLight(true);
+        if ((confirmed || manual) && active.hitSound != null) play(active.hitSound);
     }
 
     public boolean onKeyPress(Minecraft mc, int key) {
@@ -267,23 +273,20 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         boolean autoGuard = mc.getHanabi().features().actions.holdingBlock(mc);
         if (owner.isUsingItem() && action != null && !(autoClip && autoGuard)) {
             action = null;
-            autoClip = queuedSwing = false;
+            autoClip = false;
             stopSounds();
         }
         if (action != null) {
             float time = (owner.ticksExisted - started) / 20f;
             advanceSound(time);
             if (time >= action.duration) {
-                if (autoClip && queuedSwing) startLight(true);
-                else {
-                    if (autoClip) {
-                        active.captureTransition();
-                        transition = true;
-                        started = owner.ticksExisted;
-                    }
-                    action = null;
-                    autoClip = false;
+                if (autoClip) {
+                    active.captureTransition();
+                    transition = true;
+                    started = owner.ticksExisted;
                 }
+                action = null;
+                autoClip = false;
             }
         }
         tickIdleInspect(mc, GameWindow.isActive());
@@ -291,6 +294,8 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         float desiredGuard = owner.isBlocking() && !(autoClip && autoGuard) ? 1 : 0;
         guard += Math.max(-.25f, Math.min(.25f, desiredGuard - guard));
         if (hitTarget != null && owner.ticksExisted > hitDeadline) hitTarget = null;
+        if (!mc.getHanabi().features().actions.aura.isEnabled()) pendingAutoHits.clear();
+        else if (!pendingAutoHits.isEmpty()) pendingAutoHits.values().removeIf(deadline -> owner.ticksExisted > deadline);
     }
 
     public boolean firstPerson(Minecraft mc, ItemStack stack, float partial, float lower) {
@@ -308,8 +313,6 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
             }
             float dist = owner.prevDistanceWalkedModified + (owner.distanceWalkedModified - owner.prevDistanceWalkedModified) * partial;
             knife.sample(action, time, transition ? Math.min(1, time * 5) : 1, knife.clips.get(move), (dist * .5f) % 1f, owner.ticksExisted + partial);
-        } else {
-            knife.sample(null, 0, 1, null, 0, 0);
         }
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, -.45f * lower, 0);
@@ -318,7 +321,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
             GlStateManager.translate(-.12f * weight, .1f * weight, 0);
             GlStateManager.rotate(35 * weight, 0, 0, 1);
         }
-        knife.draw(mc, null, mc.thePlayer);
+        knife.draw(mc, null, mc.thePlayer, current ? knife.pose : knife.rest, null);
         GlStateManager.popMatrix();
         return true;
     }

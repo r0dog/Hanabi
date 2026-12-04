@@ -10,6 +10,7 @@ interface SettingsPage {
     default void move(int mx, int my) {}
     default void release() {}
     default void scroll(int delta) {}
+    default void smoothScroll(double delta) {}
     default boolean key(char ch, int code) {
         return false;
     }

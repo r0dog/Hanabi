@@ -15,6 +15,20 @@ import static org.junit.Assert.*;
 public class HudOverlayTest {
     @Rule public TemporaryFolder dir = new TemporaryFolder();
 
+    @Test public void hudStyleIsIndependentOfTheMenuAndSurvivesReload() {
+        Path path = dir.getRoot().toPath();
+        Hanabi client = new Hanabi(path);
+        client.clickGui().mode.set("azureware");
+        assertTrue(client.hud.modernStyle());
+        client.hud.hudStyle.set("classic");
+        client.clickGui().mode.set("modern");
+        client.shutdown();
+
+        Hanabi loaded = new Hanabi(path);
+        assertFalse(loaded.hud.modernStyle());
+        assertTrue(loaded.clickGui().modern());
+    }
+
     @Test public void foldsOnlyWhenTheLastRowDoesNotFit() {
         assertEquals(12, HudOverlay.visibleRows(12, 190, 16));
         assertEquals(10, HudOverlay.visibleRows(12, 189, 16));

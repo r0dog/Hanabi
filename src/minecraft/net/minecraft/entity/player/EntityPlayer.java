@@ -284,9 +284,9 @@ public abstract class EntityPlayer extends EntityLivingBase
                     this.updateItemUse(itemstack, 5);
                 }
 
-                cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
-                int rate = rules != null && rules.fastUse.isEnabled() && (itemstack.getItem() instanceof net.minecraft.item.ItemFood || itemstack.getItem() instanceof net.minecraft.item.ItemPotion) ? rules.fastUse.value() : 1;
-                this.itemInUseCount = Math.max(0, this.itemInUseCount - rate);
+                cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forLocalControl(this);
+                int rate = rules == null ? 1 : rules.useRate(itemstack);
+                this.itemInUseCount = Math.max(rate > 1 && this.worldObj.isRemote ? 1 : 0, this.itemInUseCount - rate);
                 if (this.itemInUseCount == 0 && !this.worldObj.isRemote)
                 {
                     this.onItemUseFinish();
@@ -1361,10 +1361,16 @@ public abstract class EntityPlayer extends EntityLivingBase
                     {
                         if (i > 0)
                         {
-                            targetEntity.addVelocity((double)(-MathHelper.sin(this.rotationYaw * (float)Math.PI / 180.0F) * (float)i * 0.5F), 0.1D, (double)(MathHelper.cos(this.rotationYaw * (float)Math.PI / 180.0F) * (float)i * 0.5F));
-                            this.motionX *= 0.6D;
-                            this.motionZ *= 0.6D;
-                            this.setSprinting(false);
+                            cn.hanabi.features.LocalRules.addKnockback(targetEntity,
+                                    -MathHelper.sin(this.rotationYaw * (float)Math.PI / 180.0F) * i * 0.5,
+                                    0.1, MathHelper.cos(this.rotationYaw * (float)Math.PI / 180.0F) * i * 0.5);
+                            cn.hanabi.features.Features features = cn.hanabi.features.Features.current();
+                            if (features == null || !features.actions.handleKeepSprint(this))
+                            {
+                                this.motionX *= 0.6D;
+                                this.motionZ *= 0.6D;
+                                this.setSprinting(false);
+                            }
                         }
 
                         if (targetEntity instanceof EntityPlayerMP && targetEntity.velocityChanged)

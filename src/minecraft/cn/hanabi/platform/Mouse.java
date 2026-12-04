@@ -89,6 +89,13 @@ public final class Mouse {
     public static double eventWindowX() { return current == null ? x : current.windowX; }
     public static double eventWindowY() { return current == null ? y : current.windowY; }
     public static boolean isButtonDown(int button) { return button >= 0 && button < down.length && down[button]; }
+    /** A frame can be drawn after GLFW reports a release but before the next input tick consumes it. */
+    public static boolean hasPendingRelease(int button) {
+        for (MouseEvent event : events) {
+            if (event.button == button && !event.down) return true;
+        }
+        return false;
+    }
     public static int getX() { return (int) (x * GameWindow.getFramebufferWidth() / GameWindow.getWidth()); }
     public static int getY() { return GameWindow.getFramebufferHeight() - 1 - (int) (y * GameWindow.getFramebufferHeight() / GameWindow.getHeight()); }
     public static int getDX() { int delta = (int) dx; dx -= delta; return delta; }

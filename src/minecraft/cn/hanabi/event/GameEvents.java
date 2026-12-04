@@ -3,6 +3,7 @@ package cn.hanabi.event;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.Entity;
+import net.minecraft.network.Packet;
 
 public final class GameEvents {
     public final EventChannel<Minecraft> screenOpening = new EventChannel<>();
@@ -13,6 +14,28 @@ public final class GameEvents {
     public final EventChannel<ReconnectDelay> reconnectDelay = new EventChannel<>();
     public final EventChannel<ChatSubmit> chatSubmit = new EventChannel<>();
     public final EventChannel<ModuleMenu> moduleMenuRequested = new EventChannel<>();
+    /** An outgoing packet is about to be flushed to the server. */
+    public final EventChannel<PacketOut> packetSend = new EventChannel<>();
+    /** An incoming packet is about to be processed. */
+    public final EventChannel<PacketIn> packetReceive = new EventChannel<>();
+
+    public static final class PacketOut extends CancellableEvent {
+        /** The packet to send; the identifier is honoured after dispatch. */
+        public Packet<?> packet;
+
+        public PacketOut(Packet<?> packet) {
+            this.packet = packet;
+        }
+    }
+
+    public static final class PacketIn extends CancellableEvent {
+        /** The packet to process; the identifier is honoured after dispatch. */
+        public Packet<?> packet;
+
+        public PacketIn(Packet<?> packet) {
+            this.packet = packet;
+        }
+    }
 
     public static final class ChatSubmit extends CancellableEvent {
         public final Minecraft client;

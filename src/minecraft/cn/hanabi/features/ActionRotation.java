@@ -8,7 +8,7 @@ import net.minecraft.util.Vec3;
 /** Keeps the mouse-controlled view independent of the local character's action direction. */
 public final class ActionRotation {
     /** Rotation requests ordered by precedence; the highest task submitted each tick steers the body. */
-    public enum Task { SPEED, AIM, KILLAURA, SCAFFOLD, NOFALL }
+    public enum Task { SPEED, AIM, SUPPLY, KILLAURA, SCAFFOLD, NOFALL }
 
     private EntityPlayerSP owner;
     private float yaw, pitch;
@@ -48,6 +48,21 @@ public final class ActionRotation {
         yaw += dx * .15f;
         pitch = MathHelper.clamp_float(pitch - dy * .15f, -90f, 90f);
         return true;
+    }
+
+    boolean steeringMovement(EntityPlayerSP player) {
+        return owner == player && currentTask == Task.SPEED;
+    }
+
+    void faceMovement(EntityPlayerSP player, float viewYaw, float viewPitch) {
+        if (!accepts(Task.SPEED))
+            return;
+        attach(player);
+        adopt(Task.SPEED);
+        aiming = true;
+        facingPlacement = false;
+        player.rotationYaw += MathHelper.wrapAngleTo180_float(viewYaw + 45 - player.rotationYaw);
+        player.rotationPitch = viewPitch;
     }
 
     private boolean accepts(Task task) {

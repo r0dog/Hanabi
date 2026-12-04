@@ -441,7 +441,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             }
          }
 
-         cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this.mc.thePlayer);
+         cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forLocalControl(this.mc.thePlayer);
          double entityReach = rules != null && rules.reach.isEnabled() ? rules.reach.value() : 3.0;
          if (this.pointedEntity != null && flag && vec3.distanceTo(vec33) > entityReach) {
             this.pointedEntity = null;

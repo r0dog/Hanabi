@@ -2,6 +2,7 @@ package cn.hanabi.features;
 
 import static cn.hanabi.module.ClientModule.Category.*;
 
+import cn.hanabi.module.ItemSetting;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.block.Block;
@@ -11,6 +12,7 @@ import net.minecraft.client.gui.inventory.GuiInventory;
 import net.minecraft.enchantment.Enchantment;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.*;
 import net.minecraft.item.*;
@@ -25,6 +27,19 @@ public final class InventoryActions extends FeatureGroup {
     public final Feature tool = add("autotool", PLAYER).modes("fastest", "fastest", "preserve");
     public final Feature inventory = add("inventorymanager", PLAYER).range("hotbar_slot", 1, 9, 1);
     public final Feature pot = add("autopot", PLAYER).modes("beneficial", "beneficial", "healing");
+    public final Feature autoUse = add("autouse", PLAYER).items("minecraft:mushroom_stew", "minecraft:golden_apple")
+        .range("interval_ticks", 1, 100, 10);
+    private enum Loadout { SWORD, PICKAXE, AXE, SHOVEL, BLOCKS, FOOD }
+    private final cn.hanabi.module.Setting.Slider[] hotbarSlots = {
+        inventory.amount, inventory.slider("pickaxe_slot", 0, 9, 2), inventory.slider("axe_slot", 0, 9, 3),
+        inventory.slider("shovel_slot", 0, 9, 4), inventory.slider("blocks_slot", 0, 9, 5),
+        inventory.slider("food_slot", 0, 9, 9)
+    };
+    private final cn.hanabi.module.Setting.Slider foodHealth = autoUse.slider("health", 1, 20, 16);
+    final cn.hanabi.module.Setting.Option pauseInCombat = autoUse.toggle("pause_in_combat", false);
+    final InventoryRetention retention = new InventoryRetention(inventory);
+    private final cn.hanabi.module.Setting.Slider potHealth = pot.slider("health", 1, 20, 16);
+    private final cn.hanabi.module.Setting.Option splash = pot.toggle("splash_at_feet", true);
     public final Feature soup = add("autosoup", PLAYER)
                                     .modes("health_trigger", "health_trigger", "hunger_trigger")
                                     .rangeWhen("health", 1, 19, 12, "health_trigger");
@@ -32,13 +47,8 @@ public final class InventoryActions extends FeatureGroup {
                                    .modes("first_slot", "first_slot", "nutrition", "saturation")
                                    .range("hunger", 1, 19, 14);
     public final Feature heal = add("autoheal", PLAYER).range("health", 1, 19, 10);
-    public final Feature totem = add("autototem", PLAYER)
-                                     .modes("inventory", "inventory", "hotbar")
-                                     .text("item_name", "Totem of Undying")
-                                     .range("health", 1, 19, 8);
     public final Feature refill =
         add("autofill", PLAYER).modes("any_stack", "any_stack", "blocks_only", "food_only");
-    public final Feature weapon = add("auto32k", COMBAT).modes("look_target", "look_target", "attack_held");
     public final ChestStealer chestStealer = new ChestStealer(chest);
     private final cn.hanabi.module.Setting.Slider soupHunger =
         soup.sliderWhen("hunger", 1, 19, 14, () -> soup.using("hunger_trigger"));
@@ -49,7 +59,7 @@ public final class InventoryActions extends FeatureGroup {
     private final ItemStack[] previous = new ItemStack[9];
     private EntityPlayer owner;
     private Feature consuming;
-    private int oldSlot, useSlot, cooldown;
+    private int oldSlot, useSlot, cooldown, nextUseSlot = -1;
     private Item useItem;
 
     void reset() {
@@ -57,6 +67,7 @@ public final class InventoryActions extends FeatureGroup {
         Arrays.fill(previous, null);
         consuming = null;
         owner = null;
+        nextUseSlot = -1;
         cooldown = 0;
     }
 
@@ -66,12 +77,15 @@ public final class InventoryActions extends FeatureGroup {
             && owner.getItemInUse().getItem() == useItem;
     }
 
-    void tick(Minecraft mc) {
+    void beginTick(Minecraft mc) {
         EntityPlayer p = mc.thePlayer;
         if (owner != p) {
             reset();
             owner = p;
         }
+        if (consuming == autoUse && p.isUsingItem() && p.getItemInUseDuration() >= 20
+                && (p.getItemInUse().getItemUseAction() == EnumAction.BOW || p.getItemInUse().getItemUseAction() == EnumAction.BLOCK))
+            mc.playerController.onStoppedUsingItem(p);
         if (consuming != null && !holdingUse(mc)) {
             if (p.inventory.currentItem == useSlot)
                 p.inventory.currentItem = oldSlot;
@@ -79,6 +93,10 @@ public final class InventoryActions extends FeatureGroup {
         }
         if (cooldown > 0)
             cooldown--;
+    }
+
+    void tick(Minecraft mc) {
+        EntityPlayer p = mc.thePlayer;
         if (mc.currentScreen instanceof GuiChest && p.openContainer instanceof ContainerChest
             && ((GuiChest)mc.currentScreen).inventorySlots == p.openContainer && chest.isEnabled()) {
             if (!mc.playerController.isSpectator() && p.isEntityAlive() && p.inventory.getItemStack() == null)
@@ -89,39 +107,9 @@ public final class InventoryActions extends FeatureGroup {
         if (mc.playerController.isSpectator() || !p.isEntityAlive() || p.inventory.getItemStack() != null)
             return;
         if ((mc.currentScreen != null && !(mc.currentScreen instanceof GuiInventory))
-            || p.openContainer != p.inventoryContainer || consuming != null || p.isUsingItem())
+            || p.openContainer != p.inventoryContainer || consuming != null || p.isUsingItem() || mc.gameSettings.keyBindAttack.isKeyDown())
             return;
-        if (mc.currentScreen == null && cooldown == 0) {
-            if (supply(mc))
-                return;
-            if (tool.isEnabled() && mc.gameSettings.keyBindAttack.isKeyDown() && mc.objectMouseOver != null
-                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
-                Block block = mc.theWorld.getBlockState(mc.objectMouseOver.getBlockPos()).getBlock();
-                int best = p.inventory.currentItem;
-                float score = p.getHeldItem() == null ? 1 : p.getHeldItem().getStrVsBlock(block);
-                for (int i = 0; i < 9; i++) {
-                    ItemStack s = p.inventory.getStackInSlot(i);
-                    if (s != null
-                        && (!tool.using("preserve") || !s.isItemStackDamageable()
-                            || s.getMaxDamage() - s.getItemDamage() > saveDurability.get())
-                        && s.getStrVsBlock(block) > score) {
-                        score = s.getStrVsBlock(block);
-                        best = i;
-                    }
-                }
-                p.inventory.currentItem = best;
-            } else if (weapon.isEnabled()
-                && (weapon.using("attack_held")
-                        ? mc.gameSettings.keyBindAttack.isKeyDown()
-                        : mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null)) {
-                int best = bestSword(p, 9);
-                if (best >= 0
-                    && EnchantmentHelper.getEnchantmentLevel(
-                           Enchantment.sharpness.effectId, p.inventory.getStackInSlot(best))
-                        > 5)
-                    p.inventory.currentItem = best;
-            }
-        }
+        if (mc.currentScreen == null && cooldown == 0 && supply(mc)) return;
         if (cooldown == 0 && armor.isEnabled()
             && (!armor.using("inventory_only") || mc.currentScreen instanceof GuiInventory)
             && (!stillArmor.get()
@@ -129,11 +117,19 @@ public final class InventoryActions extends FeatureGroup {
             && equipArmor(mc))
             return;
         if (cooldown == 0 && inventory.isEnabled()) {
-            int best = bestSword(p, 36), slot = inventory.value() - 1;
-            if (best >= 0 && best != slot
-                && swordScore(p.inventory.getStackInSlot(best)) > swordScore(p.inventory.getStackInSlot(slot))) {
-                swap(mc, best, slot);
-                return;
+            if (organizeHotbar(mc)) return;
+            if (retention.enabled.get() && !p.capabilities.isCreativeMode) {
+                int[] bestArmor = bestArmorSlots(p.inventory);
+                for (int i = 35; i >= 0; i--) {
+                    ItemStack stack = p.inventory.getStackInSlot(i);
+                    if (i == p.inventory.currentItem || stack == null) continue;
+                    boolean spare = stack.getItem() instanceof ItemArmor && bestArmor[((ItemArmor)stack.getItem()).armorType] != i;
+                    if (!retention.shouldDiscard(stack, autoUse, spare)) continue;
+                    Slot source = p.inventoryContainer.getSlotFromInventory(p.inventory, i);
+                    mc.playerController.windowClick(p.inventoryContainer.windowId, source.slotNumber, 1, 4, p);
+                    cooldown = 4;
+                    return;
+                }
             }
         }
         for (int slot = 0; slot < 9; slot++) {
@@ -161,28 +157,84 @@ public final class InventoryActions extends FeatureGroup {
         }
     }
 
+    /** Select before the first mining click, including blocks broken in one tick. */
+    public boolean prepareTool(Minecraft mc, net.minecraft.util.BlockPos pos) {
+        if (!tool.isEnabled() || mc.playerController.isInCreativeMode() || mc.playerController.isSpectator()) return true;
+        EntityPlayer player = mc.thePlayer;
+        Block block = mc.theWorld.getBlockState(pos).getBlock();
+        if (block.getMaterial() == net.minecraft.block.material.Material.air) return true;
+        int current = player.inventory.currentItem, best = current;
+        double bestScore = -1;
+        for (int offset = 0; offset < 9; offset++) {
+            int slot = (current + offset) % 9;
+            ItemStack stack = player.inventory.getStackInSlot(slot);
+            if (tool.using("preserve") && stack != null && stack.isItemStackDamageable()
+                    && stack.getMaxDamage() - stack.getItemDamage() <= saveDurability.get()) continue;
+            double score = stack == null ? 1 : stack.getStrVsBlock(block);
+            if (score > 1) {
+                int efficiency = EnchantmentHelper.getEnchantmentLevel(Enchantment.efficiency.effectId, stack);
+                if (efficiency > 0) score += efficiency * efficiency + 1;
+            }
+            if (!block.getMaterial().isToolNotRequired() && (stack == null || !stack.canHarvestBlock(block)))
+                score *= .3; // Vanilla hardness uses a divisor of 100 instead of 30.
+            if (score > bestScore) {
+                bestScore = score;
+                best = slot;
+            }
+        }
+        if (bestScore < 0) return false;
+        if (best != current) {
+            player.inventory.currentItem = best;
+            mc.playerController.syncCurrentPlayItem();
+        }
+        return true;
+    }
+
+    private boolean canStartAutoUse(Minecraft mc) {
+        return autoUse.isEnabled() && (!pauseInCombat.get() || (!mc.thePlayer.isInCombat()
+            && mc.getHanabi().features().actions.combatTarget() == null));
+    }
+
+    boolean startGoldenApple(Minecraft mc, PlayerActions actions) {
+        EntityPlayer p = mc.thePlayer;
+        if (!canStartAutoUse(mc) || cooldown > 0 || consuming != null || mc.currentScreen != null
+                || !p.isEntityAlive() || !p.canEat(true) || p.isSpectator() || p.isPlayerSleeping() || p.isRiding()
+                || p.openContainer != p.inventoryContainer || p.inventory.getItemStack() != null
+                || mc.gameSettings.keyBindUseItem.isKeyDown() || (p.isUsingItem() && !actions.holdingBlock(mc))
+                || p.getHealth() > foodHealth.get() || p.getHealth() >= p.getMaxHealth()
+                || mc.thePlayer.hasGoldenAppleEffects()) return false;
+
+        int hand = p.inventory.currentItem;
+        for (int i = 0; i < 36; i++) {
+            int slot = i < 9 ? (hand + i) % 9 : i;
+            ItemStack stack = p.inventory.getStackInSlot(slot);
+            if (stack == null || stack.getItem() != Items.golden_apple
+                    || !autoUse.items.get().contains(ItemSetting.key(stack))) continue;
+            actions.releaseBlock(mc);
+            if (slot >= 9) {
+                int dest = supplySlot(p);
+                swap(mc, slot, dest);
+                if (!ItemStack.areItemStacksEqual(stack, p.inventory.getStackInSlot(dest))) return false;
+                slot = dest;
+            }
+            return useSelected(mc, slot);
+        }
+        return false;
+    }
+
+    private int supplySlot(EntityPlayer p) {
+        int empty = p.inventory.getFirstEmptyStack();
+        return empty >= 0 && empty < 9 ? empty : (p.inventory.currentItem + 8) % 9;
+    }
+
     private boolean supply(Minecraft mc) {
         EntityPlayer p = mc.thePlayer;
         if (mc.gameSettings.keyBindUseItem.isKeyDown())
             return false;
-        if (totem.isEnabled() && p.getHealth() <= totem.value()) {
-            for (int i = 0; i < (totem.using("hotbar") ? 9 : 36); i++) {
-                ItemStack stack = p.inventory.getStackInSlot(i);
-                if (stack == null
-                    || !(stack.getDisplayName().equalsIgnoreCase(totem.text.get())
-                        || Item.itemRegistry.getNameForObject(stack.getItem())
-                            .toString()
-                            .equals("minecraft:totem_of_undying")))
-                    continue;
-                if (i > 8)
-                    swap(mc, i, p.inventory.currentItem);
-                else
-                    p.inventory.currentItem = i;
-                return true;
-            }
-        }
         LocalRules rules = mc.getHanabi().features().rules;
         boolean privateWorld = LocalRules.forPlayer(p) != null;
+        boolean useAllowed = canStartAutoUse(mc);
+        if (useAllowed && pauseInCombat.get() && startGoldenApple(mc, mc.getHanabi().features().actions)) return true;
         int foodSlot = eat.isEnabled() ? chooseFood(p) : -1;
         for (int i = 0; i < 9; i++) {
             ItemStack stack = p.inventory.getStackInSlot(i);
@@ -191,34 +243,91 @@ public final class InventoryActions extends FeatureGroup {
             Item item = stack.getItem();
             Feature reason = null;
             if (heal.isEnabled() && p.getHealth() <= heal.value() && item == Items.golden_apple
-                && !p.isPotionActive(Potion.regeneration))
+                && !mc.thePlayer.hasGoldenAppleEffects())
                 reason = heal;
             else if (soup.isEnabled() && item == Items.mushroom_stew
                 && (soup.using("health_trigger") ? p.getHealth() <= soup.value()
                                                  : p.getFoodStats().getFoodLevel() <= soupHunger.get())
                 && p.canEat(false))
                 reason = soup;
-            else if (pot.isEnabled() && item instanceof ItemPotion && !ItemPotion.isSplash(stack.getMetadata())
+            else if (pot.isEnabled() && item instanceof ItemPotion && canApplyPotion(p, stack)
                 && usefulPotion(p, stack))
                 reason = pot;
             else if (i == foodSlot)
                 reason = eat;
             else if (item instanceof ItemPotion && !ItemPotion.isSplash(stack.getMetadata()))
                 reason = potionAbility(p, stack, rules, privateWorld);
-            if (reason == null)
-                continue;
+            if (reason == null) continue;
+            if (reason == pot && item instanceof ItemPotion && ItemPotion.isSplash(stack.getMetadata())
+                    && p.rotationPitch < 89) {
+                mc.getHanabi().features().viewRotation.holdPitch(mc.thePlayer, 90, ActionRotation.Task.SUPPLY);
+                return true;
+            }
             oldSlot = p.inventory.currentItem;
             useSlot = i;
             useItem = item;
             p.inventory.currentItem = i;
-            if (mc.playerController.sendUseItem(p, mc.theWorld, stack) && p.isUsingItem())
+            mc.playerController.sendUseItem(p, mc.theWorld, stack);
+            if (p.isUsingItem())
                 consuming = reason;
             else
                 p.inventory.currentItem = oldSlot;
             cooldown = 5;
             return true;
         }
+        if (useAllowed) {
+            int start = p.inventory.currentItem;
+            int first = nextUseSlot < 0 ? start : nextUseSlot;
+            nextUseSlot = -1;
+            for (int offset = 0; offset < 9; offset++) {
+                int index = (first + offset) % 9;
+                ItemStack stack = p.inventory.getStackInSlot(index);
+                if (!canAutoUse(p, stack)) continue;
+                return useSelected(mc, index);
+            }
+        }
+        if (pot.isEnabled() || useAllowed) {
+            int slot = supplySlot(p);
+            for (int i = 9; i < 36; i++) {
+                ItemStack stack = p.inventory.getStackInSlot(i);
+                if (stack == null) continue;
+                boolean potion = pot.isEnabled() && stack.getItem() instanceof ItemPotion
+                        && canApplyPotion(p, stack) && usefulPotion(p, stack);
+                if (potion || (useAllowed && canAutoUse(p, stack))) {
+                    swap(mc, i, slot);
+                    return true;
+                }
+            }
+        }
         return false;
+    }
+
+    private boolean canAutoUse(EntityPlayer p, ItemStack stack) {
+        // Golden apples have a separate, higher-priority health trigger.
+        if (stack == null || stack.getItem() == Items.golden_apple
+                || !autoUse.items.get().contains(ItemSetting.key(stack))) return false;
+        return !(stack.getItem() instanceof ItemFood) || p.canEat(false);
+    }
+
+    private boolean useSelected(Minecraft mc, int slot) {
+        EntityPlayer p = mc.thePlayer;
+        ItemStack stack = p.inventory.getStackInSlot(slot);
+        if (stack == null) return false;
+        oldSlot = p.inventory.currentItem;
+        useSlot = slot;
+        useItem = stack.getItem();
+        p.inventory.currentItem = slot;
+        boolean used = stack.getItemUseAction() == EnumAction.NONE ? mc.useSelectedItem()
+                : mc.playerController.sendUseItem(p, mc.theWorld, stack);
+        if (!used && !p.isUsingItem()) nextUseSlot = (slot + 1) % 9;
+        if (p.isUsingItem()) consuming = autoUse;
+        else p.inventory.currentItem = oldSlot;
+        cooldown = autoUse.value();
+        return true;
+    }
+
+    private boolean canApplyPotion(EntityPlayer p, ItemStack stack) {
+        return !ItemPotion.isSplash(stack.getMetadata()) || splash.get();
     }
 
     private int chooseFood(EntityPlayer p) {
@@ -280,41 +389,61 @@ public final class InventoryActions extends FeatureGroup {
                 return false;
             if (pot.using("healing") && id != Potion.heal.id && id != Potion.regeneration.id)
                 continue;
-            if (id == Potion.heal.id ? p.getHealth() < p.getMaxHealth() : !p.isPotionActive(id))
+            if ((id == Potion.heal.id || id == Potion.regeneration.id)
+                    && (p.getHealth() > potHealth.get() || p.getHealth() >= p.getMaxHealth())) continue;
+            if (id == Potion.heal.id || !p.isPotionActive(id))
                 useful = true;
         }
         return useful;
     }
 
+    static int[] bestArmorSlots(InventoryPlayer inventory) {
+        int[] slots = {39, 38, 37, 36}; // Inventory indices for the worn helmet through boots.
+        double[] scores = new double[slots.length];
+        for (int type = 0; type < slots.length; type++) scores[type] = armorScore(inventory.getStackInSlot(slots[type]));
+        for (int i = 0; i < inventory.mainInventory.length; i++) {
+            ItemStack stack = inventory.getStackInSlot(i);
+            if (stack == null || !(stack.getItem() instanceof ItemArmor)) continue;
+            int type = ((ItemArmor)stack.getItem()).armorType;
+            double score = armorScore(stack);
+            if (score > scores[type] || (score == scores[type] && slots[type] < 36 && i == inventory.currentItem)) {
+                slots[type] = i;
+                scores[type] = score;
+            }
+        }
+        return slots;
+    }
+
     private boolean equipArmor(Minecraft mc) {
         EntityPlayer p = mc.thePlayer;
-        for (int type = 0; type < 4; type++) {
-            ItemStack worn = p.inventory.armorItemInSlot(3 - type);
-            double best = armorScore(worn);
-            int index = -1;
-            for (int i = 0; i < 36; i++) {
-                ItemStack s = p.inventory.getStackInSlot(i);
-                if (s != null && s.getItem() instanceof ItemArmor && ((ItemArmor) s.getItem()).armorType == type
-                    && armorScore(s) > best) {
-                    best = armorScore(s);
-                    index = i;
-                }
-            }
-            if (index < 0 || (worn != null && p.inventory.getFirstEmptyStack() < 0))
-                continue;
-            int slot =
-                worn != null ? 5 + type : p.inventoryContainer.getSlotFromInventory(p.inventory, index).slotNumber;
-            mc.playerController.windowClick(p.inventoryContainer.windowId, slot, 0, 1, p);
+        int[] best = bestArmorSlots(p.inventory);
+        for (int type = 0; type < best.length; type++) {
+            int index = best[type];
+            if (index >= 36) continue;
+            int hotbar = index < 9 ? index : (p.inventory.currentItem + 8) % 9;
+            // Number-key swaps work with a full inventory, leave the cursor empty, and keep the old armor.
+            if (index >= 9) swap(mc, index, hotbar);
+            mc.playerController.windowClick(p.inventoryContainer.windowId, 5 + type, hotbar, 2, p);
+            if (index >= 9) swap(mc, index, hotbar);
             cooldown = armorDelay.get().intValue();
             return true;
         }
         return false;
     }
 
+    private static class ArmorEnchantments {
+        static final Enchantment[] SPECIALTIES = { Enchantment.fireProtection, Enchantment.blastProtection,
+            Enchantment.projectileProtection, Enchantment.featherFalling, Enchantment.respiration,
+            Enchantment.aquaAffinity, Enchantment.thorns, Enchantment.depthStrider, Enchantment.unbreaking };
+    }
+
     static double armorScore(ItemStack stack) {
         if (stack == null || !(stack.getItem() instanceof ItemArmor))
             return 0;
-        return ((ItemArmor) stack.getItem()).damageReduceAmount
+        double specialty = 0;
+        for (Enchantment enchantment : ArmorEnchantments.SPECIALTIES)
+            specialty += EnchantmentHelper.getEnchantmentLevel(enchantment.effectId, stack) * .05;
+        return ((ItemArmor) stack.getItem()).damageReduceAmount + specialty
             + EnchantmentHelper.getEnchantmentLevel(Enchantment.protection.effectId, stack) * .7
             + (1 - stack.getItemDamage() / (double) Math.max(1, stack.getMaxDamage())) * .01;
     }
@@ -324,18 +453,53 @@ public final class InventoryActions extends FeatureGroup {
         return 4 + ((ItemSword) stack.getItem()).getDamageVsEntity()
             + 1.25 * EnchantmentHelper.getEnchantmentLevel(Enchantment.sharpness.effectId, stack);
     }
-    private static int bestSword(EntityPlayer p, int count) {
-        int best = -1;
-        double score = 0;
-        for (int i = 0; i < count; i++) {
-            double s = swordScore(p.inventory.getStackInSlot(i));
-            if (s > score) {
-                score = s;
-                best = i;
+    private boolean organizeHotbar(Minecraft mc) {
+        EntityPlayer player = mc.thePlayer;
+        int reserved = 0;
+        for (Loadout group : Loadout.values()) {
+            int slot = hotbarSlots[group.ordinal()].get().intValue() - 1;
+            if (slot < 0 || (reserved & (1 << slot)) != 0) continue;
+            reserved |= 1 << slot;
+            int best = slot;
+            double bestScore = loadoutScore(group, player.inventory.getStackInSlot(slot));
+            for (int i = 0; i < 36; i++) {
+                double score = loadoutScore(group, player.inventory.getStackInSlot(i));
+                if (score > bestScore) {
+                    best = i;
+                    bestScore = score;
+                }
+            }
+            if (slot != best) {
+                swap(mc, best, slot);
+                return true;
             }
         }
-        return best;
+        return false;
     }
+
+    private static double loadoutScore(Loadout group, ItemStack stack) {
+        if (stack == null) return 0;
+        Item item = stack.getItem();
+        switch (group) {
+            case SWORD: return swordScore(stack);
+            case BLOCKS: return item instanceof ItemBlock ? stack.stackSize : 0;
+            case FOOD:
+                if (!(item instanceof ItemFood) || item == Items.golden_apple || item == Items.rotten_flesh
+                        || item == Items.spider_eye || item == Items.poisonous_potato
+                        || (item == Items.fish && stack.getMetadata() == 3)) return 0;
+                ItemFood food = (ItemFood)item;
+                return food.getHealAmount(stack) * (1 + food.getSaturationModifier(stack)) + stack.stackSize / 100d;
+            case PICKAXE: if (!(item instanceof ItemPickaxe)) return 0; break;
+            case AXE: if (!(item instanceof ItemAxe)) return 0; break;
+            case SHOVEL: if (!(item instanceof ItemSpade)) return 0; break;
+        }
+        Block block = group == Loadout.PICKAXE ? net.minecraft.init.Blocks.stone
+                : group == Loadout.AXE ? net.minecraft.init.Blocks.log : net.minecraft.init.Blocks.dirt;
+        int efficiency = EnchantmentHelper.getEnchantmentLevel(Enchantment.efficiency.effectId, stack);
+        return stack.getStrVsBlock(block) + (efficiency == 0 ? 0 : efficiency * efficiency + 1)
+                + .01 * (1 - stack.getItemDamage() / (double)Math.max(1, stack.getMaxDamage()));
+    }
+
     private void swap(Minecraft mc, int from, int hotbar) {
         EntityPlayer p = mc.thePlayer;
         Slot slot = p.inventoryContainer.getSlotFromInventory(p.inventory, from);

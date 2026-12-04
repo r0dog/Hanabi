@@ -71,7 +71,6 @@ final class KillAura {
     void loseTarget(Minecraft mc) {
         locked = null;
         releaseBlock(mc);
-        mc.getHanabi().knives().endAutoCombo();
     }
 
     void checkBlock(Minecraft mc) {
@@ -159,8 +158,8 @@ final class KillAura {
                 // use-item packet directly after the attack in the same window, so defer it to a later tick.
                 releaseBlock(mc);
                 p.swingItem();
+                mc.getHanabi().knives().awaitAutoHit(mc, target);
                 mc.playerController.attackEntity(p, target);
-                mc.getHanabi().knives().autoSwing(mc, target);
                 double interval = cadence.get().equals("per_second") ? 20d / rate.get() : module.value();
                 nextAttack = (nextAttack <= p.ticksExisted - 1 ? p.ticksExisted : nextAttack) + interval;
             } else {

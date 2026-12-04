@@ -197,6 +197,7 @@ public class PlayerControllerMP
      */
     public boolean clickBlock(BlockPos loc, EnumFacing face)
     {
+        if (!this.mc.getHanabi().features().inventory.prepareTool(this.mc, loc)) return false;
         if (this.currentGameType.isAdventure())
         {
             if (this.currentGameType == WorldSettings.GameType.SPECTATOR)
@@ -284,6 +285,7 @@ public class PlayerControllerMP
 
     public boolean onPlayerDamageBlock(BlockPos posBlock, EnumFacing directionFacing)
     {
+        if (!this.mc.getHanabi().features().inventory.prepareTool(this.mc, posBlock)) return false;
         this.syncCurrentPlayItem();
 
         if (this.blockHitDelay > 0)
@@ -343,7 +345,7 @@ public class PlayerControllerMP
      */
     public float getBlockReachDistance()
     {
-        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this.mc.thePlayer);
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forLocalControl(this.mc.thePlayer);
         return rules != null && rules.reach.isEnabled() ? rules.reach.value() : this.currentGameType.isCreative() ? 5.0F : 4.5F;
     }
 
@@ -495,6 +497,9 @@ public class PlayerControllerMP
      */
     public void attackEntity(EntityPlayer playerIn, Entity targetEntity)
     {
+        if (playerIn == mc.thePlayer && !playerIn.isSpectator() && targetEntity instanceof net.minecraft.entity.EntityLivingBase
+            && !(targetEntity instanceof net.minecraft.entity.item.EntityArmorStand) && targetEntity.isEntityAlive())
+            mc.thePlayer.recordMeleeAttack();
         this.syncCurrentPlayItem();
         this.netClientHandler.addToSendQueue(new C02PacketUseEntity(targetEntity, C02PacketUseEntity.Action.ATTACK));
 

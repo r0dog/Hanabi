@@ -85,7 +85,11 @@ public final class Feature extends ClientModule {
         return this;
     }
 
-    Feature items(String initial) {
+    ItemSetting itemList(String name, java.util.function.BooleanSupplier visible, String... initial) {
+        return setting("items", new ItemSetting(name, true, initial), visible);
+    }
+
+    Feature items(String... initial) {
         items = setting(new ItemSetting("items", true, initial));
         return this;
     }

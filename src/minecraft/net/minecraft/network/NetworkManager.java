@@ -152,6 +152,16 @@ public class NetworkManager extends SimpleChannelInboundHandler<Packet>
         {
             try
             {
+                net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+                if (mc != null && mc.getHanabi() != null)
+                {
+                    cn.hanabi.event.GameEvents.PacketIn event =
+                        new cn.hanabi.event.GameEvents.PacketIn(p_channelRead0_2_);
+                    mc.getHanabi().events().game.packetReceive.post(event);
+                    if (event.isCancelled())
+                        return;
+                    p_channelRead0_2_ = event.packet;
+                }
                 p_channelRead0_2_.processPacket(this.packetListener);
             }
             catch (ThreadQuickExitException var4)

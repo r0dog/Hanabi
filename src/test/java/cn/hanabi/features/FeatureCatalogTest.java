@@ -23,6 +23,8 @@ public class FeatureCatalogTest {
     @Test
     public void gameModulesStartOptInAndHaveTranslatedControls() throws Exception {
         Hanabi client = new Hanabi(temp.getRoot().toPath());
+        for (String removed : Arrays.asList("autototem", "auto32k", "autocrystal"))
+            assertNull(removed, client.modules().get(removed));
         for (String locale : Arrays.asList("en_US", "zh_CN")) {
             Properties labels = new Properties();
             try (InputStream in = getClass().getResourceAsStream("/assets/hanabi/lang/" + locale + ".lang")) {

@@ -12,6 +12,7 @@ public final class Features {
     public final BuildingActions building = new BuildingActions();
     public final InventoryActions inventory = new InventoryActions();
     public final LocalRules rules = new LocalRules();
+    public final Disabler disabler = new Disabler();
     private final FlyController fly = new FlyController(rules.flight, rules.zoomSpeed);
     private final SpeedController speedCtrl =
         new SpeedController(rules.speed, rules.jumpHeight, rules.moveSpeed, rules.strafeSpeed);
@@ -27,6 +28,7 @@ public final class Features {
         inventory.register(manager);
         building.register(manager);
         multiplayer.register(manager);
+        disabler.register(manager);
     }
 
     public void tick(Minecraft mc) {
@@ -41,17 +43,25 @@ public final class Features {
             world = mc.theWorld;
             player = mc.thePlayer;
         }
+        actions.clearCombatTarget();
         actions.checkBlock(mc);
         if (mc.thePlayer == null || world == null || mc.isGamePaused()) {
             viewRotation.release();
             return;
         }
+        disabler.tick(mc);
         fly.tick(mc);
         display.tick(mc);
         overlays.tick(mc);
         viewRotation.beginTick();
         try {
+            inventory.beginTick(mc);
             if (multiplayer.tick(mc)) {
+                building.cancelJump();
+                return;
+            }
+            if (!inventory.pauseInCombat.get() && !display.freecam.isEnabled() && inventory.startGoldenApple(mc, actions)) {
+                building.stopMining(mc);
                 building.cancelJump();
                 return;
             }
@@ -84,6 +94,10 @@ public final class Features {
     /** Hook for {@link net.minecraft.entity.player.EntityPlayer#moveEntityWithHeading} before vanilla physics. */
     public boolean applyFlyMotion(net.minecraft.client.entity.EntityPlayerSP player) {
         return fly.move(player);
+    }
+
+    public void flightDisabled() {
+        fly.disabled(Minecraft.getMinecraft());
     }
 
     public boolean applySpeedMotion(net.minecraft.client.entity.EntityPlayerSP player) {

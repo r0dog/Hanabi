@@ -270,6 +270,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
     public Hanabi getHanabi() { return this.hanabi; }
 
+    public Timer getTimer() { return this.timer; }
+
     /** Mouse helper instance. */
     public MouseHelper mouseHelper;
     public final File mcDataDir;
@@ -891,6 +893,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
             this.ingameGUI.getChatGUI().clearChatMessages();
         }
 
+        boolean resumeMovement = guiScreenIn == null && this.hanabi != null
+            && this.currentScreen != null && this.thePlayer != null && this.hanabi.features().actions.invMove.isEnabled();
         this.currentScreen = (GuiScreen)guiScreenIn;
 
         if (guiScreenIn != null)
@@ -906,6 +910,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         {
             this.mcSoundHandler.resumeSounds();
             this.setIngameFocus();
+            if (resumeMovement)
+                this.hanabi.features().actions.restoreMovementKeys(this.gameSettings);
         }
     }
 
@@ -1087,7 +1093,9 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.mcProfiler.endSection();
         this.checkGLError("Post render");
         ++this.fpsCounter;
-        this.isGamePaused = this.isSingleplayer() && this.currentScreen != null && this.currentScreen.doesGuiPauseGame() && !this.theIntegratedServer.getPublic();
+        this.isGamePaused = this.isSingleplayer() && this.currentScreen != null && this.currentScreen.doesGuiPauseGame()
+            && !this.theIntegratedServer.getPublic()
+            && !(this.thePlayer != null && this.hanabi.features().actions.supportsInventoryMove(this.currentScreen));
         long k = System.nanoTime();
         this.frameTimer.addFrame(k - this.startNanoTime);
         this.startNanoTime = k;
@@ -1460,17 +1468,19 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
     }
 
-    @SuppressWarnings("incomplete-switch")
+    /** Invokes the usual targeted right-click for the selected hotbar item. */
+    public boolean useSelectedItem() {
+        return this.currentScreen == null && this.thePlayer != null && this.thePlayer.getHeldItem() != null
+                && this.rightClickMouse();
+    }
 
-    /**
-     * Called when user clicked he's mouse right button (place)
-     */
-    private void rightClickMouse()
+    @SuppressWarnings("incomplete-switch")
+    private boolean rightClickMouse()
     {
-        if (!this.allowInteraction(InputEvents.Interaction.Action.USE)) return;
+        if (!this.allowInteraction(InputEvents.Interaction.Action.USE)) return false;
         if (!this.playerController.getIsHittingBlock())
         {
-            cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this.thePlayer);
+            cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forLocalControl(this.thePlayer);
             this.rightClickDelayTimer = rules != null && rules.fastPlace.isEnabled() && this.thePlayer.getHeldItem() != null
                     && this.thePlayer.getHeldItem().getItem() instanceof net.minecraft.item.ItemBlock ? rules.fastPlace.value() : 4;
             boolean flag = true;
@@ -1511,7 +1521,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
                             if (itemstack == null)
                             {
-                                return;
+                                return !flag;
                             }
 
                             if (itemstack.stackSize == 0)
@@ -1533,9 +1543,12 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                 if (itemstack1 != null && this.playerController.sendUseItem(this.thePlayer, this.theWorld, itemstack1))
                 {
                     this.entityRenderer.itemRenderer.resetEquippedProgress2();
+                    return true;
                 }
             }
+            return !flag || this.thePlayer.isUsingItem();
         }
+        return false;
     }
 
     /**

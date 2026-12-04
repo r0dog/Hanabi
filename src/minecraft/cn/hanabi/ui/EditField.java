@@ -68,6 +68,11 @@ final class EditField {
     }
 
     void drawText(GuiSpace space, int left, int y, int room, int height, String hint, String suggestion, boolean shadow) {
+        drawText(space, left, y, room, height, hint, suggestion, shadow, 0xfff4f4f6, 0xffaaaeb3);
+    }
+
+    void drawText(GuiSpace space, int left, int y, int room, int height, String hint, String suggestion,
+                  boolean shadow, int foreground, int placeholder) {
         ControlStyle style = ControlStyle.of(mc);
         float center = y + height / 2f;
         float top = center - 5.5f;
@@ -89,7 +94,7 @@ final class EditField {
                     HanabiUi.rounded(left - offset + spans[i], top - .5f, spans[i+1] - spans[i], 12, 1, 0x684c88b3);
             }
             String displayed = value.isEmpty() ? hint : value;
-            int ink = value.isEmpty() ? 0xffaaaeb3 : 0xfff4f4f6;
+            int ink = value.isEmpty() ? placeholder : foreground;
             if (font.isAvailable()) {
                 float textY = center - font.getInkCenter("Ag", 10);
                 font.drawString(displayed, left - offset, textY, 10, ink, shadow);

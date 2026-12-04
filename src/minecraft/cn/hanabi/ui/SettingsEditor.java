@@ -231,6 +231,9 @@ final class SettingsEditor {
         dragging = null;
         mc.getHanabi().config().save();
     }
+    void smoothScroll(double delta) {
+        if (page != null) page.smoothScroll(delta);
+    }
     void scroll(int delta) {
         if (page != null) page.scroll(delta);
         else scroll = Math.max(0, Math.min(maxScroll(), scroll + delta * 22));

@@ -12,6 +12,7 @@ import cn.hanabi.module.FpsDisplay;
 import cn.hanabi.module.ChatSettings;
 import cn.hanabi.module.TextShadows;
 import cn.hanabi.module.ClickGuiModule;
+import cn.hanabi.module.ClientModule;
 import cn.hanabi.module.ItemCounter;
 import cn.hanabi.module.MenuAnimations;
 import cn.hanabi.module.ModuleManager;
@@ -53,7 +54,7 @@ public final class Hanabi {
     public Hanabi(Path gameDir, java.util.List<String> externalKnives, WeaponSkinSettings weaponSkinSettings) {
         config = new ConfigManager(gameDir.resolve(NAME).resolve("config.json"));
         knives = new KnifeSkins(config, externalKnives, weaponSkinSettings);
-        modules = new ModuleManager(config, notifications::moduleChanged);
+        modules = new ModuleManager(config, this::moduleChanged);
         commands = new ClientCommands(modules, config);
         modules.register(fps);
         modules.register(new ItemCounter());
@@ -76,6 +77,11 @@ public final class Hanabi {
         registerGameEvents();
         registerRenderEvents();
         config.save();
+    }
+
+    private void moduleChanged(ClientModule module) {
+        if (module == features.rules.flight && !module.isEnabled()) features.flightDisabled();
+        notifications.moduleChanged(module);
     }
 
     private void registerInputEvents() {
@@ -159,6 +165,8 @@ public final class Hanabi {
                 new ChatComponentText("[" + NAME + "] ").appendSibling(reply)));
         });
         events.game.moduleMenuRequested.subscribe(event -> clickGui.open(event.client, event.parent));
+        events.game.packetSend.subscribe(event -> features.disabler.onPacketSend(event));
+        events.game.packetReceive.subscribe(event -> features.disabler.onPacketReceive(event));
     }
 
     private void registerRenderEvents() {

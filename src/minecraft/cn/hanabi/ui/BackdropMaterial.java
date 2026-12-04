@@ -84,7 +84,7 @@ public final class BackdropMaterial implements AutoCloseable {
             glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
             glColorMask(true,true,true,true);
             glActiveTexture(GL_TEXTURE0);
-            int w = (vw+3)/4, h = (vh+3)/4;
+            int w = (vw+1)/2, h = (vh+1)/2;
             blur.size(w,h);
             scratch.size(w,h);
             int source = draw, sx = vx, sy = vy;
@@ -102,6 +102,8 @@ public final class BackdropMaterial implements AutoCloseable {
             glViewport(0,0,w,h);
             glUseProgram(pass);
             glUniform2f(invSize,1f/w,1f/h);
+            blurPass(blur,scratch,1,0);
+            blurPass(scratch,blur,0,1);
             blurPass(blur,scratch,2,0);
             blurPass(scratch,blur,0,2);
             captured = true;

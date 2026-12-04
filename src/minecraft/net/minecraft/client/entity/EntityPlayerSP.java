@@ -104,6 +104,9 @@ public class EntityPlayerSP extends AbstractClientPlayer
     private String clientBrand;
     public MovementInput movementInput;
     private float sprintForwardInput;
+    private int appleEffectSyncUntil;
+    private boolean serverInCombat;
+    private int meleeCombatUntil;
     protected Minecraft mc;
 
     /**
@@ -163,6 +166,12 @@ public class EntityPlayerSP extends AbstractClientPlayer
         {
             this.mc.getSoundHandler().playSound(new MovingSoundMinecartRiding(this, (EntityMinecart)entityIn));
         }
+    }
+
+    @Override
+    public void moveEntity(double x, double y, double z)
+    {
+        super.moveEntity(x, this.mc.getHanabi().features().actions.voidFallMotion(this, y), z);
     }
 
     /**
@@ -306,6 +315,29 @@ public class EntityPlayerSP extends AbstractClientPlayer
     public boolean shouldGuardEdge()
     {
         return this.movementCheck(InputEvents.MovementCheck.Kind.EDGE_GUARD);
+    }
+
+    @Override
+    protected void onItemUseFinish() {
+        if (getItemInUse() != null && getItemInUse().getItem() == Items.golden_apple)
+            appleEffectSyncUntil = ticksExisted + 20;
+        super.onItemUseFinish();
+    }
+
+    public boolean hasGoldenAppleEffects() {
+        return ticksExisted < appleEffectSyncUntil || isPotionActive(Potion.regeneration) || isPotionActive(Potion.absorption);
+    }
+
+    public void setServerInCombat(boolean active) {
+        serverInCombat = active;
+    }
+
+    public void recordMeleeAttack() {
+        meleeCombatUntil = ticksExisted + 60;
+    }
+
+    public boolean isInCombat() {
+        return serverInCombat || ticksExisted < meleeCombatUntil;
     }
 
     private boolean movementCheck(InputEvents.MovementCheck.Kind kind)
@@ -802,8 +834,9 @@ public class EntityPlayerSP extends AbstractClientPlayer
         this.sprintForwardInput = this.mc.getHanabi().events().input.move.post(
             new InputEvents.Move(this.mc, this.movementInput)).sprintForward;
 
-        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
-        if (this.isUsingItem() && !this.isRiding() && (rules == null || !rules.fullUseSpeed(this)))
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forLocalControl(this);
+        boolean slowForItemUse = this.isUsingItem() && (rules == null || !rules.fullUseSpeed(this));
+        if (slowForItemUse && !this.isRiding())
         {
             this.movementInput.moveStrafe *= 0.2F;
             this.movementInput.moveForward *= 0.2F;
@@ -817,7 +850,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
         this.pushOutOfBlocks(this.posX + (double)this.width * 0.35D, this.getEntityBoundingBox().minY + 0.5D, this.posZ + (double)this.width * 0.35D);
         boolean flag3 = (float)this.getFoodStats().getFoodLevel() > 6.0F || this.capabilities.allowFlying;
 
-        if (this.onGround && !flag1 && !flag2 && this.sprintForwardInput >= f && !this.isSprinting() && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness))
+        if (this.onGround && !flag1 && !flag2 && this.sprintForwardInput >= f && !this.isSprinting() && flag3 && !slowForItemUse && !this.isPotionActive(Potion.blindness))
         {
             if (this.sprintToggleTimer <= 0 && !this.mc.gameSettings.keyBindSprint.isKeyDown())
             {
@@ -829,7 +862,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
             }
         }
 
-        if (!this.isSprinting() && this.sprintForwardInput >= f && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness) && (this.mc.gameSettings.keyBindSprint.isKeyDown() || this.movementCheck(InputEvents.MovementCheck.Kind.SPRINT)))
+        if (!this.isSprinting() && this.sprintForwardInput >= f && flag3 && !slowForItemUse && !this.isPotionActive(Potion.blindness) && (this.mc.gameSettings.keyBindSprint.isKeyDown() || this.movementCheck(InputEvents.MovementCheck.Kind.SPRINT)))
         {
             this.setSprinting(true);
         }

@@ -21,6 +21,22 @@ public class ChestStealerTest {
 
     private int next() { return actions.chestStealer.nextSlot(chest, player); }
 
+    @Test public void distinguishesSlotCorrectionsFromPredictedClicksAndOtherSlotUpdates() {
+        ItemStack[] contents = new ItemStack[chest.inventorySlots.size()];
+        contents[1] = new ItemStack(Items.apple);
+        chest.putStacksInSlots(contents);
+        int before = chest.getChestSlotRevision(1);
+        chest.transferStackInSlot(null, 1);
+        chest.putStackInSlot(3, new ItemStack(Items.stick));
+        chest.putStackInSlot(54, null);
+        assertEquals(before, chest.getChestSlotRevision(1));
+        chest.putStackInSlot(1, new ItemStack(Items.apple));
+        int restored = chest.getChestSlotRevision(1);
+        assertTrue(restored > before);
+        chest.putStacksInSlots(contents);
+        assertTrue(chest.getChestSlotRevision(1) > restored);
+    }
+
     @Test public void scansAllChestRowsWithLiveFiltersAndDirection() {
         items.setInventorySlotContents(1, new ItemStack(Items.stick));
         items.setInventorySlotContents(53, new ItemStack(Items.diamond));
