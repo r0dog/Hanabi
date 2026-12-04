@@ -261,7 +261,8 @@ public final class ChunkRenderBenchmark {
     private void writeResults() throws IOException {
         try (BufferedWriter summary = Files.newBufferedWriter(this.outputDirectory.resolve("chunk-summary.csv"));
              BufferedWriter frames = Files.newBufferedWriter(this.outputDirectory.resolve("chunk-frames.csv"))) {
-            summary.write("trial,budget,frame_p50_ms,frame_p95_ms,frame_p99_ms,frames_above_16_67_ms,upload_p95_ms,upload_p99_ms,upload_max_ms,uploads,pending_p95,pending_max");
+            summary.write("trial,budget,frame_p50_ms,frame_p95_ms,frame_p99_ms,frames_above_16_67_ms,upload_p95_ms,upload_p99_ms,"
+                + "upload_max_ms,uploads,pending_p95,pending_max,average_fps,low_5_fps,low_1_fps");
             summary.newLine();
             frames.write("trial,budget,frame,since_burst,frame_ns,upload_ns,uploads,pending_before,pending_after");
             for (Metric metric : METRICS) {
@@ -321,11 +322,12 @@ public final class ChunkRenderBenchmark {
             long[] frame = sorted(this.frameTimes);
             long[] upload = sorted(this.uploadTimes);
             long[] pending = sorted(this.pendingAfter);
-            return String.format(Locale.ROOT, "%d,%s,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%d,%d,%d", number, this.mode,
+            return String.format(Locale.ROOT, "%d,%s,%.3f,%.3f,%.3f,%d,%.3f,%.3f,%.3f,%d,%d,%d,%.3f,%.3f,%.3f", number, this.mode,
                 percentile(frame, 0.50) / 1e6, percentile(frame, 0.95) / 1e6, percentile(frame, 0.99) / 1e6,
                 Arrays.stream(frame).filter(nanos -> nanos > 16_666_667L).count(),
                 percentile(upload, 0.95) / 1e6, percentile(upload, 0.99) / 1e6, upload[upload.length - 1] / 1e6,
-                Arrays.stream(this.uploadJobs).sum(), percentile(pending, 0.95), pending[pending.length - 1]);
+                Arrays.stream(this.uploadJobs).sum(), percentile(pending, 0.95), pending[pending.length - 1],
+                slowestFps(frame, 1.0), slowestFps(frame, 0.05), slowestFps(frame, 0.01));
         }
 
         private static long[] sorted(long[] samples) {
@@ -336,6 +338,15 @@ public final class ChunkRenderBenchmark {
 
         private static long percentile(long[] sorted, double percentile) {
             return sorted[(int)Math.ceil(sorted.length * percentile) - 1];
+        }
+
+        private static double slowestFps(long[] sorted, double fraction) {
+            int count = (int)Math.ceil(sorted.length * fraction);
+            long nanos = 0L;
+            for (int i = sorted.length - count; i < sorted.length; i++) {
+                nanos += sorted[i];
+            }
+            return count * 1e9 / nanos;
         }
     }
 }

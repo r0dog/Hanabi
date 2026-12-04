@@ -17,6 +17,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.GameSettings;
 import net.minecraft.entity.player.EntityPlayer;
@@ -50,7 +51,7 @@ public class SoundManager
     private SoundManager.SoundSystemStarterThread sndSystem;
 
     /** Set to true when the SoundManager has been initialised. */
-    private boolean loaded;
+    private volatile boolean loaded;
 
     /** A counter for how long the sound manager has been running */
     private int playTime = 0;
@@ -513,15 +514,64 @@ public class SoundManager
             float f9 = f3 * f4;
             float f10 = f2 * f6;
             float f11 = f3 * f6;
-            this.sndSystem.setListenerPosition((float)d0, (float)d1, (float)d2);
-            this.sndSystem.setListenerOrientation(f8, f5, f9, f10, f7, f11);
+            this.sndSystem.submitListener(new ListenerPose((float)d0, (float)d1, (float)d2, f8, f5, f9, f10, f7, f11));
+        }
+    }
+
+    private static final class ListenerPose
+    {
+        private final float x, y, z;
+        private final float lookX, lookY, lookZ;
+        private final float upX, upY, upZ;
+
+        private ListenerPose(float x, float y, float z, float lookX, float lookY, float lookZ, float upX, float upY, float upZ)
+        {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.lookX = lookX;
+            this.lookY = lookY;
+            this.lookZ = lookZ;
+            this.upX = upX;
+            this.upY = upY;
+            this.upZ = upZ;
         }
     }
 
     class SoundSystemStarterThread extends SoundSystem
     {
+        private final AtomicReference<ListenerPose> pendingListener = new AtomicReference<>();
+
         private SoundSystemStarterThread()
         {
+        }
+
+        private void submitListener(ListenerPose pose)
+        {
+            if (this.pendingListener.getAndSet(pose) == null)
+            {
+                this.interruptCommandThread();
+            }
+        }
+
+        @Override
+        protected void ManageSources()
+        {
+            // SoundSystem starts its command thread before subclass construction finishes.
+            if (this.pendingListener == null || this.pendingListener.get() == null)
+            {
+                return;
+            }
+
+            synchronized (SoundSystemConfig.THREAD_SYNC)
+            {
+                ListenerPose pose = this.pendingListener.getAndSet(null);
+                if (pose != null && this.soundLibrary != null)
+                {
+                    this.soundLibrary.setListenerPosition(pose.x, pose.y, pose.z);
+                    this.soundLibrary.setListenerOrientation(pose.lookX, pose.lookY, pose.lookZ, pose.upX, pose.upY, pose.upZ);
+                }
+            }
         }
 
         public boolean playing(String p_playing_1_)
