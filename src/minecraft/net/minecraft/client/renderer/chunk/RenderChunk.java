@@ -46,6 +46,7 @@ import net.optifine.render.RenderEnv;
 import net.optifine.shaders.SVertexBuilder;
 
 public class RenderChunk {
+   private static final FloatBuffer MODELVIEW_MATRIX = createModelviewMatrix();
    private final World world;
    private final RenderGlobal renderGlobal;
    public static int renderChunksUpdated;
@@ -56,7 +57,6 @@ public class RenderChunk {
    private ChunkCompileTaskGenerator compileTask = null;
    private final Set<TileEntity> setTileEntities = Sets.newHashSet();
    private final int index;
-   private final FloatBuffer modelviewMatrix = GLAllocation.createDirectFloatBuffer(16);
    private final VertexBuffer[] vertexBuffers = new VertexBuffer[EnumWorldBlockLayer.values().length];
    public AxisAlignedBB boundingBox;
    private int frameIndex = -1;
@@ -114,7 +114,6 @@ public class RenderChunk {
       this.regionX = pos.getX() >> bits << bits;
       this.regionZ = pos.getZ() >> bits << bits;
       this.boundingBox = new AxisAlignedBB(pos, pos.add(16, 16, 16));
-      this.initModelviewMatrix();
 
       for (int i = 0; i < this.positionOffsets16.length; i++) {
          this.positionOffsets16[i] = null;
@@ -330,19 +329,23 @@ public class RenderChunk {
       worldRendererIn.finishDrawing();
    }
 
-   private void initModelviewMatrix() {
-      GlStateManager.pushMatrix();
-      GlStateManager.loadIdentity();
-      float f = 1.000001F;
-      GlStateManager.translate(-8.0F, -8.0F, -8.0F);
-      GlStateManager.scale(f, f, f);
-      GlStateManager.translate(8.0F, 8.0F, 8.0F);
-      GlStateManager.getFloat(2982, this.modelviewMatrix);
-      GlStateManager.popMatrix();
+   private static FloatBuffer createModelviewMatrix() {
+      // Store the original T(-8) * S * T(8) transform in OpenGL column-major order.
+      float scale = 1.000001F;
+      float translation = 8.0F * scale - 8.0F;
+      FloatBuffer matrix = GLAllocation.createDirectFloatBuffer(16);
+      matrix.put(0, scale);
+      matrix.put(5, scale);
+      matrix.put(10, scale);
+      matrix.put(12, translation);
+      matrix.put(13, translation);
+      matrix.put(14, translation);
+      matrix.put(15, 1.0F);
+      return matrix.asReadOnlyBuffer();
    }
 
    public void multModelviewMatrix() {
-      GlStateManager.multMatrix(this.modelviewMatrix);
+      GlStateManager.multMatrix(MODELVIEW_MATRIX);
    }
 
    public CompiledChunk getCompiledChunk() {
