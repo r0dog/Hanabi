@@ -118,6 +118,14 @@ public abstract class BlockLiquid extends Block
         return false;
     }
 
+    @Override
+    public void addCollisionBoxesToList(World world, BlockPos pos, IBlockState state, AxisAlignedBB mask, java.util.List<AxisAlignedBB> result, net.minecraft.entity.Entity entity) {
+        if (cn.hanabi.features.LocalRules.liquidSurface(entity, this.getMaterial(), pos, state.getValue(LEVEL)==0)) {
+            AxisAlignedBB surface = new AxisAlignedBB(pos.getX(), pos.getY(), pos.getZ(), pos.getX()+1, pos.getY()+1, pos.getZ()+1);
+            if (surface.intersectsWith(mask)) result.add(surface);
+        }
+    }
+
     public AxisAlignedBB getCollisionBoundingBox(World worldIn, BlockPos pos, IBlockState state)
     {
         return null;

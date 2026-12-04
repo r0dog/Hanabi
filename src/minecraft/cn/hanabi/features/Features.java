@@ -1,0 +1,78 @@
+package cn.hanabi.features;
+
+import cn.hanabi.module.ModuleManager;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.WorldClient;
+
+public final class Features {
+    public final ActionRotation viewRotation = new ActionRotation();
+    public final DisplayFeatures display = new DisplayFeatures(viewRotation);
+    public final WorldOverlays overlays = new WorldOverlays();
+    public final PlayerActions actions = new PlayerActions();
+    public final BuildingActions building = new BuildingActions();
+    public final InventoryActions inventory = new InventoryActions();
+    public final LocalRules rules = new LocalRules();
+    public final MultiplayerAbilities multiplayer = new MultiplayerAbilities(rules);
+    private WorldClient world;
+    private net.minecraft.client.entity.EntityPlayerSP player;
+
+    public Features(ModuleManager manager) {
+        display.register(manager);
+        overlays.register(manager);
+        actions.register(manager);
+        rules.register(manager);
+        inventory.register(manager);
+        building.register(manager);
+        multiplayer.register(manager);
+    }
+
+    public void tick(Minecraft mc) {
+        if (world != mc.theWorld || player != mc.thePlayer) {
+            viewRotation.release();
+            actions.reset(mc);
+            overlays.reset();
+            inventory.reset();
+            building.reset();
+            display.reset(mc);
+            multiplayer.reset();
+            world = mc.theWorld;
+            player = mc.thePlayer;
+        }
+        actions.checkBlock(mc);
+        if (mc.thePlayer == null || world == null || mc.isGamePaused()) {
+            viewRotation.release();
+            return;
+        }
+        display.tick(mc);
+        overlays.tick(mc);
+        viewRotation.beginTick();
+        try {
+            if (multiplayer.tick(mc)) {
+                building.cancelJump();
+                return;
+            }
+            boolean available = mc.currentScreen == null && player.isEntityAlive() && !player.isPlayerSleeping()
+                && !player.isSpectator() && !player.isRiding() && mc.getRenderViewEntity() == player
+                && !display.freecam.isEnabled() && (!player.isUsingItem() || actions.holdingBlock(mc))
+                && !mc.gameSettings.keyBindAttack.isKeyDown() && !mc.gameSettings.keyBindUseItem.isKeyDown();
+            if (!available)
+                building.cancelJump();
+            boolean bridging = available && building.bridge(mc, viewRotation);
+            actions.tick(mc, available, bridging, viewRotation);
+            if (viewRotation.handlingAction()) {
+                building.stopMining(mc);
+            } else {
+                if (!display.freecam.isEnabled())
+                    inventory.tick(mc);
+                building.tick(mc);
+            }
+        } finally {
+            viewRotation.endTick();
+        }
+    }
+
+    public static Features current() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc == null || mc.getHanabi() == null ? null : mc.getHanabi().features();
+    }
+}

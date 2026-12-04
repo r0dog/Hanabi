@@ -1,7 +1,7 @@
 package net.optifine.util;
 
 import java.util.Comparator;
-import net.minecraft.client.platform.VideoMode;
+import cn.hanabi.platform.VideoMode;
 
 public class DisplayModeComparator implements Comparator {
    @Override

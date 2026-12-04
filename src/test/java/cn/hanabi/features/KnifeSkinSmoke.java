@@ -299,7 +299,7 @@ public final class KnifeSkinSmoke {
     }
 
     private static void sendKey(int key) throws Exception {
-        java.lang.reflect.Method input = net.minecraft.client.platform.Keyboard.class
+        java.lang.reflect.Method input = cn.hanabi.platform.Keyboard.class
             .getDeclaredMethod("onKey", int.class, int.class, int.class);
         input.setAccessible(true);
         int scan = glfwGetKeyScancode(key);

@@ -175,6 +175,25 @@ public final class ConfigManager {
         return parent.getAsJsonObject(key);
     }
 
+    public java.util.List<net.minecraft.util.BlockPos> waypoints(String world) {
+        java.util.List<net.minecraft.util.BlockPos> result = new java.util.ArrayList<>();
+        JsonElement values = object(root, "waypoints").get(world);
+        if (values == null || !values.isJsonArray()) return result;
+        for (JsonElement value : values.getAsJsonArray()) {
+            if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber())
+                result.add(net.minecraft.util.BlockPos.fromLong(value.getAsLong()));
+        }
+        return result;
+    }
+
+    public void saveWaypoints(String world, java.util.List<net.minecraft.util.BlockPos> points) {
+        com.google.gson.JsonArray values = new com.google.gson.JsonArray();
+        for (net.minecraft.util.BlockPos point : points) values.add(new com.google.gson.JsonPrimitive(point.toLong()));
+        object(root, "waypoints").add(world, values);
+        dirty = true;
+        save();
+    }
+
     public Point getPanelPosition(String id) {
         Point2D.Float point = panelPosition(id);
         return point == null ? null : new Point(Math.round(point.x), Math.round(point.y));

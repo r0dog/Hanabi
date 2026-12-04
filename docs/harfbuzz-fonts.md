@@ -1,6 +1,6 @@
 # MCP 1.8.9 的 HarfBuzz 字体系统
 
-菜单、HUD、聊天和输入框使用原版 `Minecraft.fontRendererObj`，附魔台使用银河字母字体。自定义界面可以通过 `Minecraft.getHarfBuzzFontRenderer()` 取得独立的矢量字体渲染器。字库、排版缓存和图形资源在首次使用该渲染器时加载。[独立字体包](../src/minecraft/net/minecraft/client/font/harfbuzz/HarfBuzzFontRenderer.java) · [原版渲染器](../src/minecraft/net/minecraft/client/gui/FontRenderer.java)
+菜单、HUD、聊天和输入框使用原版 `Minecraft.fontRendererObj`，附魔台使用银河字母字体。自定义界面可以通过 `Minecraft.getHarfBuzzFontRenderer()` 取得独立的矢量字体渲染器。字库、排版缓存和图形资源在首次使用该渲染器时加载。[独立字体包](../src/minecraft/cn/hanabi/font/harfbuzz/HarfBuzzFontRenderer.java) · [原版渲染器](../src/minecraft/net/minecraft/client/gui/FontRenderer.java)
 
 在 GUI 的绘制方法里可以同时调用两个渲染器。下面两行文字使用同一个屏幕坐标系。矢量字号接受小数，颜色使用 ARGB，`drawString` 返回正文右边缘的 X 坐标。
 
@@ -16,7 +16,7 @@ if (font.isAvailable()) {
 }
 ```
 
-导入 `net.minecraft.client.Minecraft` 和 `net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer`。在客户端渲染线程调用这些接口；同一个渲染器引用在资源重载后继续有效。自定义控件可以用相同的字号调用 `wrapToWidth`、`trimToWidth`、`getCaretX`、`getTextIndexAt` 和 `getSelectionSpans`。
+导入 `net.minecraft.client.Minecraft` 和 `cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer`。在客户端渲染线程调用这些接口；同一个渲染器引用在资源重载后继续有效。自定义控件可以用相同的字号调用 `wrapToWidth`、`trimToWidth`、`getCaretX`、`getTextIndexAt` 和 `getSelectionSpans`。
 
 ## 使用与配置
 
@@ -53,8 +53,8 @@ Gradle 客户端使用 `org.lwjgl:lwjgl-harfbuzz:3.4.3` 及对应架构的 nativ
 ## 排版与游戏接入
 
 - **字体与排版选项。** 从同一份字体资源读取 TTF、带 CFF 轮廓的 OTF 或指定字面的 TTC。字号接受小数。默认开启字偶距 `kern` 和标准连字 `liga`，实际效果取决于字体提供的特性。两端使用相同字体和回退顺序，避免同一行因系统字体不同而换行。
-- **测量与绘制。** 独立渲染器解析 Minecraft 的 `§` 格式码并保留原文位置，用 ICU 处理双向文本和断行机会，用 HarfBuzz 取得字形、推进量和偏移。自定义控件的绘制、测宽、截断、点击和光标定位可以共用同一份排版结果。[排版实现](../src/minecraft/net/minecraft/client/font/harfbuzz/TextLayout.java)
-- **Mac 字形缓存。** CPU 后端根据实际 framebuffer 像素计算字号，按字面、字形 ID 和目标像素尺寸缓存字形。颜色和阴影复用同一张透明度图。中文按需装入图集，纹理在渲染线程上传。独立渲染器在资源重载成功后释放上一代字形缓存和纹理。[CPU 后端](../src/minecraft/net/minecraft/client/font/harfbuzz/RasterPainter.java)
+- **测量与绘制。** 独立渲染器解析 Minecraft 的 `§` 格式码并保留原文位置，用 ICU 处理双向文本和断行机会，用 HarfBuzz 取得字形、推进量和偏移。自定义控件的绘制、测宽、截断、点击和光标定位可以共用同一份排版结果。[排版实现](../src/minecraft/cn/hanabi/font/harfbuzz/TextLayout.java)
+- **Mac 字形缓存。** CPU 后端根据实际 framebuffer 像素计算字号，按字面、字形 ID 和目标像素尺寸缓存字形。颜色和阴影复用同一张透明度图。中文按需装入图集，纹理在渲染线程上传。独立渲染器在资源重载成功后释放上一代字形缓存和纹理。[CPU 后端](../src/minecraft/cn/hanabi/font/harfbuzz/RasterPainter.java)
 
 ## 验证记录
 

@@ -12,7 +12,7 @@ import java.util.function.Consumer;
 public abstract class Setting<T> {
     public final String id;
     private final T defaultValue;
-    private T value;
+    private volatile T value;
     String group = "general";
     BooleanSupplier visibility = () -> true;
     public final boolean visible() {

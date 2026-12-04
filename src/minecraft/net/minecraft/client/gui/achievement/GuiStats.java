@@ -26,7 +26,7 @@ import net.minecraft.stats.StatCrafting;
 import net.minecraft.stats.StatFileWriter;
 import net.minecraft.stats.StatList;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Mouse;
 
 public class GuiStats extends GuiScreen implements IProgressMeter
 {

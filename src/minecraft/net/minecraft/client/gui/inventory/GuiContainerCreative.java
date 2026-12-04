@@ -29,8 +29,8 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.client.platform.Keyboard;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Keyboard;
+import cn.hanabi.platform.Mouse;
 
 public class GuiContainerCreative extends InventoryEffectRenderer
 {

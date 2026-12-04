@@ -1,6 +1,6 @@
 package cn.hanabi.module;
 
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.Collections;

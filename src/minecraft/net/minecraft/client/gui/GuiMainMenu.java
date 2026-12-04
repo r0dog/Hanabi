@@ -1,6 +1,6 @@
 package net.minecraft.client.gui;
 
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import cn.hanabi.ui.HanabiMainMenu;
 import java.io.IOException;
 import java.net.URI;
@@ -25,7 +25,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL;
-import net.minecraft.client.platform.glu.Project;
+import cn.hanabi.platform.glu.Project;
 
 public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    private static final Logger logger = LogManager.getLogger();

@@ -3,7 +3,7 @@ package net.minecraft.client.gui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.realms.RealmsClickableScrolledSelectionList;
 import net.minecraft.realms.Tezzelator;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Mouse;
 
 public class GuiClickableScrolledSelectionListProxy extends GuiSlot
 {

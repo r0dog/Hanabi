@@ -9,7 +9,7 @@ import com.google.gson.JsonParseException;
 import java.lang.reflect.Type;
 import net.minecraft.util.JsonUtils;
 import net.minecraft.util.MathHelper;
-import net.minecraft.client.platform.vector.Vector3f;
+import cn.hanabi.platform.vector.Vector3f;
 
 public class ItemTransformVec3f
 {

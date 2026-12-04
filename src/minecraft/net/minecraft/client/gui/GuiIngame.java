@@ -97,7 +97,7 @@ public class GuiIngame extends Gui {
       int j = scaledresolution.getScaledHeight();
       this.mc.entityRenderer.setupOverlayRendering();
       GlStateManager.enableBlend();
-      if (Config.isVignetteEnabled()) {
+      if (Config.isVignetteEnabled() && !(this.mc.getHanabi().features().display.noRender.isEnabled() && this.mc.getHanabi().features().display.vignette.get())) {
          this.renderVignette(this.mc.thePlayer.getBrightness(partialTicks), scaledresolution);
       } else {
          GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
@@ -105,14 +105,14 @@ public class GuiIngame extends Gui {
 
       ItemStack itemstack = this.mc.thePlayer.inventory.armorItemInSlot(3);
       if (this.mc.gameSettings.thirdPersonView == 0 && itemstack != null && itemstack.getItem() == Item.getItemFromBlock(Blocks.pumpkin)) {
-         this.renderPumpkinOverlay(scaledresolution);
+         if (!(this.mc.getHanabi().features().display.noRender.isEnabled() && this.mc.getHanabi().features().display.pumpkin.get())) this.renderPumpkinOverlay(scaledresolution);
       }
 
       if (!this.mc.thePlayer.isPotionActive(Potion.confusion)) {
          float f = this.mc.thePlayer.prevTimeInPortal
             + (this.mc.thePlayer.timeInPortal - this.mc.thePlayer.prevTimeInPortal) * partialTicks;
          if (f > 0.0F) {
-            this.renderPortal(f, scaledresolution);
+            if (!(this.mc.getHanabi().features().display.noRender.isEnabled() && this.mc.getHanabi().features().display.portal.get())) this.renderPortal(f, scaledresolution);
          }
       }
 
@@ -125,7 +125,9 @@ public class GuiIngame extends Gui {
       GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
       this.mc.getTextureManager().bindTexture(icons);
       GlStateManager.enableBlend();
-      if (this.showCrosshair()) {
+      if (this.showCrosshair() && this.mc.getHanabi().features().display.crosshair.isEnabled()) {
+         this.mc.getHanabi().features().display.drawCrosshair(i / 2, j / 2);
+      } else if (this.showCrosshair()) {
          GlStateManager.tryBlendFuncSeparate(775, 769, 1, 0);
          GlStateManager.enableAlpha();
          this.drawTexturedModalRect(i / 2 - 7, j / 2 - 7, 0, 0, 16, 16);
@@ -180,6 +182,9 @@ public class GuiIngame extends Gui {
 
       if (this.mc.gameSettings.showDebugInfo) {
          this.overlayDebug.renderDebugInfo(scaledresolution);
+      } else {
+         this.mc.getHanabi().features().display.hud(this.mc);
+         this.mc.getHanabi().features().overlays.hud(this.mc);
       }
 
       if (this.recordPlayingUpFor > 0) {
@@ -449,8 +454,9 @@ public class GuiIngame extends Gui {
             return p_apply_1_.getPlayerName() != null && !p_apply_1_.getPlayerName().startsWith("#");
          }
       }));
-      if (list.size() > 15) {
-         collection = Lists.newArrayList(Iterables.skip(list, collection.size() - 15));
+      int limit = this.mc.getHanabi().features().display.scoreboard.isEnabled() ? this.mc.getHanabi().features().display.scoreboard.value() : 15;
+      if (list.size() > limit) {
+         collection = Lists.newArrayList(Iterables.skip(list, list.size() - limit));
       } else {
          collection = list;
       }

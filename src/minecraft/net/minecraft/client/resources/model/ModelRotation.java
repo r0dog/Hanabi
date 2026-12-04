@@ -4,8 +4,8 @@ import com.google.common.collect.Maps;
 import java.util.Map;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MathHelper;
-import net.minecraft.client.platform.vector.Matrix4f;
-import net.minecraft.client.platform.vector.Vector3f;
+import cn.hanabi.platform.vector.Matrix4f;
+import cn.hanabi.platform.vector.Vector3f;
 
 public enum ModelRotation {
    X0_Y0(0, 0),

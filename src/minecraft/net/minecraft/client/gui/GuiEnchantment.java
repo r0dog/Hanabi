@@ -20,7 +20,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.IWorldNameable;
 import net.minecraft.world.World;
-import net.minecraft.client.platform.glu.Project;
+import cn.hanabi.platform.glu.Project;
 
 public class GuiEnchantment extends GuiContainer
 {

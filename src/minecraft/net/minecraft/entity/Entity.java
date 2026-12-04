@@ -623,7 +623,8 @@ public abstract class Entity implements ICommandSender
             double d3 = x;
             double d4 = y;
             double d5 = z;
-            boolean flag = this.onGround && this.isSneaking() && this instanceof EntityPlayer;
+            boolean flag = this.onGround && this instanceof EntityPlayer && (this.isSneaking() ||
+                    (this instanceof net.minecraft.client.entity.EntityPlayerSP && cn.hanabi.features.Features.current().actions.guardsEdge((EntityPlayer)this)));
 
             if (flag)
             {
@@ -718,14 +719,15 @@ public abstract class Entity implements ICommandSender
 
             this.setEntityBoundingBox(this.getEntityBoundingBox().offset(0.0D, 0.0D, z));
 
-            if (this.stepHeight > 0.0F && flag1 && (d3 != x || d5 != z))
+            double maxStep = cn.hanabi.features.LocalRules.step(this, this.stepHeight);
+            if (maxStep > 0.0F && flag1 && (d3 != x || d5 != z))
             {
                 double d11 = x;
                 double d7 = y;
                 double d8 = z;
                 AxisAlignedBB axisalignedbb3 = this.getEntityBoundingBox();
                 this.setEntityBoundingBox(axisalignedbb);
-                y = (double)this.stepHeight;
+                y = maxStep;
                 List<AxisAlignedBB> list = this.worldObj.getCollidingBoundingBoxes(this, this.getEntityBoundingBox().addCoord(d3, y, d5));
                 AxisAlignedBB axisalignedbb4 = this.getEntityBoundingBox();
                 AxisAlignedBB axisalignedbb5 = axisalignedbb4.addCoord(d3, 0.0D, d5);

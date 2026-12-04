@@ -145,6 +145,8 @@ public class EffectRenderer {
    }
 
    public void addEffect(EntityFX effect) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null && view.particles.isEnabled() && this.rand.nextInt(100) >= view.particles.value()) return;
       if (effect != null) {
          if (!(effect instanceof SparkFX) || Config.isFireworkParticles()) {
             int i = effect.getFXLayer();

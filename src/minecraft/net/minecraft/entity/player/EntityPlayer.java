@@ -266,6 +266,7 @@ public abstract class EntityPlayer extends EntityLivingBase
     public void onUpdate()
     {
         this.noClip = this.isSpectator();
+        cn.hanabi.features.LocalRules.beforeUpdate(this);
 
         if (this.isSpectator())
         {
@@ -283,7 +284,10 @@ public abstract class EntityPlayer extends EntityLivingBase
                     this.updateItemUse(itemstack, 5);
                 }
 
-                if (--this.itemInUseCount == 0 && !this.worldObj.isRemote)
+                cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+                int rate = rules != null && rules.fastUse.isEnabled() && (itemstack.getItem() instanceof net.minecraft.item.ItemFood || itemstack.getItem() instanceof net.minecraft.item.ItemPotion) ? rules.fastUse.value() : 1;
+                this.itemInUseCount = Math.max(0, this.itemInUseCount - rate);
+                if (this.itemInUseCount == 0 && !this.worldObj.isRemote)
                 {
                     this.onItemUseFinish();
                 }
@@ -1330,7 +1334,8 @@ public abstract class EntityPlayer extends EntityLivingBase
 
                 if (f > 0.0F || f1 > 0.0F)
                 {
-                    boolean flag = this.fallDistance > 0.0F && !this.onGround && !this.isOnLadder() && !this.isInWater() && !this.isPotionActive(Potion.blindness) && this.ridingEntity == null && targetEntity instanceof EntityLivingBase;
+                    cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+                    boolean flag = ((rules != null && rules.criticals.isEnabled() && (!rules.criticals.using("sprint_only") || this.isSprinting())) || (this.fallDistance > 0.0F && !this.onGround)) && !this.isOnLadder() && !this.isInWater() && !this.isPotionActive(Potion.blindness) && this.ridingEntity == null && targetEntity instanceof EntityLivingBase;
 
                     if (flag && f > 0.0F)
                     {
@@ -1813,7 +1818,9 @@ public abstract class EntityPlayer extends EntityLivingBase
      */
     public float getAIMoveSpeed()
     {
-        return (float)this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
+        float speed = (float)this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+        return rules != null && rules.speed.isEnabled() && !rules.speed.using("potion") ? speed * rules.speed.value() / 100f : speed;
     }
 
     /**
@@ -1978,7 +1985,8 @@ public abstract class EntityPlayer extends EntityLivingBase
      */
     public void setInWeb()
     {
-        if (!this.capabilities.isFlying)
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+        if (!this.capabilities.isFlying && (rules == null || !(rules.noWeb.isEnabled() && (!rules.noWeb.using("sprint_only") || this.isSprinting()))))
         {
             super.setInWeb();
         }

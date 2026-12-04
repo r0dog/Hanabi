@@ -9,7 +9,7 @@ import net.minecraft.world.WorldType;
 import net.minecraft.world.storage.ISaveFormat;
 import net.minecraft.world.storage.WorldInfo;
 import org.apache.commons.lang3.StringUtils;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 
 public class GuiCreateWorld extends GuiScreen
 {

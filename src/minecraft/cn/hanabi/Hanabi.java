@@ -22,6 +22,7 @@ public final class Hanabi {
     private final ConfigManager config;
     private final KnifeSkins knives;
     public KnifeSkins knives() { return knives; }
+    private final cn.hanabi.features.Features features;
     private final ModuleManager modules;
     private final ClientCommands commands;
     private final MenuAnimations animations = new MenuAnimations();
@@ -54,8 +55,11 @@ public final class Hanabi {
         modules.register(chat);
         modules.register(shadows);
         modules.register(weaponSkinSettings);
+        features = new cn.hanabi.features.Features(modules);
         config.save();
     }
+
+    public cn.hanabi.features.Features features() { return features; }
 
     public ModuleManager modules() {
         return modules;

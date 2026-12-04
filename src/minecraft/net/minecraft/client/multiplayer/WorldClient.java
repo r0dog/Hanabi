@@ -42,6 +42,23 @@ import net.optifine.DynamicLights;
 import net.optifine.override.PlayerControllerOF;
 
 public class WorldClient extends World {
+   @Override
+   public float getCelestialAngle(float partialTicks) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      return view != null && view.time.isEnabled() ? provider.calculateCelestialAngle(view.skyTime(), 0) : super.getCelestialAngle(partialTicks);
+   }
+
+   @Override
+   public float getRainStrength(float delta) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      return view != null && view.weather.isEnabled() ? view.rainfall() : super.getRainStrength(delta);
+   }
+
+   @Override
+   public net.minecraft.util.Vec3 getSkyColor(net.minecraft.entity.Entity camera, float partialTicks) {
+      return cn.hanabi.features.DisplayFeatures.tintSky(super.getSkyColor(camera, partialTicks));
+   }
+
    private NetHandlerPlayClient sendQueue;
    private ChunkProviderClient clientChunkProvider;
    private final Set<Entity> entityList = Sets.newHashSet();

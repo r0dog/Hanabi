@@ -136,6 +136,7 @@ public class GuiGameOver extends GuiScreen implements GuiYesNoCallback
     {
         super.updateScreen();
         ++this.enableButtonsTimer;
+        this.mc.getHanabi().features().actions.deathScreen(this.mc, this.enableButtonsTimer);
 
         if (this.enableButtonsTimer == 20)
         {

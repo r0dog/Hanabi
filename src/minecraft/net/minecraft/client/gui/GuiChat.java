@@ -15,8 +15,8 @@ import net.minecraft.util.MovingObjectPosition;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import net.minecraft.client.platform.Keyboard;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Keyboard;
+import cn.hanabi.platform.Mouse;
 
 public class GuiChat extends GuiScreen
 {

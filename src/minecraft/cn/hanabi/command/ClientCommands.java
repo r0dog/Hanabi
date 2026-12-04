@@ -5,7 +5,7 @@ import cn.hanabi.module.ClickGuiModule;
 import cn.hanabi.module.ClientModule;
 import cn.hanabi.module.ModuleManager;
 import cn.hanabi.module.Setting;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import cn.hanabi.module.KeybindSetting;
 import java.util.ArrayList;
 import java.util.List;

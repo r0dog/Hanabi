@@ -2,7 +2,7 @@ package cn.hanabi.ui;
 
 import cn.hanabi.module.ColorSetting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
+import cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer;
 
 enum ControlStyle {
     CLASSIC(0xffe8dfcf, 0xe927282a, 0xff555557, 5),

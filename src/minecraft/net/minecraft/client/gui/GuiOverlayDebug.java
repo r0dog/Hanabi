@@ -28,7 +28,7 @@ import net.optifine.SmartAnimations;
 import net.optifine.TextureAnimations;
 import net.optifine.util.MemoryMonitor;
 import net.optifine.util.NativeMemory;
-import net.minecraft.client.platform.GameWindow;
+import cn.hanabi.platform.GameWindow;
 import org.lwjgl.opengl.GL11;
 
 public class GuiOverlayDebug extends Gui {

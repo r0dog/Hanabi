@@ -4,7 +4,7 @@ import java.io.IOException;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.world.storage.ISaveFormat;
 import net.minecraft.world.storage.WorldInfo;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 
 public class GuiRenameWorld extends GuiScreen
 {

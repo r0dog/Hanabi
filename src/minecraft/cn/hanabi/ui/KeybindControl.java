@@ -1,7 +1,7 @@
 package cn.hanabi.ui;
 
 import cn.hanabi.module.KeybindSetting;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.I18n;
 

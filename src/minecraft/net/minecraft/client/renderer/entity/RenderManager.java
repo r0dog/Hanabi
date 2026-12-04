@@ -236,8 +236,8 @@ public class RenderManager {
             this.playerViewX = 0.0F;
          }
       } else {
-         this.playerViewY = livingPlayerIn.prevRotationYaw + (livingPlayerIn.rotationYaw - livingPlayerIn.prevRotationYaw) * partialTicks;
-         this.playerViewX = livingPlayerIn.prevRotationPitch + (livingPlayerIn.rotationPitch - livingPlayerIn.prevRotationPitch) * partialTicks;
+         this.playerViewY = cn.hanabi.features.DisplayFeatures.cameraYaw(livingPlayerIn, livingPlayerIn.prevRotationYaw + (livingPlayerIn.rotationYaw - livingPlayerIn.prevRotationYaw) * partialTicks);
+         this.playerViewX = cn.hanabi.features.DisplayFeatures.cameraPitch(livingPlayerIn, livingPlayerIn.prevRotationPitch + (livingPlayerIn.rotationPitch - livingPlayerIn.prevRotationPitch) * partialTicks);
       }
 
       if (optionsIn.thirdPersonView == 2) {

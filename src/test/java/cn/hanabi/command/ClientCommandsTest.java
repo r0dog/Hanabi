@@ -2,7 +2,7 @@ package cn.hanabi.command;
 
 import cn.hanabi.Hanabi;
 import cn.hanabi.module.ClientModule;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;

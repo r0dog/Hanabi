@@ -1,0 +1,620 @@
+package cn.hanabi.features;
+
+import cn.hanabi.module.ItemSetting;
+import cn.hanabi.module.Setting;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.function.Predicate;
+import net.minecraft.block.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.item.*;
+import net.minecraft.util.*;
+
+final class Scaffold {
+    private final Feature module;
+    private final Setting.Mode selection, takeoff;
+    private BlockPos launchSupport, towerBase;
+    private float launchYaw;
+    private int outboundSamples;
+    private double peakHorizontalSpeed;
+    private enum JumpPhase { IDLE, ALIGNING, READY, OUTBOUND, BUILDING }
+    private JumpPhase jumpPhase = JumpPhase.IDLE;
+    private double launchX, launchZ;
+    private final Setting.Slider lead, extend, delay, turn, depth;
+    private final Setting.Option filter, edgeGuard, keepLevel;
+    private int bridgeLevel = Integer.MIN_VALUE, lastGroundFloor = Integer.MIN_VALUE;
+    private int nextPlace, lastPlacement = -100;
+
+    Scaffold(Feature module) {
+        this.module = module;
+        lead = module.sliderWhen("lead_ticks", 1, 5, 2, () -> module.using("lead"));
+        extend = module.sliderWhen("extend_blocks", 1, 3, 1, () -> module.using("extend"));
+        takeoff = module.choiceWhen(
+            "telly_takeoff", "forward_jump", () -> module.using("telly"), "forward_jump", "side_jump");
+        depth = module.slider("bridge_search_depth", 1, 6, 4);
+        selection = module.choice("block_slot", "largest_stack", "held_slot", "first_slot", "largest_stack");
+        filter = module.toggle("filter_blocks", false);
+        module.itemsWhen("minecraft:stone", filter::get);
+        edgeGuard = module.toggle("edge_guard", true);
+        keepLevel = module.optionWhen("keep_level", false, () -> !module.using("telly"));
+        delay = module.slider("interval_ticks", 1, 12, 2);
+        turn = module.slider("turn_rate", 1, 180, 85);
+        module.groupSettings("bridging", module.mode, lead, extend, takeoff, depth, keepLevel, edgeGuard);
+        module.groupSettings("materials", selection, filter, module.items);
+        module.groupSettings("placement", delay, turn);
+    }
+
+    void reset() {
+        cancelJump();
+        nextPlace = 0;
+        lastPlacement = -100;
+        bridgeLevel = lastGroundFloor = Integer.MIN_VALUE;
+    }
+
+    boolean guardEdge() {
+        return module.isEnabled() && edgeGuard.get();
+    }
+
+    boolean tick(Minecraft mc, ActionRotation rotation) {
+        if (!module.isEnabled()) {
+            reset();
+            return false;
+        }
+        EntityPlayerSP p = mc.thePlayer;
+        int slot = selectSlot(p);
+        if (slot < 0) {
+            cancelJump();
+            return false;
+        }
+        if (towerTick(mc, rotation, slot))
+            return true;
+        if (module.using("telly"))
+            return tellyTick(mc, rotation, slot);
+        cancelJump();
+        MovingObjectPosition preview = nextStep(mc, slot, true);
+        if (preview == null) {
+            if (p.ticksExisted - lastPlacement <= 12
+                && Math.hypot(p.posX - p.lastTickPosX, p.posZ - p.lastTickPosZ) > .01)
+                rotation.keepPlacementFacing();
+            return false;
+        }
+        rotation.aimPlacement(p, () -> {
+            if (!module.isEnabled() || p.isUsingItem() || !usable(p.inventory.getStackInSlot(slot)))
+                return null;
+            // The movement just resolved may have exposed a one-click face or removed the gap entirely.
+            MovingObjectPosition hit = nextStep(mc, slot, false);
+            if (hit == null)
+                return preview.hitVec;
+            if (p.ticksExisted >= nextPlace)
+                rotation.afterMovement(() -> place(mc, slot, hit));
+            return hit.hitVec;
+        }, turn.get().floatValue());
+        return true;
+    }
+
+    void cancelJump() {
+        towerBase = launchSupport = null;
+        jumpPhase = JumpPhase.IDLE;
+    }
+
+    float input(EntityPlayerSP p, MovementInput input, float sprintIntent) {
+        if ((jumpPhase != JumpPhase.ALIGNING && jumpPhase != JumpPhase.READY) || !module.isEnabled()
+            || !module.using("telly") || !p.onGround || input.sneak)
+            return sprintIntent;
+        if (jumpPhase == JumpPhase.ALIGNING) {
+            input.moveForward = input.moveStrafe = 0;
+            return 0;
+        }
+        input.jump = true;
+        jumpPhase = JumpPhase.OUTBOUND;
+        outboundSamples = 0;
+        peakHorizontalSpeed = 0;
+        // A sprint jump adds an impulse along the character's facing. A sideways takeoff uses a strafe jump.
+        return takeoff.get().equals("side_jump") ? 0 : sprintIntent;
+    }
+
+    private boolean towerTick(Minecraft mc, ActionRotation rotation, int slot) {
+        EntityPlayerSP p = mc.thePlayer;
+        boolean steering = mc.gameSettings.keyBindForward.isKeyDown() || mc.gameSettings.keyBindBack.isKeyDown()
+            || mc.gameSettings.keyBindLeft.isKeyDown() || mc.gameSettings.keyBindRight.isKeyDown();
+        if (steering || p.capabilities.isFlying || p.isInWater() || p.isInLava() || p.isOnLadder()
+            || p.isUsingItem() || mc.gameSettings.keyBindSneak.isKeyDown()) {
+            towerBase = null;
+            return false;
+        }
+        if (p.onGround) {
+            towerBase = null;
+            if (!mc.gameSettings.keyBindJump.isKeyDown())
+                return false;
+            int y = MathHelper.floor_double(p.getEntityBoundingBox().minY + .001) - 1;
+            if (Math.abs(p.getEntityBoundingBox().minY - y - 1) > .001)
+                return false;
+            towerBase = takeoffSupport(mc, y);
+        }
+        if (towerBase == null)
+            return false;
+        jumpPhase = JumpPhase.IDLE;
+        launchSupport = null;
+        BlockPos base = towerBase;
+        rotation.aimPlacement(p, () -> {
+            AxisAlignedBB feet = p.getEntityBoundingBox();
+            if (feet.maxX <= base.getX() || feet.minX >= base.getX() + 1 || feet.maxZ <= base.getZ()
+                || feet.minZ >= base.getZ() + 1 || !replaceable(mc, base.up()))
+                return null;
+            if (feet.minY >= base.getY() + 2 && p.ticksExisted >= nextPlace) {
+                MovingObjectPosition hit = supportFace(mc, base, EnumFacing.UP, slot, p.getPositionEyes(1));
+                if (hit != null) {
+                    rotation.afterMovement(() -> place(mc, slot, hit));
+                    return hit.hitVec;
+                }
+            }
+            return new Vec3(base).addVector(.5, 1, .5);
+        }, turn.get().floatValue());
+        return true;
+    }
+
+    private boolean tellyTick(Minecraft mc, ActionRotation rotation, int slot) {
+        EntityPlayerSP p = mc.thePlayer;
+        if (p.capabilities.isFlying || p.isInWater() || p.isInLava() || p.isOnLadder() || p.isUsingItem()
+            || mc.gameSettings.keyBindSneak.isKeyDown()) {
+            cancelJump();
+            return false;
+        }
+        if (!p.onGround) {
+            if (launchSupport == null || (jumpPhase != JumpPhase.OUTBOUND && jumpPhase != JumpPhase.BUILDING)
+                || p.getEntityBoundingBox().minY < launchSupport.getY() + .999) {
+                cancelJump();
+                return false;
+            }
+            if (jumpPhase == JumpPhase.OUTBOUND) {
+                if (!readyToTurn(mc)) {
+                    rotation.face(p, p.getPositionEyes(1).add(ActionRotation.direction(launchYaw, 0)),
+                        turn.get().floatValue());
+                    return true;
+                }
+                jumpPhase = JumpPhase.BUILDING;
+            }
+            rotation.aimPlacement(p, () -> {
+                if (!module.isEnabled() || !module.using("telly") || launchSupport == null)
+                    return null;
+                MovingObjectPosition hit = tellyStep(mc, slot);
+                if (hit == null)
+                    return new Vec3(launchSupport).addVector(.5, 1, .5);
+                if (p.ticksExisted >= nextPlace)
+                    rotation.afterMovement(() -> place(mc, slot, hit));
+                return hit.hitVec;
+            }, turn.get().floatValue());
+            return true;
+        }
+        cancelJump();
+        Vec3 heading = movementIntent(mc);
+        if (heading.lengthVector() < .01)
+            return false;
+        int y = MathHelper.floor_double(p.getEntityBoundingBox().minY + .001) - 1;
+        if (Math.abs(p.getEntityBoundingBox().minY - y - 1) > .001)
+            return false;
+        BlockPos support = takeoffSupport(mc, y);
+        if (support == null)
+            return false;
+        double startX = MathHelper.clamp_double(p.posX, support.getX() + .001, support.getX() + .999);
+        double startZ = MathHelper.clamp_double(p.posZ, support.getZ() + .001, support.getZ() + .999);
+        Vec3 lookAhead =
+            new Vec3(p.posX - startX + heading.xCoord * 1.5, 0, p.posZ - startZ + heading.zCoord * 1.5);
+        if (firstGap(startX, startZ, y, lookAhead, pos -> replaceable(mc, pos)) == null)
+            return false;
+        launchSupport = support;
+        launchX = startX;
+        launchZ = startZ;
+        boolean side = takeoff.get().equals("side_jump");
+        double x = side ? -heading.zCoord : heading.xCoord;
+        double z = side ? heading.xCoord : heading.zCoord;
+        float desired = (float) Math.toDegrees(Math.atan2(-x, z));
+        rotation.face(p, p.getPositionEyes(1).addVector(x, 0, z), turn.get().floatValue());
+        launchYaw = desired;
+        boolean aligned = Math.abs(MathHelper.wrapAngleTo180_float(desired - p.rotationYaw)) < 1;
+        jumpPhase = aligned && p.ticksExisted >= nextPlace - 1 ? JumpPhase.READY : JumpPhase.ALIGNING;
+        return true;
+    }
+
+    private boolean readyToTurn(Minecraft mc) {
+        EntityPlayerSP p = mc.thePlayer;
+        // These are completed physics steps. The sprint impulse can make the very first step the fastest.
+        double dx = p.posX - p.lastTickPosX, dz = p.posZ - p.lastTickPosZ;
+        double speed = Math.hypot(dx, dz);
+        boolean peaked = outboundSamples > 0 && speed <= peakHorizontalSpeed + .0001;
+        peakHorizontalSpeed = Math.max(speed, peakHorizontalSpeed);
+        if (++outboundSamples < 3)
+            return false;
+        if (peaked && p.motionY <= 0)
+            return true;
+
+        // Under sustained air acceleration there may be no finite speed plateau. Reserve the ticks
+        // needed to turn, fill the runway and land before the feet enter the deck.
+        int y = launchSupport.getY();
+        int remaining = ticksToDeck(p.getEntityBoundingBox().minY - y - 1, p.motionY);
+        Vec3 travel = new Vec3(p.posX - launchX + dx * remaining, 0, p.posZ - launchZ + dz * remaining);
+        int[] gaps = {0};
+        firstGap(launchX, launchZ, y, travel, pos -> {
+            if (replaceable(mc, pos))
+                gaps[0]++;
+            return false;
+        });
+        if (gaps[0] == 0)
+            return false;
+        float backward = (float) Math.toDegrees(Math.atan2(dx, -dz));
+        float yawChange = Math.abs(MathHelper.wrapAngleTo180_float(backward - launchYaw));
+        int turnTicks = (int) Math.ceil(Math.max(yawChange, 90) / turn.get());
+        int firstClick = Math.max(turnTicks, nextPlace - p.ticksExisted);
+        int buildTicks = firstClick + (gaps[0] - 1) * delay.get().intValue();
+        return remaining <= buildTicks + 1;
+    }
+
+    static int ticksToDeck(double height, double motionY) {
+        int ticks = 0;
+        while (height > 0 && ticks < 64) {
+            height += motionY;
+            motionY = (motionY - .08) * .98;
+            ticks++;
+        }
+        return ticks;
+    }
+
+    private static BlockPos takeoffSupport(Minecraft mc, int y) {
+        EntityPlayerSP p = mc.thePlayer;
+        AxisAlignedBB feet = p.getEntityBoundingBox();
+        BlockPos best = null;
+        double closest = Double.POSITIVE_INFINITY;
+        for (int x = MathHelper.floor_double(feet.minX + .0001); x <= MathHelper.floor_double(feet.maxX - .0001);
+            x++) {
+            for (int z = MathHelper.floor_double(feet.minZ + .0001);
+                z <= MathHelper.floor_double(feet.maxZ - .0001); z++) {
+                BlockPos pos = new BlockPos(x, y, z);
+                double distance = pos.distanceSqToCenter(p.posX, y + .5, p.posZ);
+                if (distance < closest && mc.theWorld.getBlockState(pos).getBlock().isFullCube()) {
+                    best = pos;
+                    closest = distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    private MovingObjectPosition tellyStep(Minecraft mc, int slot) {
+        EntityPlayerSP p = mc.thePlayer;
+        int y = launchSupport.getY();
+        if (p.getEntityBoundingBox().minY < y + .999)
+            return null;
+        // Trace the runway in travel order. Banked turns use the actual displacement from the launch surface.
+        Vec3 travel = new Vec3(p.posX - launchX, 0, p.posZ - launchZ);
+        BlockPos missing = firstGap(launchX, launchZ, y, travel, pos -> replaceable(mc, pos));
+        if (missing == null || !usable(p.inventory.getStackInSlot(slot)))
+            return null;
+        Vec3 eyes = p.getPositionEyes(1);
+        return search(mc, missing, slot, eyes, eyes, depth.get().intValue());
+    }
+
+    private static Vec3 movementIntent(Minecraft mc) {
+        int forward = (mc.gameSettings.keyBindForward.isKeyDown() ? 1 : 0)
+            - (mc.gameSettings.keyBindBack.isKeyDown() ? 1 : 0);
+        int left =
+            (mc.gameSettings.keyBindLeft.isKeyDown() ? 1 : 0) - (mc.gameSettings.keyBindRight.isKeyDown() ? 1 : 0);
+        double yaw = Math.toRadians(mc.getHanabi().features().viewRotation.yaw(mc.thePlayer.rotationYaw));
+        return new Vec3(
+            left * Math.cos(yaw) - forward * Math.sin(yaw), 0, left * Math.sin(yaw) + forward * Math.cos(yaw))
+            .normalize();
+    }
+
+    private void place(Minecraft mc, int slot, MovingObjectPosition expected) {
+        EntityPlayerSP p = mc.thePlayer;
+        MovingObjectPosition actual = p.rayTrace(mc.playerController.getBlockReachDistance(), 1);
+        if (!module.isEnabled() || p.isUsingItem() || !usable(p.inventory.getStackInSlot(slot)) || actual == null
+            || actual.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
+            || !expected.getBlockPos().equals(actual.getBlockPos()) || actual.sideHit != expected.sideHit
+            || !canPlace(mc, actual.getBlockPos(), actual.sideHit, slot)
+            || ActionRaycast.firstEntity(p, p.getPositionEyes(1), actual.hitVec) != null)
+            return;
+        if (BuildingActions.useFace(mc, slot, actual)) {
+            lastPlacement = p.ticksExisted;
+            nextPlace = lastPlacement + delay.get().intValue();
+        }
+    }
+
+    private BlockPos bridgeFeet(Minecraft mc, boolean travelling) {
+        EntityPlayerSP p = mc.thePlayer;
+        int floor = MathHelper.floor_double(p.getEntityBoundingBox().minY + .001) - 1;
+        if (p.onGround)
+            lastGroundFloor = floor;
+        else if (lastGroundFloor != Integer.MIN_VALUE && !p.capabilities.isFlying
+            && ((travelling && floor == lastGroundFloor + 1)
+                || (floor == lastGroundFloor - 1 && p.getEntityBoundingBox().minY > lastGroundFloor)))
+            floor = lastGroundFloor;
+        if (!keepLevel.get() || bridgeLevel == Integer.MIN_VALUE || floor < bridgeLevel
+            || (p.onGround && !mc.theWorld.isAirBlock(new BlockPos(p.posX, floor, p.posZ))))
+            bridgeLevel = floor;
+        return new BlockPos(p.posX, bridgeLevel, p.posZ);
+    }
+
+    private MovingObjectPosition nextStep(Minecraft mc, int slot, boolean preview) {
+        EntityPlayerSP p = mc.thePlayer;
+        Vec3 eyes = p.getPositionEyes(1);
+        double dx = p.posX - p.lastTickPosX, dz = p.posZ - p.lastTickPosZ;
+        Vec3 heading = movementIntent(mc);
+        double intentX = heading.xCoord, intentZ = heading.zCoord;
+        double input = heading.lengthVector();
+        // Actual travel includes ground friction and edge clipping. At a standstill the keys still give a
+        // direction.
+        double speed = Math.hypot(dx, dz);
+        if (speed < .01 || speed > mc.playerController.getBlockReachDistance()) {
+            dx = intentX * p.getAIMoveSpeed();
+            dz = intentZ * p.getAIMoveSpeed();
+        }
+        BlockPos feet = bridgeFeet(mc, input > 0 || speed >= .01);
+        if (p.getEntityBoundingBox().minY < feet.getY() + 1 - .001)
+            return null;
+        Vec3 nextEyes = preview ? eyes.addVector(dx, 0, dz) : eyes;
+        if (needsFloor(mc, feet, p.posX, p.posZ))
+            return search(mc, feet, slot, eyes, nextEyes, depth.get().intValue());
+        if (module.using("underfoot"))
+            return null;
+        boolean fixedDistance = module.using("extend");
+        if (!fixedDistance && input > 0 && speed >= .01 && dx * intentX + dz * intentZ <= 0)
+            return null;
+        Vec3 ahead = lookAhead(fixedDistance, dx, dz, intentX, intentZ, fixedDistance ? extend.get() : lead.get());
+        BlockPos gap = firstGap(
+            p.posX, p.posZ, feet.getY(), ahead, pos -> needsFloor(mc, pos, pos.getX() + .5, pos.getZ() + .5));
+        if (gap == null)
+            return null;
+        // Only invest in an off-path helper once the gap is underfoot. Before crossing, a direct face
+        // often becomes reachable just by continuing the current step.
+        boolean approaching = preview && gap.equals(new BlockPos(p.posX + dx, feet.getY(), p.posZ + dz));
+        return search(mc, gap, slot, eyes, nextEyes, approaching ? depth.get().intValue() : 1);
+    }
+
+    private static boolean needsFloor(Minecraft mc, BlockPos pos, double x, double z) {
+        if (!replaceable(mc, pos))
+            return false;
+        double feet = mc.thePlayer.getEntityBoundingBox().minY;
+        if (!mc.thePlayer.onGround || feet <= pos.getY() + 1.001 || feet >= pos.getY() + 2)
+            return true;
+        // A slab, stair or other partial collision shape may already carry the player above this empty cell.
+        AxisAlignedBB probe = new AxisAlignedBB(x - .001, feet - .002, z - .001, x + .001, feet + .002, z + .001);
+        for (AxisAlignedBB box : mc.theWorld.getCollidingBoundingBoxes(mc.thePlayer, probe))
+            if (Math.abs(box.maxY - feet) < .002)
+                return false;
+        return true;
+    }
+
+    static Vec3 lookAhead(
+        boolean fixedDistance, double dx, double dz, double intentX, double intentZ, double amount) {
+        if (!fixedDistance)
+            return new Vec3(dx * amount, 0, dz * amount);
+        if (intentX != 0 || intentZ != 0) {
+            dx = intentX;
+            dz = intentZ;
+        }
+        double length = Math.hypot(dx, dz);
+        if (length < .001)
+            return new Vec3(0, 0, 0);
+        return new Vec3(dx * amount / length, 0, dz * amount / length);
+    }
+
+    static BlockPos firstGap(double startX, double startZ, int y, Vec3 ahead, Predicate<BlockPos> open) {
+        double dx = ahead.xCoord, dz = ahead.zCoord;
+        // Visit every grid cell crossed by the segment, including narrow diagonal crossings.
+        int x = MathHelper.floor_double(startX), z = MathHelper.floor_double(startZ);
+        int stepX = Double.compare(dx, 0), stepZ = Double.compare(dz, 0);
+        double crossX = dx == 0 ? Double.POSITIVE_INFINITY : ((stepX > 0 ? x + 1 : x) - startX) / dx;
+        double crossZ = dz == 0 ? Double.POSITIVE_INFINITY : ((stepZ > 0 ? z + 1 : z) - startZ) / dz;
+        while (Math.min(crossX, crossZ) <= 1) {
+            double cross = Math.min(crossX, crossZ);
+            if (crossX == cross) {
+                x += stepX;
+                crossX += Math.abs(1 / dx);
+            }
+            if (crossZ == cross) {
+                z += stepZ;
+                crossZ += Math.abs(1 / dz);
+            }
+            BlockPos goal = new BlockPos(x, y, z);
+            if (open.test(goal))
+                return goal;
+        }
+        return null;
+    }
+
+    /**
+     * Reverse breadth-first search. Each frontier contains cells that can lead back to the goal in the same
+     * number of clicks.
+     */
+    private MovingObjectPosition search(
+        Minecraft mc, BlockPos goal, int slot, Vec3 eyes, Vec3 nextEyes, int limit) {
+        if (!openCell(mc, goal, eyes))
+            return null;
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        HashSet<BlockPos> seen = new HashSet<>();
+        queue.add(goal);
+        seen.add(goal);
+        for (int clicks = 1; clicks <= limit && !queue.isEmpty(); clicks++) {
+            MovingObjectPosition nearest = null;
+            double nearestDistance = Double.POSITIVE_INFINITY;
+            for (BlockPos cell : queue) {
+                MovingObjectPosition hit = face(mc, cell, slot, eyes);
+                if (hit == null && eyes.squareDistanceTo(nextEyes) > .0001)
+                    hit = face(mc, cell, slot, nextEyes);
+                if (hit == null)
+                    continue;
+                double distance = eyes.squareDistanceTo(hit.hitVec);
+                if (distance < nearestDistance) {
+                    nearestDistance = distance;
+                    nearest = hit;
+                }
+            }
+            if (nearest != null || clicks == limit)
+                return nearest;
+            int layer = queue.size();
+            for (int i = 0; i < layer; i++) {
+                BlockPos cell = queue.remove();
+                for (EnumFacing face : ROUTE_FACES) {
+                    BlockPos from = cell.offset(face.getOpposite());
+                    if (seen.contains(from) || !openCell(mc, from, eyes))
+                        continue;
+                    if (!futureFaceVisible(mc, from, face, eyes))
+                        continue;
+                    seen.add(from);
+                    queue.add(from);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean futureFaceVisible(Minecraft mc, BlockPos from, EnumFacing face, Vec3 eyes) {
+        AxisAlignedBB bounds = new AxisAlignedBB(from, from.add(1, 1, 1));
+        return visibleFace(mc, from, face, bounds, eyes, false) != null;
+    }
+
+    private static final EnumFacing[] ROUTE_FACES = {
+        EnumFacing.WEST, EnumFacing.EAST, EnumFacing.NORTH, EnumFacing.SOUTH, EnumFacing.UP};
+
+    private static boolean replaceable(Minecraft mc, BlockPos pos) {
+        return pos.getY() >= 0 && pos.getY() < mc.theWorld.getHeight() && mc.theWorld.isBlockLoaded(pos)
+            && mc.theWorld.getWorldBorder().contains(pos)
+            && mc.theWorld.getBlockState(pos).getBlock().isReplaceable(mc.theWorld, pos);
+    }
+
+    private static boolean openCell(Minecraft mc, BlockPos pos, Vec3 eyes) {
+        if (!replaceable(mc, pos))
+            return false;
+        AxisAlignedBB cell = new AxisAlignedBB(pos, pos.add(1, 1, 1));
+        double x = MathHelper.clamp_double(eyes.xCoord, cell.minX, cell.maxX);
+        double y = MathHelper.clamp_double(eyes.yCoord, cell.minY, cell.maxY);
+        double z = MathHelper.clamp_double(eyes.zCoord, cell.minZ, cell.maxZ);
+        double reach = mc.playerController.getBlockReachDistance();
+        return eyes.squareDistanceTo(new Vec3(x, y, z)) <= reach * reach
+            && mc.theWorld.checkNoEntityCollision(cell);
+    }
+
+    private int selectSlot(EntityPlayerSP p) {
+        int current = p.inventory.currentItem;
+        if (selection.get().equals("held_slot"))
+            return usable(p.getHeldItem()) ? current : -1;
+        int best = -1;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = p.inventory.getStackInSlot(i);
+            if (!usable(stack))
+                continue;
+            if (selection.get().equals("first_slot"))
+                return i;
+            if (best < 0 || stack.stackSize > p.inventory.getStackInSlot(best).stackSize
+                || (i == current && stack.stackSize == p.inventory.getStackInSlot(best).stackSize))
+                best = i;
+        }
+        return best;
+    }
+
+    private boolean usable(ItemStack stack) {
+        if (stack == null || stack.stackSize <= 0 || !(stack.getItem() instanceof ItemBlock))
+            return false;
+        Block block = ((ItemBlock) stack.getItem()).getBlock();
+        return block.isFullCube() && !(block instanceof BlockFalling) && !(block instanceof BlockContainer)
+            && (!filter.get() || module.items.get().contains(ItemSetting.key(stack)));
+    }
+
+    private static boolean canPlace(Minecraft mc, BlockPos support, EnumFacing side, int slot) {
+        BlockPos pos = support.offset(side);
+        if (pos.getY() < 0 || pos.getY() >= mc.theWorld.getHeight() || !mc.theWorld.getWorldBorder().contains(pos)
+            || !mc.theWorld.getBlockState(pos).getBlock().isReplaceable(mc.theWorld, pos))
+            return false;
+        ItemStack stack = mc.thePlayer.inventory.getStackInSlot(slot);
+        return stack != null && stack.getItem() instanceof ItemBlock
+            && mc.thePlayer.canPlayerEdit(pos, side, stack)
+            && ((ItemBlock) stack.getItem()).canPlaceBlockOnSide(mc.theWorld, support, side, mc.thePlayer, stack);
+    }
+
+    private static MovingObjectPosition face(Minecraft mc, BlockPos pos, int slot, Vec3 eyes) {
+        if (!mc.theWorld.getBlockState(pos).getBlock().isReplaceable(mc.theWorld, pos))
+            return null;
+        MovingObjectPosition best = null;
+        for (EnumFacing side : EnumFacing.values()) {
+            BlockPos support = pos.offset(side.getOpposite());
+            MovingObjectPosition hit = supportFace(mc, support, side, slot, eyes);
+            if (hit != null
+                && (best == null || eyes.squareDistanceTo(hit.hitVec) < eyes.squareDistanceTo(best.hitVec)))
+                best = hit;
+        }
+        return best;
+    }
+
+    private static MovingObjectPosition supportFace(
+        Minecraft mc, BlockPos support, EnumFacing side, int slot, Vec3 eyes) {
+        Block block = mc.theWorld.getBlockState(support).getBlock();
+        if (!block.getMaterial().isSolid() || block.isReplaceable(mc.theWorld, support)
+            || block instanceof BlockContainer || block instanceof BlockWorkbench || block instanceof BlockDoor
+            || block instanceof BlockTrapDoor || block instanceof BlockFenceGate || block instanceof BlockBed
+            || !canPlace(mc, support, side, slot))
+            return null;
+        block.setBlockBoundsBasedOnState(mc.theWorld, support);
+        AxisAlignedBB b = block.getSelectedBoundingBox(mc.theWorld, support);
+        if (b == null)
+            return null;
+        return visibleFace(mc, support, side, b, eyes, true);
+    }
+
+    private static final double[] FACE_SAMPLES = {.5, .06, .94};
+
+    private static MovingObjectPosition visibleFace(
+        Minecraft mc, BlockPos support, EnumFacing face, AxisAlignedBB b, Vec3 eyes, boolean existing) {
+        int nx = face.getFrontOffsetX(), ny = face.getFrontOffsetY(), nz = face.getFrontOffsetZ();
+        if ((nx != 0 && nx * (eyes.xCoord - (nx > 0 ? b.maxX : b.minX)) <= 0)
+            || (ny != 0 && ny * (eyes.yCoord - (ny > 0 ? b.maxY : b.minY)) <= 0)
+            || (nz != 0 && nz * (eyes.zCoord - (nz > 0 ? b.maxZ : b.minZ)) <= 0))
+            return null;
+        // Try the nearest interior point first. If it is obstructed, also test the face's center, edges and
+        // corners.
+        double reach = mc.playerController.getBlockReachDistance();
+        MovingObjectPosition best = null;
+        double closest = reach * reach;
+        for (int i = -1; i < FACE_SAMPLES.length * FACE_SAMPLES.length; i++) {
+            double u = i < 0 ? -1 : FACE_SAMPLES[i / FACE_SAMPLES.length];
+            double v = i < 0 ? -1 : FACE_SAMPLES[i % FACE_SAMPLES.length];
+            Vec3 point = new Vec3(axis(nx, eyes.xCoord, b.minX, b.maxX, u),
+                axis(ny, eyes.yCoord, b.minY, b.maxY, nx != 0 ? u : v), axis(nz, eyes.zCoord, b.minZ, b.maxZ, v));
+            // Vanilla intersects each block after advancing the ray to the cell boundary. Cast through
+            // the face, so its intersection remains numerically stable even at grazing angles.
+            Vec3 segment = point.subtract(eyes);
+            double length = segment.lengthVector();
+            if (length <= 0 || length > reach)
+                continue;
+            Vec3 end = existing ? eyes.addVector(segment.xCoord * reach / length, segment.yCoord * reach / length,
+                                      segment.zCoord * reach / length)
+                                : point;
+            MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(eyes, end, false, true, false);
+            if (existing) {
+                if (hit == null || hit.sideHit != face || !support.equals(hit.getBlockPos()))
+                    continue;
+            } else {
+                if (hit != null)
+                    continue;
+                hit = new MovingObjectPosition(point, face, support);
+            }
+            double d = eyes.squareDistanceTo(hit.hitVec);
+            if (d <= closest && ActionRaycast.firstEntity(mc.thePlayer, eyes, hit.hitVec) == null) {
+                if (i < 0 || !existing)
+                    return hit;
+                closest = d;
+                best = hit;
+            }
+        }
+        return best;
+    }
+
+    private static double axis(int normal, double eye, double min, double max, double fraction) {
+        double size = max - min;
+        if (normal != 0)
+            return normal > 0 ? max : min;
+        if (fraction < 0)
+            return MathHelper.clamp_double(eye, min + size * .06, max - size * .06);
+        return min + size * fraction;
+    }
+}

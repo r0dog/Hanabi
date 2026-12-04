@@ -48,10 +48,10 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import net.minecraft.client.platform.Keyboard;
-import net.minecraft.client.platform.Mouse;
-import net.minecraft.client.platform.GameWindow;
-import net.minecraft.client.platform.VideoMode;
+import cn.hanabi.platform.Keyboard;
+import cn.hanabi.platform.Mouse;
+import cn.hanabi.platform.GameWindow;
+import cn.hanabi.platform.VideoMode;
 
 public class GameSettings {
    private static final Logger logger = LogManager.getLogger();
@@ -147,8 +147,10 @@ public class GameSettings {
    public KeyBinding keyBindJump = new KeyBinding("key.jump", 57, "key.categories.movement");
    public KeyBinding keyBindSneak = new KeyBinding("key.sneak", 42, "key.categories.movement");
    public KeyBinding keyBindSprint = new KeyBinding("key.sprint", 29, "key.categories.movement");
+   public KeyBinding hanabiBlink = new KeyBinding("hanabi.key.blink", 48, "key.categories.gameplay");
    public final cn.hanabi.module.WeaponSkinSettings weaponSkinSettings = new cn.hanabi.module.WeaponSkinSettings();
    public KeyBinding knifeHeavy = new KeyBinding("hanabi.key.knife_heavy", 47, "key.categories.gameplay");
+   public KeyBinding hanabiMarkWaypoint = new KeyBinding("hanabi.key.waypoint", 25, "key.categories.misc");
    public KeyBinding keyBindInventory = new KeyBinding("key.inventory", 18, "key.categories.inventory");
    public KeyBinding keyBindUseItem = new KeyBinding("key.use", -99, "key.categories.gameplay");
    public KeyBinding keyBindDrop = new KeyBinding("key.drop", 16, "key.categories.gameplay");
@@ -298,7 +300,9 @@ public class GameSettings {
             this.keyBindSprint,
             this.keyBindDrop,
             this.keyBindInventory,
+            this.hanabiMarkWaypoint,
             this.knifeHeavy,
+            this.hanabiBlink,
             this.keyBindChat,
             this.keyBindPlayerList,
             this.keyBindPickBlock,
@@ -361,7 +365,9 @@ public class GameSettings {
             this.keyBindSprint,
             this.keyBindDrop,
             this.keyBindInventory,
+            this.hanabiMarkWaypoint,
             this.knifeHeavy,
+            this.hanabiBlink,
             this.keyBindChat,
             this.keyBindPlayerList,
             this.keyBindPickBlock,

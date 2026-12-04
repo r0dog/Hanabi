@@ -1,6 +1,6 @@
 package net.minecraft.client.shader;
 
-import net.minecraft.client.platform.vector.Matrix4f;
+import cn.hanabi.platform.vector.Matrix4f;
 
 public class ShaderDefault extends ShaderUniform
 {

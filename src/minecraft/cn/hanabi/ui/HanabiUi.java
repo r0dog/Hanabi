@@ -1,7 +1,7 @@
 package cn.hanabi.ui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
+import cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;

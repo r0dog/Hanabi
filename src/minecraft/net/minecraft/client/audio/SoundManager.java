@@ -499,8 +499,8 @@ public class SoundManager
     {
         if (this.loaded && player != null)
         {
-            float f = player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * p_148615_2_;
-            float f1 = player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * p_148615_2_;
+            float f = cn.hanabi.features.DisplayFeatures.cameraPitch(player, player.prevRotationPitch + (player.rotationPitch - player.prevRotationPitch) * p_148615_2_);
+            float f1 = cn.hanabi.features.DisplayFeatures.cameraYaw(player, player.prevRotationYaw + (player.rotationYaw - player.prevRotationYaw) * p_148615_2_);
             double d0 = player.prevPosX + (player.posX - player.prevPosX) * (double)p_148615_2_;
             double d1 = player.prevPosY + (player.posY - player.prevPosY) * (double)p_148615_2_ + (double)player.getEyeHeight();
             double d2 = player.prevPosZ + (player.posZ - player.prevPosZ) * (double)p_148615_2_;

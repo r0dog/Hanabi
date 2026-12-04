@@ -41,9 +41,9 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.audio.MusicTicker;
 import net.minecraft.client.audio.SoundHandler;
-import net.minecraft.client.benchmark.ChunkRenderBenchmark;
+import cn.hanabi.benchmark.ChunkRenderBenchmark;
 import net.minecraft.client.entity.EntityPlayerSP;
-import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
+import cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiControls;
@@ -173,18 +173,18 @@ import net.minecraft.world.storage.WorldInfo;
 import org.apache.commons.lang3.Validate;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import net.minecraft.client.platform.WindowException;
-import net.minecraft.client.platform.Platform;
-import net.minecraft.client.platform.Keyboard;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.WindowException;
+import cn.hanabi.platform.Platform;
+import cn.hanabi.platform.Keyboard;
+import cn.hanabi.platform.Mouse;
 import org.lwjgl.opengl.GLCapabilities;
-import net.minecraft.client.platform.GameWindow;
-import net.minecraft.client.platform.VideoMode;
+import cn.hanabi.platform.GameWindow;
+import cn.hanabi.platform.VideoMode;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL;
 import net.optifine.Config;
-import net.minecraft.client.platform.glu.GLU;
+import cn.hanabi.platform.glu.GLU;
 
 public class Minecraft implements IThreadListener, IPlayerUsage
 {
@@ -866,6 +866,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     public void displayGuiScreen(GuiScreen guiScreenIn)
     {
+        if (guiScreenIn != null && this.hanabi != null) this.hanabi.features().viewRotation.release();
         if (this.hanabi != null && this.currentScreen != guiScreenIn &&
                 (this.currentScreen instanceof GuiMainMenu || this.currentScreen instanceof ClickGui ||
                  guiScreenIn instanceof ClickGui || (guiScreenIn instanceof GuiMainMenu && this.currentScreen != null)))
@@ -985,11 +986,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         if (this.isGamePaused && this.theWorld != null)
         {
             float f = this.timer.renderPartialTicks;
+            this.timer.timerSpeed = cn.hanabi.features.LocalRules.tickRate(this);
             this.timer.updateTimer();
             this.timer.renderPartialTicks = f;
         }
         else
         {
+            this.timer.timerSpeed = cn.hanabi.features.LocalRules.tickRate(this);
             this.timer.updateTimer();
         }
 
@@ -1379,6 +1382,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
     private void sendClickBlockToController(boolean leftClick)
     {
+        if (this.hanabi.features().display.freecam.isEnabled()) return;
         if (!leftClick)
         {
             this.leftClickCounter = 0;
@@ -1398,7 +1402,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                     if (previousSwing != -1 && this.thePlayer.swingProgressInt == -1) this.hanabi.knives().swing(this, null);
                 }
             }
-            else
+            else if (!this.hanabi.features().building.isMining())
             {
                 this.playerController.resetBlockRemoving();
             }
@@ -1407,6 +1411,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
     private void clickMouse()
     {
+        this.hanabi.features().viewRotation.release();
+        if (this.hanabi.features().display.freecam.isEnabled()) return;
         if (this.leftClickCounter <= 0)
         {
             this.thePlayer.swingItem();
@@ -1456,9 +1462,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     private void rightClickMouse()
     {
+        this.hanabi.features().viewRotation.release();
+        if (this.hanabi.features().display.freecam.isEnabled()) return;
         if (!this.playerController.getIsHittingBlock())
         {
-            this.rightClickDelayTimer = 4;
+            cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this.thePlayer);
+            this.rightClickDelayTimer = rules != null && rules.fastPlace.isEnabled() && this.thePlayer.getHeldItem() != null
+                    && this.thePlayer.getHeldItem().getItem() instanceof net.minecraft.item.ItemBlock ? rules.fastPlace.value() : 4;
             boolean flag = true;
             ItemStack itemstack = this.thePlayer.inventory.getCurrentItem();
 
@@ -1990,7 +2000,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
             if (this.thePlayer.isUsingItem())
             {
-                if (!this.gameSettings.keyBindUseItem.isKeyDown())
+                if (!this.gameSettings.keyBindUseItem.isKeyDown() && !this.hanabi.features().inventory.holdingUse(this)
+                        && !this.hanabi.features().actions.holdingBlock(this))
                 {
                     this.playerController.onStoppedUsingItem(this.thePlayer);
                 }
@@ -2038,6 +2049,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
         if (this.hanabi != null) {
             this.hanabi.notifications.tick(this);
+            this.hanabi.features().tick(this);
             this.hanabi.knives().tick(this);
         }
 
@@ -2369,6 +2381,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     private void middleClickMouse()
     {
+        if (this.hanabi.features().display.freecam.isEnabled()) return;
         if (this.objectMouseOver != null)
         {
             boolean flag = this.thePlayer.capabilities.isCreativeMode;

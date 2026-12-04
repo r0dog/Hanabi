@@ -5,7 +5,7 @@ import java.io.IOException;
 import java.net.IDN;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 
 public class GuiScreenAddServer extends GuiScreen
 {

@@ -16,7 +16,7 @@ import net.optifine.gui.TooltipProviderEnumShaderOptions;
 import net.optifine.shaders.Shaders;
 import net.optifine.shaders.ShadersTex;
 import net.optifine.shaders.config.EnumShaderOption;
-import net.minecraft.client.platform.Platform;
+import cn.hanabi.platform.Platform;
 
 public class GuiShaders extends GuiScreenOF {
    protected GuiScreen parentGui;

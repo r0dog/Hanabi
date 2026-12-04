@@ -1079,7 +1079,10 @@ public abstract class EntityLivingBase extends Entity
         {
             this.isAirBorne = true;
             float f = MathHelper.sqrt_double(p_70653_3_ * p_70653_3_ + p_70653_5_ * p_70653_5_);
-            float f1 = 0.4F;
+            cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+            float f1 = rules != null && rules.velocity.isEnabled() ? .4f * rules.velocity.value() / 100f : .4f;
+            if (f1 == 0) return;
+            if (rules != null && rules.reverse.isEnabled() && (!rules.reverse.using("ground_only") || this.onGround)) { p_70653_3_ = -p_70653_3_; p_70653_5_ = -p_70653_5_; }
             this.motionX /= 2.0D;
             this.motionY /= 2.0D;
             this.motionZ /= 2.0D;
@@ -1150,6 +1153,8 @@ public abstract class EntityLivingBase extends Entity
 
     public void fall(float distance, float damageMultiplier)
     {
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+        if (rules != null && rules.cancelFallDamage(this)) return;
         super.fall(distance, damageMultiplier);
         PotionEffect potioneffect = this.getActivePotionEffect(Potion.jump);
         float f = potioneffect != null ? (float)(potioneffect.getAmplifier() + 1) : 0.0F;
@@ -1567,6 +1572,7 @@ public abstract class EntityLivingBase extends Entity
     protected void jump()
     {
         this.motionY = (double)this.getJumpUpwardsMotion();
+        cn.hanabi.features.LocalRules.jump(this);
 
         if (this.isPotionActive(Potion.jump))
         {
@@ -1656,9 +1662,10 @@ public abstract class EntityLivingBase extends Entity
 
                     this.moveEntity(this.motionX, this.motionY, this.motionZ);
 
-                    if (this.isCollidedHorizontally && this.isOnLadder())
+                    cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+                    if (this.isCollidedHorizontally && (this.isOnLadder() || (rules != null && rules.spider.isEnabled() && (!rules.spider.using("jump_held") || this.isJumping))))
                     {
-                        this.motionY = 0.2D;
+                        this.motionY = rules != null && rules.fastLadder.isEnabled() && this.isOnLadder() ? .2 * rules.fastLadder.value() / 100 : .2;
                     }
 
                     if (this.worldObj.isRemote && (!this.worldObj.isBlockLoaded(new BlockPos((int)this.posX, 0, (int)this.posZ)) || !this.worldObj.getChunkFromBlockCoords(new BlockPos((int)this.posX, 0, (int)this.posZ)).isLoaded()))

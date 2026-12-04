@@ -39,13 +39,17 @@ public class RenderEntityItem extends Render<EntityItem>
             int i = this.func_177078_a(itemstack);
             float f = 0.25F;
             float f1 = MathHelper.sin(((float)itemIn.getAge() + p_177077_8_) / 10.0F + itemIn.hoverStart) * 0.1F + 0.1F;
+            cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+            boolean grounded = itemIn.onGround && view != null && view.itemPhysics.isEnabled();
+            if (grounded) f1 = -0.08f;
             float f2 = p_177077_9_.getItemCameraTransforms().getTransform(ItemCameraTransforms.TransformType.GROUND).scale.y;
             GlStateManager.translate((float)p_177077_2_, (float)p_177077_4_ + f1 + 0.25F * f2, (float)p_177077_6_);
 
             if (flag || this.renderManager.options != null)
             {
                 float f3 = (((float)itemIn.getAge() + p_177077_8_) / 20.0F + itemIn.hoverStart) * (180F / (float)Math.PI);
-                GlStateManager.rotate(f3, 0.0F, 1.0F, 0.0F);
+                GlStateManager.rotate(grounded ? itemIn.hoverStart * 57.3f : f3, 0.0F, 1.0F, 0.0F);
+                if (grounded && !flag && view.itemPhysics.using("flat")) GlStateManager.rotate(90f, 1f, 0f, 0f);
             }
 
             if (!flag)

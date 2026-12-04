@@ -101,6 +101,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
     private boolean hasValidHealth;
     private String clientBrand;
     public MovementInput movementInput;
+    private float sprintForwardInput;
     protected Minecraft mc;
 
     /**
@@ -178,7 +179,9 @@ public class EntityPlayerSP extends AbstractClientPlayer
             }
             else
             {
+                this.mc.getHanabi().features().viewRotation.beforeWalkingUpdate(this);
                 this.onUpdateWalkingPlayer();
+                this.mc.getHanabi().features().viewRotation.movementSent(this);
             }
         }
     }
@@ -698,14 +701,14 @@ public class EntityPlayerSP extends AbstractClientPlayer
             this.isJumping = this.movementInput.jump;
             this.prevRenderArmYaw = this.renderArmYaw;
             this.prevRenderArmPitch = this.renderArmPitch;
-            this.renderArmPitch = (float)((double)this.renderArmPitch + (double)(this.rotationPitch - this.renderArmPitch) * 0.5D);
-            this.renderArmYaw = (float)((double)this.renderArmYaw + (double)(this.rotationYaw - this.renderArmYaw) * 0.5D);
+            this.renderArmPitch = (float)((double)this.renderArmPitch + (double)(cn.hanabi.features.DisplayFeatures.cameraPitch(this, this.rotationPitch) - this.renderArmPitch) * 0.5D);
+            this.renderArmYaw = (float)((double)this.renderArmYaw + (double)(cn.hanabi.features.DisplayFeatures.cameraYaw(this, this.rotationYaw) - this.renderArmYaw) * 0.5D);
         }
     }
 
     protected boolean isCurrentViewEntity()
     {
-        return this.mc.getRenderViewEntity() == this;
+        return this.mc.getRenderViewEntity() == this || this.mc.getHanabi().features().display.freecam.isEnabled();
     }
 
     /**
@@ -782,13 +785,16 @@ public class EntityPlayerSP extends AbstractClientPlayer
         boolean flag = this.movementInput.jump;
         boolean flag1 = this.movementInput.sneak;
         float f = 0.8F;
-        boolean flag2 = this.movementInput.moveForward >= f;
+        boolean flag2 = this.sprintForwardInput >= f;
         this.movementInput.updatePlayerMoveState();
+        this.sprintForwardInput = this.mc.getHanabi().features().actions.move(this.mc, this.movementInput);
 
-        if (this.isUsingItem() && !this.isRiding())
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
+        if (this.isUsingItem() && !this.isRiding() && (rules == null || !rules.fullUseSpeed(this)))
         {
             this.movementInput.moveStrafe *= 0.2F;
             this.movementInput.moveForward *= 0.2F;
+            this.sprintForwardInput *= 0.2F;
             this.sprintToggleTimer = 0;
         }
 
@@ -798,7 +804,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
         this.pushOutOfBlocks(this.posX + (double)this.width * 0.35D, this.getEntityBoundingBox().minY + 0.5D, this.posZ + (double)this.width * 0.35D);
         boolean flag3 = (float)this.getFoodStats().getFoodLevel() > 6.0F || this.capabilities.allowFlying;
 
-        if (this.onGround && !flag1 && !flag2 && this.movementInput.moveForward >= f && !this.isSprinting() && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness))
+        if (this.onGround && !flag1 && !flag2 && this.sprintForwardInput >= f && !this.isSprinting() && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness))
         {
             if (this.sprintToggleTimer <= 0 && !this.mc.gameSettings.keyBindSprint.isKeyDown())
             {
@@ -810,12 +816,12 @@ public class EntityPlayerSP extends AbstractClientPlayer
             }
         }
 
-        if (!this.isSprinting() && this.movementInput.moveForward >= f && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness) && this.mc.gameSettings.keyBindSprint.isKeyDown())
+        if (!this.isSprinting() && this.sprintForwardInput >= f && flag3 && !this.isUsingItem() && !this.isPotionActive(Potion.blindness) && (this.mc.gameSettings.keyBindSprint.isKeyDown() || this.mc.getHanabi().features().actions.wantsSprint(this.mc)))
         {
             this.setSprinting(true);
         }
 
-        if (this.isSprinting() && (this.movementInput.moveForward < f || this.isCollidedHorizontally || !flag3))
+        if (this.isSprinting() && (this.sprintForwardInput < f || this.isCollidedHorizontally || !flag3))
         {
             this.setSprinting(false);
         }

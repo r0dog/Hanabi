@@ -1,7 +1,7 @@
 package cn.hanabi.module;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
+import cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 
 public final class FpsDisplay extends ClientModule {

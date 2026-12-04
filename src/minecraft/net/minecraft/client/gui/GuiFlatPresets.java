@@ -19,7 +19,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.world.biome.BiomeGenBase;
 import net.minecraft.world.gen.FlatGeneratorInfo;
 import net.minecraft.world.gen.FlatLayerInfo;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 
 public class GuiFlatPresets extends GuiScreen
 {

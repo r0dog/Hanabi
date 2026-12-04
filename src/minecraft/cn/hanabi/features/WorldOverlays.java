@@ -1,0 +1,353 @@
+package cn.hanabi.features;
+
+import static cn.hanabi.module.ClientModule.Category.*;
+
+import java.util.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.renderer.RenderGlobal;
+import net.minecraft.client.renderer.entity.RenderManager;
+import net.minecraft.entity.*;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityEnderChest;
+import net.minecraft.util.*;
+import net.minecraft.world.World;
+import org.lwjgl.opengl.GL11;
+
+public final class WorldOverlays extends FeatureGroup {
+    public final Feature esp = add("esp", RENDER).modes("box", "box", "footprint").tint(0xcc67e4a8);
+    public final Feature players = add("playeresp", RENDER).modes("box", "box", "footprint").tint(0xff60bfff);
+    public final Feature items = add("itemesp", RENDER).modes("box", "box", "footprint").tint(0xfff4ce69);
+    public final Feature names = add("nametags", RENDER).modes("health", "health", "distance_label", "both");
+    public final Feature tracers =
+        add("tracers", RENDER).modes("center", "center", "feet", "head").tint(0x9979dfff);
+    public final Feature chests = add("chestesp", WORLD).modes("box", "box", "footprint").tint(0xffe9ae68);
+    public final Feature blocks =
+        add("blockesp", WORLD).modes("box", "box", "footprint").items("minecraft:diamond_ore").tint(0xff52ddff);
+    public final Feature holes = add("holeesp", WORLD).modes("box", "box", "footprint").tint(0xff99e389);
+    public final Feature trail = add("breadcrumbs", RENDER).range("samples", 20, 400, 100).tint(0xff68d5ff);
+    public final Feature waypoint = add("waypoints", WORLD).text("coordinates", "").tint(0xffffbf66);
+    public final Feature radar =
+        add("radar", RENDER).modes("north_up", "north_up", "heading_up").range("radius", 8, 96, 32);
+    public final Feature trajectory =
+        add("trajectory", RENDER).modes("path", "path", "impact", "path_impact").tint(0xffa6f6ce);
+    private final cn.hanabi.module.Setting.Slider blockRadius = blocks.slider("scan_radius", 2, 16, 8);
+    private final cn.hanabi.module.Setting.Slider holeRadius = holes.slider("scan_radius", 2, 16, 8);
+    private final cn.hanabi.module.Setting.Slider chestRadius = chests.slider("radius", 8, 128, 96);
+    private final cn.hanabi.module.Setting.Slider traceRadius = tracers.slider("radius", 8, 96, 96);
+    private final cn.hanabi.module.Setting.Slider trailSpacing = trail.slider("sample_spacing", 1, 30, 3);
+    private final cn.hanabi.module.Setting.Slider radarSize = radar.slider("radar_size", 16, 72, 32);
+    private final cn.hanabi.module.Setting.Slider steps = trajectory.slider("prediction_ticks", 16, 200, 160);
+    private final cn.hanabi.module.Setting.Option groundMark = waypoint.toggle("world_marker", true);
+    private final cn.hanabi.module.Setting.Option distanceLabel = waypoint.toggle("distance_label", true);
+    private final Deque<Vec3> path = new ArrayDeque<>();
+    private final List<BlockPos> markedBlocks = new ArrayList<>(), shelters = new ArrayList<>();
+    private boolean scanning;
+    private String worldKey;
+    private List<BlockPos> saved = new ArrayList<>();
+
+    void reset() {
+        path.clear();
+        markedBlocks.clear();
+        shelters.clear();
+        scanning = false;
+        worldKey = null;
+        saved.clear();
+    }
+
+    static boolean shelter(World world, BlockPos pos) {
+        if (!world.isAirBlock(pos) || !world.isAirBlock(pos.up())
+            || !World.doesBlockHaveSolidTopSurface(world, pos.down()))
+            return false;
+        for (EnumFacing side : EnumFacing.Plane.HORIZONTAL) {
+            if (!world.getBlockState(pos.offset(side)).getBlock().getMaterial().isSolid())
+                return false;
+        }
+        return true;
+    }
+
+    void tick(Minecraft mc) {
+        EntityPlayer p = mc.thePlayer;
+        updateWaypoints(mc);
+        if (trail.isEnabled()) {
+            Vec3 point = p.getPositionVector();
+            if (path.isEmpty() || point.squareDistanceTo(path.peekLast()) > Math.pow(trailSpacing.get() / 10.0, 2))
+                path.add(point);
+            while (path.size() > trail.value())
+                path.removeFirst();
+        } else
+            path.clear();
+        boolean needed = blocks.isEnabled() || holes.isEnabled();
+        if (needed && (!scanning || p.ticksExisted % 12 == 0)) {
+            markedBlocks.clear();
+            shelters.clear();
+            BlockPos origin = new BlockPos(p);
+            int b = blocks.isEnabled() ? blockRadius.get().intValue() : 0;
+            int h = holes.isEnabled() ? holeRadius.get().intValue() : 0;
+            int radius = Math.max(b, h);
+            for (BlockPos pos :
+                BlockPos.getAllInBox(origin.add(-radius, -4, -radius), origin.add(radius, 4, radius))) {
+                int horizontal =
+                    Math.max(Math.abs(pos.getX() - origin.getX()), Math.abs(pos.getZ() - origin.getZ()));
+                if (!mc.theWorld.isBlockLoaded(pos))
+                    continue;
+                if (blocks.isEnabled() && horizontal <= b) {
+                    if (blocks.matchesBlock(mc.theWorld.getBlockState(pos)))
+                        markedBlocks.add(pos);
+                }
+                if (holes.isEnabled() && horizontal <= h && shelter(mc.theWorld, pos))
+                    shelters.add(pos);
+            }
+        }
+        scanning = needed;
+    }
+
+    private void updateWaypoints(Minecraft mc) {
+        boolean mark = mc.gameSettings.hanabiMarkWaypoint.isPressed();
+        if (!waypoint.isEnabled())
+            return;
+        if (worldKey == null) {
+            String world = mc.getIntegratedServer() != null ? "local/" + mc.getIntegratedServer().getFolderName()
+                : mc.getCurrentServerData() != null         ? "server/" + mc.getCurrentServerData().serverIP
+                                                            : null;
+            if (world == null)
+                return;
+            worldKey = world + "/" + mc.thePlayer.dimension;
+            saved = mc.getHanabi().config().waypoints(worldKey);
+        }
+        if (!mark || mc.currentScreen != null)
+            return;
+        BlockPos point = mc.thePlayer.getPosition();
+        if (!saved.remove(point))
+            saved.add(point);
+        mc.getHanabi().config().saveWaypoints(worldKey, saved);
+    }
+
+    public void draw(Minecraft mc, float partial) {
+        if (!(esp.isEnabled() || players.isEnabled() || items.isEnabled() || tracers.isEnabled()
+                || chests.isEnabled() || blocks.isEnabled() || holes.isEnabled() || trail.isEnabled()
+                || waypoint.isEnabled() || trajectory.isEnabled()))
+            return;
+        RenderManager camera = mc.getRenderManager();
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT
+            | GL11.GL_LINE_BIT | GL11.GL_CURRENT_BIT);
+        GL11.glPushMatrix();
+        try {
+            GL11.glTranslated(-camera.viewerPosX, -camera.viewerPosY, -camera.viewerPosZ);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_FOG);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDepthMask(false);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glEnable(GL11.GL_LINE_SMOOTH);
+            GL11.glLineWidth(1.5f);
+            if (esp.isEnabled() || players.isEnabled() || items.isEnabled() || tracers.isEnabled()) {
+                Vec3 start = mc.getRenderViewEntity().getPositionEyes(partial).add(
+                    mc.getHanabi().features().viewRotation.active()
+                        ? ActionRotation.direction(
+                              DisplayFeatures.cameraYaw(mc.thePlayer, mc.thePlayer.rotationYaw),
+                              DisplayFeatures.cameraPitch(mc.thePlayer, mc.thePlayer.rotationPitch))
+                        : mc.getRenderViewEntity().getLook(partial));
+                for (Entity entity : mc.theWorld.loadedEntityList) {
+                    if (entity == mc.thePlayer || entity.isDead
+                        || mc.thePlayer.getDistanceSqToEntity(entity) > 96 * 96)
+                        continue;
+                    Feature mark = entity instanceof EntityPlayer && players.isEnabled() ? players
+                        : entity instanceof EntityLivingBase                             ? esp
+                        : entity instanceof EntityItem                                   ? items
+                                                                                         : null;
+                    Vec3 pos = new Vec3(entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partial,
+                        entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partial,
+                        entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partial);
+                    if (mark != null && mark.isEnabled())
+                        box(entity.getEntityBoundingBox().offset(
+                                pos.xCoord - entity.posX, pos.yCoord - entity.posY, pos.zCoord - entity.posZ),
+                            mark);
+                    if (tracers.isEnabled() && entity instanceof EntityLivingBase
+                        && mc.thePlayer.getDistanceSqToEntity(entity) <= traceRadius.get() * traceRadius.get()) {
+                        tint(tracers);
+                        GL11.glBegin(GL11.GL_LINES);
+                        vertex(start);
+                        vertex(pos.addVector(0,
+                            tracers.using("head")       ? entity.getEyeHeight()
+                                : tracers.using("feet") ? 0
+                                                        : entity.height * .5,
+                            0));
+                        GL11.glEnd();
+                    }
+                }
+            }
+            if (chests.isEnabled())
+                for (TileEntity tile : mc.theWorld.loadedTileEntityList)
+                    if ((tile instanceof IInventory || tile instanceof TileEntityEnderChest)
+                        && tile.getPos().distanceSq(mc.thePlayer.getPosition())
+                            < chestRadius.get() * chestRadius.get())
+                        box(tile.getPos(), chests);
+            if (blocks.isEnabled())
+                for (BlockPos pos : markedBlocks)
+                    box(pos, blocks);
+            if (holes.isEnabled())
+                for (BlockPos pos : shelters)
+                    box(pos, holes);
+            if (trail.isEnabled()) {
+                tint(trail);
+                GL11.glBegin(GL11.GL_LINE_STRIP);
+                for (Vec3 p : path)
+                    vertex(p);
+                GL11.glEnd();
+            }
+            BlockPos point = waypoint.isEnabled() && groundMark.get() ? waypoint(mc) : null;
+            if (point != null)
+                box(point, waypoint);
+            if (waypoint.isEnabled() && groundMark.get())
+                for (BlockPos mark : saved)
+                    box(mark, waypoint);
+            if (trajectory.isEnabled())
+                drawTrajectory(mc, partial);
+        } finally {
+            GL11.glPopMatrix();
+            GL11.glPopAttrib();
+        }
+    }
+
+    private void drawTrajectory(Minecraft mc, float partial) {
+        ItemStack held = mc.thePlayer.getHeldItem();
+        if (held == null)
+            return;
+        Item item = held.getItem();
+        boolean bow = item == Items.bow;
+        boolean potion = item == Items.potionitem && net.minecraft.item.ItemPotion.isSplash(held.getMetadata());
+        if (!(bow || potion || item == Items.snowball || item == Items.egg || item == Items.ender_pearl))
+            return;
+        double speed = potion ? .5 : 1.5;
+        if (bow) {
+            if (!mc.thePlayer.isUsingItem())
+                return;
+            float charge = mc.thePlayer.getItemInUseDuration() / 20f;
+            speed = Math.min(1, (charge * charge + charge * 2) / 3) * 3;
+        }
+        Vec3 pos = mc.thePlayer.getPositionEyes(partial);
+        double yaw = Math.toRadians(DisplayFeatures.cameraYaw(mc.thePlayer, mc.thePlayer.rotationYaw)),
+               pitch = Math.toRadians(DisplayFeatures.cameraPitch(mc.thePlayer, mc.thePlayer.rotationPitch));
+        pos = pos.addVector(-Math.cos(yaw) * .16, -.1, -Math.sin(yaw) * .16);
+        Vec3 dir = new Vec3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch - (potion ? Math.PI / 9 : 0)),
+            Math.cos(yaw) * Math.cos(pitch))
+                       .normalize();
+        double dx = dir.xCoord * speed, dy = dir.yCoord * speed, dz = dir.zCoord * speed;
+        tint(trajectory);
+        boolean line = !trajectory.using("impact");
+        Vec3 impact = null;
+        if (line) {
+            GL11.glBegin(GL11.GL_LINE_STRIP);
+            vertex(pos);
+        }
+        for (int i = 0; i < steps.get().intValue() && pos.yCoord > 0; i++) {
+            Vec3 next = pos.addVector(dx, dy, dz);
+            MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(pos, next, false, true, false);
+            if (hit != null) {
+                impact = hit.hitVec;
+                if (line)
+                    vertex(impact);
+                break;
+            }
+            if (line)
+                vertex(next);
+            pos = next;
+            double drag = mc.theWorld.getBlockState(new BlockPos(pos)).getBlock().getMaterial()
+                    == net.minecraft.block.material.Material.water
+                ? (bow ? .6 : .8)
+                : .99;
+            dx *= drag;
+            dz *= drag;
+            dy = dy * drag - (bow || potion ? .05 : .03);
+        }
+        if (line)
+            GL11.glEnd();
+        if (impact != null && !trajectory.using("path")) {
+            double x = impact.xCoord, y = impact.yCoord, z = impact.zCoord;
+            box(new AxisAlignedBB(x - .13, y - .05, z - .13, x + .13, y + .05, z + .13), trajectory);
+        }
+    }
+
+    public String nameSuffix(EntityLivingBase entity, double distanceSquared) {
+        String hp = Math.round(entity.getHealth()) + " HP";
+        String dist = Math.round(Math.sqrt(distanceSquared)) + " m";
+        if (names.using("both"))
+            return hp + "  " + dist;
+        return names.using("health") ? hp : dist;
+    }
+
+    static void box(BlockPos pos, Feature feature) {
+        box(new AxisAlignedBB(pos, pos.add(1, 1, 1)), feature);
+    }
+    private static void box(AxisAlignedBB bounds, Feature feature) {
+        tint(feature);
+        if (feature.mode != null && feature.using("footprint"))
+            bounds = new AxisAlignedBB(
+                bounds.minX, bounds.minY, bounds.minZ, bounds.maxX, bounds.minY + .025, bounds.maxZ);
+        RenderGlobal.drawSelectionBoundingBox(bounds.expand(.005, .005, .005));
+    }
+    private static void tint(Feature feature) {
+        int c = feature.argb();
+        GL11.glColor4f(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, (c >>> 24) / 255f);
+    }
+    private static void vertex(Vec3 p) {
+        GL11.glVertex3d(p.xCoord, p.yCoord, p.zCoord);
+    }
+
+    private BlockPos waypoint(Minecraft mc) {
+        String[] coords = waypoint.text.get().trim().split("[ ,]+");
+        try {
+            if (coords.length == 3)
+                return new BlockPos(
+                    Integer.parseInt(coords[0]), Integer.parseInt(coords[1]), Integer.parseInt(coords[2]));
+        } catch (NumberFormatException ignored) {
+        }
+        return null;
+    }
+
+    public void hud(Minecraft mc) {
+        if (waypoint.isEnabled() && distanceLabel.get()) {
+            BlockPos p = waypoint(mc);
+            BlockPos here = mc.thePlayer.getPosition();
+            for (BlockPos mark : saved)
+                if (p == null || mark.distanceSq(here) < p.distanceSq(here))
+                    p = mark;
+            if (p != null)
+                mc.fontRendererObj.drawStringWithShadow("◆ " + p.getX() + " " + p.getY() + " " + p.getZ() + "   "
+                        + Math.round(Math.sqrt(p.distanceSq(mc.thePlayer.getPosition()))) + " m",
+                    mc.getHanabi().hud.isEnabled() ? mc.getHanabi().hud.brandRight() + 5 : 6, 32, waypoint.argb());
+        }
+        if (!radar.isEnabled())
+            return;
+        int r = radarSize.get().intValue(), x = 10 + r, y = 54 + r;
+        double angle = radar.using("heading_up")
+            ? Math.toRadians(180 - DisplayFeatures.cameraYaw(mc.thePlayer, mc.thePlayer.rotationYaw))
+            : 0;
+        Gui.drawRect(x - r, y - r, x + r + 1, y + r + 1, 0x990c131c);
+        Gui.drawRect(x - r, y, x + r, y + 1, 0x406cdfff);
+        Gui.drawRect(x, y - r, x + 1, y + r, 0x406cdfff);
+        for (Entity entity : mc.theWorld.loadedEntityList) {
+            if (entity == mc.thePlayer || !(entity instanceof EntityLivingBase))
+                continue;
+            double dx = (entity.posX - mc.thePlayer.posX) * r / radar.value(),
+                   dz = (entity.posZ - mc.thePlayer.posZ) * r / radar.value();
+            double rx = dx * Math.cos(angle) - dz * Math.sin(angle);
+            dz = dx * Math.sin(angle) + dz * Math.cos(angle);
+            dx = rx;
+            if (Math.abs(dx) >= r || Math.abs(dz) >= r)
+                continue;
+            int px = x + (int) dx, py = y + (int) dz;
+            Gui.drawRect(px - 1, py - 1, px + 2, py + 2, entity instanceof EntityPlayer ? 0xff61ceff : 0xffffc472);
+        }
+        Gui.drawRect(x - 1, y - 1, x + 2, y + 2, -1);
+    }
+}

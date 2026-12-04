@@ -1,6 +1,6 @@
 package net.minecraft.util;
 
-public class Matrix4f extends net.minecraft.client.platform.vector.Matrix4f {
+public class Matrix4f extends cn.hanabi.platform.vector.Matrix4f {
    public Matrix4f(float[] p_i46413_1_) {
       this.m00 = p_i46413_1_[0];
       this.m01 = p_i46413_1_[1];

@@ -48,6 +48,8 @@ public class BlockModelRenderer {
    public boolean renderModel(
       IBlockAccess blockAccessIn, IBakedModel modelIn, IBlockState blockStateIn, BlockPos blockPosIn, WorldRenderer worldRendererIn, boolean checkSides
    ) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null && view.xray.isEnabled()) checkSides = false;
       boolean flag = Minecraft.isAmbientOcclusionEnabled() && blockStateIn.getBlock().getLightValue() == 0 && modelIn.isAmbientOcclusion();
 
       try {
@@ -81,6 +83,8 @@ public class BlockModelRenderer {
    public boolean renderModelAmbientOcclusion(
       IBlockAccess blockAccessIn, IBakedModel modelIn, Block blockIn, BlockPos blockPosIn, WorldRenderer worldRendererIn, boolean checkSides
    ) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null && view.xray.isEnabled()) checkSides = false;
       IBlockState stateIn = blockAccessIn.getBlockState(blockPosIn);
       return this.renderModelSmooth(blockAccessIn, modelIn, stateIn, blockPosIn, worldRendererIn, checkSides);
    }
@@ -125,6 +129,8 @@ public class BlockModelRenderer {
    public boolean renderModelStandard(
       IBlockAccess blockAccessIn, IBakedModel modelIn, Block blockIn, BlockPos blockPosIn, WorldRenderer worldRendererIn, boolean checkSides
    ) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null && view.xray.isEnabled()) checkSides = false;
       IBlockState stateIn = blockAccessIn.getBlockState(blockPosIn);
       return this.renderModelFlat(blockAccessIn, modelIn, stateIn, blockPosIn, worldRendererIn, checkSides);
    }

@@ -1,7 +1,7 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.platform.GameWindow;
+import cn.hanabi.platform.GameWindow;
 import net.minecraft.util.MathHelper;
 
 public class ScaledResolution

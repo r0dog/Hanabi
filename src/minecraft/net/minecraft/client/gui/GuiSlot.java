@@ -6,7 +6,7 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.MathHelper;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Mouse;
 
 public abstract class GuiSlot {
    protected final Minecraft mc;

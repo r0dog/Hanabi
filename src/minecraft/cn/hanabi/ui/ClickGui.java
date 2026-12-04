@@ -8,8 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.gui.GuiScreen;
-import net.minecraft.client.platform.Keyboard;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Keyboard;
+import cn.hanabi.platform.Mouse;
 import net.minecraft.client.resources.I18n;
 
 public final class ClickGui extends GuiScreen {

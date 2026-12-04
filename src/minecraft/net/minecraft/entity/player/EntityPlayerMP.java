@@ -225,6 +225,7 @@ public class EntityPlayerMP extends EntityPlayer implements ICrafting
     public void writeEntityToNBT(NBTTagCompound tagCompound)
     {
         super.writeEntityToNBT(tagCompound);
+        cn.hanabi.features.LocalRules.saveFlightPermission(this, tagCompound, this.hanabiGrantedFlight);
         tagCompound.setInteger("playerGameType", this.theItemInWorldManager.getGameType().getID());
     }
 
@@ -266,11 +267,16 @@ public class EntityPlayerMP extends EntityPlayer implements ICrafting
         this.playerNetServerHandler.sendPacket(new S42PacketCombatEvent(this.getCombatTracker(), S42PacketCombatEvent.Event.END_COMBAT));
     }
 
+    private boolean hanabiGrantedFlight;
+    private final cn.hanabi.features.VoidRescue hanabiVoidRescue = new cn.hanabi.features.VoidRescue();
+
     /**
      * Called to update the entity's position/logic.
      */
     public void onUpdate()
     {
+        this.hanabiGrantedFlight = cn.hanabi.features.LocalRules.updateFlightPermission(this, this.hanabiGrantedFlight);
+        this.hanabiVoidRescue.tick(this);
         this.theItemInWorldManager.updateBlockRemoving();
         --this.respawnInvulnerabilityTicks;
 

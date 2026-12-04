@@ -310,6 +310,8 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    public int drawString(String text, float x, float y, int color, boolean dropShadow) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null) text = view.protect(net.minecraft.client.Minecraft.getMinecraft(), text);
       this.enableAlpha();
       TextShadows shadows = dropShadow ? TextShadows.current() : null;
       boolean manageBlend = this.blend || (shadows != null && shadows.passes() > 0);
@@ -561,6 +563,8 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    public int getStringWidth(String text) {
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null) text = view.protect(net.minecraft.client.Minecraft.getMinecraft(), text);
       if (text == null) {
          return 0;
       } else {

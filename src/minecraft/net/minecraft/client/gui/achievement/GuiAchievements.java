@@ -21,7 +21,7 @@ import net.minecraft.stats.StatFileWriter;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.client.platform.Mouse;
+import cn.hanabi.platform.Mouse;
 
 public class GuiAchievements extends GuiScreen implements IProgressMeter
 {

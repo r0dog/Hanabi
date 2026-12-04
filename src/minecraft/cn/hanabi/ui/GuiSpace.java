@@ -3,7 +3,7 @@ package cn.hanabi.ui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.platform.GameWindow;
+import cn.hanabi.platform.GameWindow;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryStack;
 import java.nio.IntBuffer;

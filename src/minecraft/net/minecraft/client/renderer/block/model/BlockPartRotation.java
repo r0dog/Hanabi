@@ -1,7 +1,7 @@
 package net.minecraft.client.renderer.block.model;
 
 import net.minecraft.util.EnumFacing;
-import net.minecraft.client.platform.vector.Vector3f;
+import cn.hanabi.platform.vector.Vector3f;
 
 public class BlockPartRotation
 {

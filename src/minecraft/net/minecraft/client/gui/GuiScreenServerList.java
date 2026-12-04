@@ -3,7 +3,7 @@ package net.minecraft.client.gui;
 import java.io.IOException;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 
 public class GuiScreenServerList extends GuiScreen
 {

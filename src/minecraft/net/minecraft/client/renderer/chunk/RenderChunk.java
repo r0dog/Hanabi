@@ -170,9 +170,12 @@ public class RenderChunk {
             BlockRendererDispatcher blockrendererdispatcher = Minecraft.getMinecraft().getBlockRendererDispatcher();
             RegionRenderCacheBuilder builders = generator.getRegionRenderCacheBuilder();
 
+            cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+            cn.hanabi.features.Feature filter = view != null && view.xray.isEnabled() ? view.xray : null;
             for (BlockPosM blockpos$mutableblockpos : (Iterable<BlockPosM>)BlockPosM.getAllInBoxMutable(blockpos, blockpos1)) {
                IBlockState iblockstate = blockAccess.getBlockState(blockpos$mutableblockpos);
                Block block = iblockstate.getBlock();
+               if (filter != null && !filter.matchesBlock(iblockstate)) continue;
                if (block.isOpaqueCube()) {
                   lvt_10_1_.func_178606_a(blockpos$mutableblockpos);
                }

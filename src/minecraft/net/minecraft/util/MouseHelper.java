@@ -1,7 +1,7 @@
 package net.minecraft.util;
 
-import net.minecraft.client.platform.Mouse;
-import net.minecraft.client.platform.GameWindow;
+import cn.hanabi.platform.Mouse;
+import cn.hanabi.platform.GameWindow;
 
 public class MouseHelper
 {

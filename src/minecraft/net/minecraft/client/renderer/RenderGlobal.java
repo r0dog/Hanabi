@@ -28,8 +28,8 @@ import net.minecraft.block.Block.EnumOffsetType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.benchmark.ChunkRenderBenchmark;
-import net.minecraft.client.benchmark.ChunkRenderBenchmark.Metric;
+import cn.hanabi.benchmark.ChunkRenderBenchmark;
+import cn.hanabi.benchmark.ChunkRenderBenchmark.Metric;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.multiplayer.ChunkProviderClient;
@@ -115,10 +115,10 @@ import net.optifine.util.ChunkUtils;
 import net.optifine.util.RenderChunkUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import org.lwjgl.opengl.GL11;
-import net.minecraft.client.platform.vector.Vector3f;
-import net.minecraft.client.platform.vector.Vector4f;
+import cn.hanabi.platform.vector.Vector3f;
+import cn.hanabi.platform.vector.Vector4f;
 
 public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListener {
    private static final Logger logger = LogManager.getLogger();
@@ -876,18 +876,20 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       BlockPos blockpos1 = new BlockPos(d3, d4 + (double)viewEntity.getEyeHeight(), d5);
       RenderChunk renderchunk = this.viewFrustum.getRenderChunk(blockpos1);
       new BlockPos(MathHelper.floor_double(d3 / 16.0) * 16, MathHelper.floor_double(d4 / 16.0) * 16, MathHelper.floor_double(d5 / 16.0) * 16);
+      float viewPitch = cn.hanabi.features.DisplayFeatures.cameraPitch(viewEntity, viewEntity.rotationPitch);
+      float viewYaw = cn.hanabi.features.DisplayFeatures.cameraYaw(viewEntity, viewEntity.rotationYaw);
       this.displayListEntitiesDirty = this.displayListEntitiesDirty
          || !this.chunksToUpdate.isEmpty()
          || viewEntity.posX != this.lastViewEntityX
          || viewEntity.posY != this.lastViewEntityY
          || viewEntity.posZ != this.lastViewEntityZ
-         || (double)viewEntity.rotationPitch != this.lastViewEntityPitch
-         || (double)viewEntity.rotationYaw != this.lastViewEntityYaw;
+         || (double)viewPitch != this.lastViewEntityPitch
+         || (double)viewYaw != this.lastViewEntityYaw;
       this.lastViewEntityX = viewEntity.posX;
       this.lastViewEntityY = viewEntity.posY;
       this.lastViewEntityZ = viewEntity.posZ;
-      this.lastViewEntityPitch = (double)viewEntity.rotationPitch;
-      this.lastViewEntityYaw = (double)viewEntity.rotationYaw;
+      this.lastViewEntityPitch = (double)viewPitch;
+      this.lastViewEntityYaw = (double)viewYaw;
       boolean flag = this.debugFixedClippingHelper != null;
       this.mc.mcProfiler.endStartSection("update");
       Lagometer.timerVisibility.start();
@@ -1168,8 +1170,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
    }
 
    protected Vector3f getViewVector(Entity entityIn, double partialTicks) {
-      float f = (float)((double)entityIn.prevRotationPitch + (double)(entityIn.rotationPitch - entityIn.prevRotationPitch) * partialTicks);
-      float f1 = (float)((double)entityIn.prevRotationYaw + (double)(entityIn.rotationYaw - entityIn.prevRotationYaw) * partialTicks);
+      float f = cn.hanabi.features.DisplayFeatures.cameraPitch(entityIn, (float)((double)entityIn.prevRotationPitch + (double)(entityIn.rotationPitch - entityIn.prevRotationPitch) * partialTicks));
+      float f1 = cn.hanabi.features.DisplayFeatures.cameraYaw(entityIn, (float)((double)entityIn.prevRotationYaw + (double)(entityIn.rotationYaw - entityIn.prevRotationYaw) * partialTicks));
       if (Minecraft.getMinecraft().gameSettings.thirdPersonView == 2) {
          f += 180.0F;
       }
@@ -2262,7 +2264,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       if (execute == 0 && movingObjectPositionIn.typeOfHit == MovingObjectType.BLOCK) {
          GlStateManager.enableBlend();
          GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-         GlStateManager.color(0.0F, 0.0F, 0.0F, 0.4F);
+         cn.hanabi.features.Feature outline = this.mc.getHanabi().features().display.blockOverlay;
+         int color = outline.isEnabled() ? outline.argb() : 0x66000000;
+         GlStateManager.color(((color >> 16)&255)/255f, ((color >> 8)&255)/255f, (color&255)/255f, (color >>> 24)/255f);
          GL11.glLineWidth(2.0F);
          GlStateManager.disableTexture2D();
          if (Config.isShaders()) {

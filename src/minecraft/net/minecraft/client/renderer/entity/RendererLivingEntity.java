@@ -292,8 +292,16 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    protected boolean setBrightness(T entitylivingbaseIn, float partialTicks, boolean combineTextures) {
       float f = entitylivingbaseIn.getBrightness(partialTicks);
       int i = this.getColorMultiplier(entitylivingbaseIn, f, partialTicks);
+      cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
+      if (view != null && view.chams.isEnabled()) i = view.chams.argb();
       boolean flag = (i >> 24 & 0xFF) > 0;
       boolean flag1 = entitylivingbaseIn.hurtTime > 0 || entitylivingbaseIn.deathTime > 0;
+      if (flag1 && view != null && view.hitColor.isEnabled()) {
+         int tint = view.hitColor.argb();
+         i = (255 - (tint >>> 24)) << 24 | (tint & 0xffffff);
+         flag = true;
+         flag1 = false;
+      }
       if (!flag && !flag1) {
          return false;
       } else if (!flag && !combineTextures) {
@@ -490,11 +498,13 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
    }
 
    public void renderName(T entity, double x, double y, double z) {
-      if (this.canRenderName(entity)) {
+      boolean enhanced = cn.hanabi.features.Features.current() != null && cn.hanabi.features.Features.current().overlays.names.isEnabled();
+      if (this.canRenderName(entity) || (enhanced && entity != this.renderManager.livingPlayer && !entity.isInvisible())) {
          double d0 = entity.getDistanceSqToEntity(this.renderManager.livingPlayer);
          float f = entity.isSneaking() ? NAME_TAG_RANGE_SNEAK : NAME_TAG_RANGE;
          if (d0 < (double)(f * f)) {
             String s = entity.getDisplayName().getFormattedText();
+            if (enhanced) s += "  " + cn.hanabi.features.Features.current().overlays.nameSuffix(entity,d0);
             float f1 = 0.02666667F;
             GlStateManager.alphaFunc(516, 0.1F);
             if (entity.isSneaking()) {

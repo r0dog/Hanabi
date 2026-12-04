@@ -22,7 +22,7 @@ import net.minecraft.util.JsonUtils;
 import net.minecraft.util.ResourceLocation;
 import org.apache.commons.io.IOUtils;
 import org.lwjgl.opengl.GL11;
-import net.minecraft.client.platform.vector.Matrix4f;
+import cn.hanabi.platform.vector.Matrix4f;
 
 public class ShaderGroup
 {
@@ -392,6 +392,13 @@ public class ShaderGroup
         for (Shader shader : this.listShaders)
         {
             shader.loadShader(this.field_148036_j / 20.0F);
+        }
+    }
+
+    public void setUniform3f(String name, float x, float y, float z) {
+        for (Shader shader : this.listShaders) {
+            ShaderUniform uniform = shader.getShaderManager().getShaderUniform(name);
+            if (uniform != null) uniform.set(x, y, z);
         }
     }
 

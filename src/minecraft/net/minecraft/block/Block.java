@@ -590,6 +590,8 @@ public class Block
     public float getPlayerRelativeBlockHardness(EntityPlayer playerIn, World worldIn, BlockPos pos)
     {
         float f = this.getBlockHardness(worldIn, pos);
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(playerIn);
+        if (f > 0 && rules != null && rules.fastBreak.isEnabled()) f *= 100f / rules.fastBreak.value();
         return f < 0.0F ? 0.0F : (!playerIn.canHarvestBlock(this) ? playerIn.getToolDigEfficiency(this) / f / 100.0F : playerIn.getToolDigEfficiency(this) / f / 30.0F);
     }
 

@@ -100,8 +100,8 @@ public class ItemRenderer {
    private void rotateWithPlayerRotations(EntityPlayerSP entityplayerspIn, float partialTicks) {
       float f = entityplayerspIn.prevRenderArmPitch + (entityplayerspIn.renderArmPitch - entityplayerspIn.prevRenderArmPitch) * partialTicks;
       float f1 = entityplayerspIn.prevRenderArmYaw + (entityplayerspIn.renderArmYaw - entityplayerspIn.prevRenderArmYaw) * partialTicks;
-      GlStateManager.rotate((entityplayerspIn.rotationPitch - f) * 0.1F, 1.0F, 0.0F, 0.0F);
-      GlStateManager.rotate((entityplayerspIn.rotationYaw - f1) * 0.1F, 0.0F, 1.0F, 0.0F);
+      GlStateManager.rotate((cn.hanabi.features.DisplayFeatures.cameraPitch(entityplayerspIn, entityplayerspIn.rotationPitch) - f) * 0.1F, 1.0F, 0.0F, 0.0F);
+      GlStateManager.rotate((cn.hanabi.features.DisplayFeatures.cameraYaw(entityplayerspIn, entityplayerspIn.rotationYaw) - f1) * 0.1F, 0.0F, 1.0F, 0.0F);
    }
 
    private float getMapAngleFromPitch(float pitch) {
@@ -232,6 +232,9 @@ public class ItemRenderer {
    }
 
    private void transformFirstPersonItem(float equipProgress, float swingProgress) {
+      cn.hanabi.module.MenuAnimations animation = this.mc.getHanabi().animations();
+      equipProgress = animation.handProgress(equipProgress);
+      swingProgress = animation.handProgress(swingProgress);
       GlStateManager.translate(0.56F, -0.52F, -0.71999997F);
       GlStateManager.translate(0.0F, equipProgress * -0.6F, 0.0F);
       GlStateManager.rotate(45.0F, 0.0F, 1.0F, 0.0F);
@@ -278,8 +281,8 @@ public class ItemRenderer {
          float f = 1.0F - (this.prevEquippedProgress + (this.equippedProgress - this.prevEquippedProgress) * partialTicks);
          AbstractClientPlayer abstractclientplayer = this.mc.thePlayer;
          float f1 = abstractclientplayer.getSwingProgress(partialTicks);
-         float f2 = abstractclientplayer.prevRotationPitch + (abstractclientplayer.rotationPitch - abstractclientplayer.prevRotationPitch) * partialTicks;
-         float f3 = abstractclientplayer.prevRotationYaw + (abstractclientplayer.rotationYaw - abstractclientplayer.prevRotationYaw) * partialTicks;
+         float f2 = cn.hanabi.features.DisplayFeatures.cameraPitch(abstractclientplayer, abstractclientplayer.prevRotationPitch + (abstractclientplayer.rotationPitch - abstractclientplayer.prevRotationPitch) * partialTicks);
+         float f3 = cn.hanabi.features.DisplayFeatures.cameraYaw(abstractclientplayer, abstractclientplayer.prevRotationYaw + (abstractclientplayer.rotationYaw - abstractclientplayer.prevRotationYaw) * partialTicks);
          this.rotateArroundXAndY(f2, f3);
          this.setLightMapFromPlayer(abstractclientplayer);
          this.rotateWithPlayerRotations((EntityPlayerSP)abstractclientplayer, partialTicks);
@@ -404,8 +407,8 @@ public class ItemRenderer {
          float f4 = -1.0F;
          float f5 = 1.0F;
          float f6 = -0.5F;
-         float f7 = -this.mc.thePlayer.rotationYaw / 64.0F;
-         float f8 = this.mc.thePlayer.rotationPitch / 64.0F;
+         float f7 = -cn.hanabi.features.DisplayFeatures.cameraYaw(this.mc.thePlayer, this.mc.thePlayer.rotationYaw) / 64.0F;
+         float f8 = cn.hanabi.features.DisplayFeatures.cameraPitch(this.mc.thePlayer, this.mc.thePlayer.rotationPitch) / 64.0F;
          vertexbuffer.begin(7, DefaultVertexFormats.POSITION_TEX);
          vertexbuffer.pos(-1.0, -1.0, -0.5).tex((double)(4.0F + f7), (double)(4.0F + f8)).endVertex();
          vertexbuffer.pos(1.0, -1.0, -0.5).tex((double)(0.0F + f7), (double)(4.0F + f8)).endVertex();

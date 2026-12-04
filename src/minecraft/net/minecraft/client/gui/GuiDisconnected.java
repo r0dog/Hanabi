@@ -12,9 +12,17 @@ public class GuiDisconnected extends GuiScreen
     private List<String> multilineMessage;
     private final GuiScreen parentScreen;
     private int field_175353_i;
+    private final net.minecraft.client.multiplayer.ServerData previousServer;
+    private int elapsed;
 
     public GuiDisconnected(GuiScreen screen, String reasonLocalizationKey, IChatComponent chatComp)
     {
+        this(screen, reasonLocalizationKey, chatComp, null);
+    }
+
+    public GuiDisconnected(GuiScreen screen, String reasonLocalizationKey, IChatComponent chatComp, net.minecraft.client.multiplayer.ServerData previousServer)
+    {
+        this.previousServer = previousServer;
         this.parentScreen = screen;
         this.reason = I18n.format(reasonLocalizationKey, new Object[0]);
         this.message = chatComp;
@@ -32,6 +40,13 @@ public class GuiDisconnected extends GuiScreen
      * Adds the buttons (and other controls) to the screen in question. Called when the GUI is displayed and when the
      * window resizes, the buttonList is cleared beforehand.
      */
+    public void updateScreen()
+    {
+        if (previousServer == null || !mc.getHanabi().features().actions.reconnect.isEnabled()) return;
+        if (++elapsed >= mc.getHanabi().features().actions.reconnect.value() * 20)
+            mc.displayGuiScreen(new net.minecraft.client.multiplayer.GuiConnecting(parentScreen, mc, previousServer));
+    }
+
     public void initGui()
     {
         this.buttonList.clear();
@@ -69,6 +84,10 @@ public class GuiDisconnected extends GuiScreen
             }
         }
 
+        if (previousServer != null && mc.getHanabi().features().actions.reconnect.isEnabled()) {
+            int seconds = Math.max(0, mc.getHanabi().features().actions.reconnect.value() - elapsed / 20);
+            drawCenteredString(fontRendererObj, I18n.format("hanabi.reconnect", seconds), width / 2, height / 2 + field_175353_i / 2 + 36, 0xffc8d8e0);
+        }
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 }

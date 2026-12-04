@@ -2,7 +2,7 @@ package cn.hanabi.knife;
 
 import cn.hanabi.config.ConfigManager;
 import cn.hanabi.module.WeaponSkinSettings;
-import net.minecraft.client.platform.GameWindow;
+import cn.hanabi.platform.GameWindow;
 import cn.hanabi.ui.WeaponSkinScreen;
 import java.util.EnumMap;
 import java.util.Collections;
@@ -43,7 +43,8 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
     private Entity hitTarget;
     private KnifeClip action;
     private float soundCursor;
-    private boolean transition;
+    private boolean transition, autoClip, queuedSwing;
+    private float previousGuard, guard;
     private boolean inspectRequested;
     private int idleInspectTicks;
 
@@ -132,6 +133,8 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         action = null;
         hitTarget = null;
         nextAttack = 0;
+        autoClip = queuedSwing = false;
+        previousGuard = guard = 0;
         idleInspectTicks = 0;
     }
 
@@ -156,6 +159,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         stopSounds();
         active.captureTransition();
         transition = blend;
+        autoClip = queuedSwing = false;
         action = active.clips.get(name);
         started = owner.ticksExisted;
         soundCursor = -1;
@@ -179,8 +183,27 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
 
     public void swing(Minecraft mc, Entity target) {
         if (!equipped(mc)) return;
+        startLight(false);
+        recordTarget(target);
+    }
+
+    /** Repeated confirmed attack attempts request at most one follow-up clip. */
+    public void autoSwing(Minecraft mc, Entity target) {
+        if (!equipped(mc)) return;
+        recordTarget(target);
+        if (autoClip && action != null) queuedSwing = true;
+        else startLight(true);
+    }
+
+    public void endAutoCombo() { queuedSwing = false; }
+
+    private void startLight(boolean automatic) {
         start(nextAttack == 0 || !active.clips.containsKey("melee_2") ? "melee_1" : "melee_2", true);
         nextAttack ^= 1;
+        autoClip = automatic;
+    }
+
+    private void recordTarget(Entity target) {
         hitTarget = target;
         hitDeadline = owner.ticksExisted + 10;
     }
@@ -241,16 +264,32 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
             if (heavy && active.clips.containsKey("melee_3")) start("melee_3", true);
             else if (inspect && canInspect()) start("inspect", true);
         }
-        if (owner.isUsingItem() && action != null) {
+        boolean autoGuard = mc.getHanabi().features().actions.holdingBlock(mc);
+        if (owner.isUsingItem() && action != null && !(autoClip && autoGuard)) {
             action = null;
+            autoClip = queuedSwing = false;
             stopSounds();
         }
         if (action != null) {
             float time = (owner.ticksExisted - started) / 20f;
             advanceSound(time);
-            if (time >= action.duration) action = null;
+            if (time >= action.duration) {
+                if (autoClip && queuedSwing) startLight(true);
+                else {
+                    if (autoClip) {
+                        active.captureTransition();
+                        transition = true;
+                        started = owner.ticksExisted;
+                    }
+                    action = null;
+                    autoClip = false;
+                }
+            }
         }
         tickIdleInspect(mc, GameWindow.isActive());
+        previousGuard = guard;
+        float desiredGuard = owner.isBlocking() && !(autoClip && autoGuard) ? 1 : 0;
+        guard += Math.max(-.25f, Math.min(.25f, desiredGuard - guard));
         if (hitTarget != null && owner.ticksExisted > hitDeadline) hitTarget = null;
     }
 
@@ -274,9 +313,10 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         }
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, -.45f * lower, 0);
-        if (mc.thePlayer.isBlocking() && current) {
-            GlStateManager.translate(-.12f, .1f, 0);
-            GlStateManager.rotate(35, 0, 0, 1);
+        if (current) {
+            float weight = previousGuard + (guard - previousGuard) * partial;
+            GlStateManager.translate(-.12f * weight, .1f * weight, 0);
+            GlStateManager.rotate(35 * weight, 0, 0, 1);
         }
         knife.draw(mc, null, mc.thePlayer);
         GlStateManager.popMatrix();

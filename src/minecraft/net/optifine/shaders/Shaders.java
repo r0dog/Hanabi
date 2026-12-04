@@ -111,8 +111,8 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL;
-import net.minecraft.client.platform.glu.GLU;
-import net.minecraft.client.platform.vector.Vector4f;
+import cn.hanabi.platform.glu.GLU;
+import cn.hanabi.platform.vector.Vector4f;
 
 public class Shaders {
    static Minecraft mc;

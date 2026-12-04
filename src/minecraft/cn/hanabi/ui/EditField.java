@@ -1,7 +1,7 @@
 package cn.hanabi.ui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
+import cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer;
 import net.minecraft.client.gui.GuiTextField;
 
 /** Text measurement, selection, scrolling and hit testing use the active theme's font. */

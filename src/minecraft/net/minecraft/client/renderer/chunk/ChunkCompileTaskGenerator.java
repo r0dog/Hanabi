@@ -3,8 +3,8 @@ package net.minecraft.client.renderer.chunk;
 import com.google.common.collect.Lists;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
-import net.minecraft.client.benchmark.ChunkRenderBenchmark;
-import net.minecraft.client.benchmark.ChunkRenderBenchmark.Metric;
+import cn.hanabi.benchmark.ChunkRenderBenchmark;
+import cn.hanabi.benchmark.ChunkRenderBenchmark.Metric;
 import net.minecraft.client.renderer.RegionRenderCacheBuilder;
 
 public class ChunkCompileTaskGenerator

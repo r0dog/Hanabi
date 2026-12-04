@@ -1,6 +1,6 @@
 package cn.hanabi.module;
 
-import net.minecraft.client.platform.Keyboard;
+import cn.hanabi.platform.Keyboard;
 import net.minecraft.client.Minecraft;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -28,7 +28,7 @@ public class ClientModule {
     public final String id;
     public final Category category;
     final boolean defaultEnabled;
-    private boolean enabled;
+    private volatile boolean enabled;
     private final List<Setting<?>> settings = new ArrayList<>();
     private final List<Setting<?>> settingsView = Collections.unmodifiableList(settings);
     public final KeybindSetting keybind;
@@ -65,6 +65,13 @@ public class ClientModule {
         }
         settings.add(option);
         return option;
+    }
+
+    public final void groupSettings(String name, Setting<?>... members) {
+        for (Setting<?> member : members) {
+            if (!settings.contains(member)) throw new IllegalArgumentException(member.id);
+            member.group = name;
+        }
     }
 
     public final List<Setting<?>> settings() {

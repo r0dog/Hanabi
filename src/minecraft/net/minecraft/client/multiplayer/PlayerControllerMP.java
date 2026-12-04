@@ -343,7 +343,8 @@ public class PlayerControllerMP
      */
     public float getBlockReachDistance()
     {
-        return this.currentGameType.isCreative() ? 5.0F : 4.5F;
+        cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this.mc.thePlayer);
+        return rules != null && rules.reach.isEnabled() ? rules.reach.value() : this.currentGameType.isCreative() ? 5.0F : 4.5F;
     }
 
     public void updateController()
@@ -376,7 +377,7 @@ public class PlayerControllerMP
     /**
      * Syncs the current player item with the server
      */
-    private void syncCurrentPlayItem()
+    public void syncCurrentPlayItem()
     {
         int i = this.mc.thePlayer.inventory.currentItem;
 
