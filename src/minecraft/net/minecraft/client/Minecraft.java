@@ -36,6 +36,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.audio.MusicTicker;
 import net.minecraft.client.audio.SoundHandler;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiChat;
@@ -203,6 +204,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      * Set to 'this' in Minecraft constructor; used by some settings get methods
      */
     private static Minecraft theMinecraft;
+    private ChunkRenderBenchmark chunkRenderBenchmark;
     public PlayerControllerMP playerController;
     private boolean fullscreen;
     private boolean enableGLErrorChecking = true;
@@ -391,6 +393,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         try
         {
             this.startGame();
+            this.chunkRenderBenchmark = ChunkRenderBenchmark.startIfRequested(this);
         }
         catch (Throwable throwable)
         {
@@ -1032,6 +1035,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
             this.runTick();
         }
 
+        if (this.chunkRenderBenchmark != null)
+        {
+            this.chunkRenderBenchmark.beforeRender(i);
+        }
+
         this.mcProfiler.endStartSection("preRenderErrors");
         long i1 = System.nanoTime() - l;
         this.checkGLError("Pre render");
@@ -1126,6 +1134,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
 
         this.mcProfiler.endSection();
+        if (this.chunkRenderBenchmark != null)
+        {
+            this.chunkRenderBenchmark.afterFrame(System.nanoTime());
+        }
     }
 
     public void updateDisplay()

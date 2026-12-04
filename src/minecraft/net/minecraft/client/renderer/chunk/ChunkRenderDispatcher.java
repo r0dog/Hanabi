@@ -14,6 +14,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RegionRenderCacheBuilder;
@@ -74,7 +75,17 @@ public class ChunkRenderDispatcher {
    }
 
    public boolean runChunkUploads(long deadlineNano) {
-      boolean uploaded = false;
+      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.rendering();
+      boolean sampling = benchmark != null && benchmark.isSampling();
+      int pendingBefore = sampling ? this.pendingUploads() : 0;
+      if (deadlineNano != Long.MAX_VALUE && benchmark != null && benchmark.holdsUploads()) {
+         if (sampling) {
+            benchmark.recordUploads(0L, 0, pendingBefore, pendingBefore);
+         }
+         return false;
+      }
+      long start = sampling ? System.nanoTime() : 0L;
+      int uploads = 0;
       do {
          ListenableFutureTask<?> pendingUpload;
          synchronized (this.queueChunkUploads) {
@@ -87,11 +98,20 @@ public class ChunkRenderDispatcher {
 
          if (!pendingUpload.isCancelled()) {
             pendingUpload.run();
-            uploaded = true;
+            uploads++;
          }
       } while (deadlineNano == Long.MAX_VALUE || (deadlineNano != 0L && deadlineNano - System.nanoTime() > 0L));
 
-      return uploaded;
+      if (sampling) {
+         benchmark.recordUploads(System.nanoTime() - start, uploads, pendingBefore, this.pendingUploads());
+      }
+      return uploads > 0;
+   }
+
+   private int pendingUploads() {
+      synchronized (this.queueChunkUploads) {
+         return this.queueChunkUploads.size();
+      }
    }
 
    public boolean updateChunkLater(RenderChunk chunkRenderer) {

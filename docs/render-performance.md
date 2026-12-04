@@ -20,6 +20,29 @@
 
 比较时保持同一个光影包、视距和移动路线，用 `Alt+F3` 观察区块更新阶段的尖峰，同时留意区块出现的延迟。图上的区块上传计时也包含同步重建和任务调度。等上传队列清空后，在原地再比较一次，便于区分跑图尖峰和静止场景的开销。
 
+## 自动区块基准
+
+```powershell
+.\gradlew.bat benchmarkChunks
+.\gradlew.bat benchmarkChunks "-PbenchmarkChunkUpdates=64" "-PbenchmarkHoldFrames=12"
+.\gradlew.bat benchmarkChunks "-PbenchmarkShaderPack=(internal)"
+```
+
+每次运行使用 `build/benchmark/chunks/` 下的独立游戏目录，固定种子、视角、12 区块视距和 854×480 窗口，启用 VBO 与区域渲染，关闭 VSync 与限帧。基准每 60 帧标记同一片地形重建，预热后按关、开、开、关各采集 1,200 帧，并自动退出客户端。压力轮提高区块更新数，并在每次重建后暂停 12 帧的队列上传，以便累积真实的待上传网格。可用 `-PbenchmarkOrder=on,off,off,on` 反转顺序，也可用 `-PbenchmarkFrames=2400` 增加每轮样本数，帧数需为 60 的倍数。光影参数也接受本地光影包 ZIP 路径。
+
+- `chunk-summary.csv` 记录每轮的帧时间分位数、超过 16.67 ms 的帧数、上传耗时、上传任务数和队列积压。
+- `chunk-frames.csv` 记录逐帧数据，可按上传任务数和上一轮重建后的帧数筛选。上传耗时是渲染线程执行队列的墙钟时间，包含驱动等待。帧时间包含交换缓冲。
+- `chunk-buffers.csv` 记录 8 个区块构建器在初始化与用到全部渲染层时的 JDK 直接缓冲容量增量，用以比较按需分配和原先的全部预分配。
+- `environment.txt` 记录实际 GPU、分辨率、Java 版本、区块更新数和光影状态。
+
+### 本机结果
+
+在 RTX 5060 Laptop GPU 上，普通负载的上传 P95 约为 0.11 ms。压力负载正反顺序各跑一次，合计每种设置 4,800 帧。取每次释放上传队列的第一帧，每种设置各 80 次，上传 P95 从 2.82 ms 降到 2.02 ms。开启限时后，16 次释放有任务留到下一帧，最多 44 个。开启后的单帧上传最长 3.52 ms。两次运行的整帧 P99 变化方向不同，目前只确认了积压释放时的上传耗时改善。
+
+内置光影压力轮每种设置采集 1,200 帧。释放队列首帧的上传 P95 从 4.60 ms 降到 2.13 ms，整帧 P99 从 9.66 ms 降到 6.85 ms，日志中未出现 OpenGL 错误。这组数据来自内置光影，第三方光影包可用同一任务复测。
+
+8 个构建器初始化时的直接缓冲容量增量为 0 B，访问所有层后为 80 MiB。这组数据测量的是构建器的初始分配，实际跑图期间的直接内存随使用过的渲染层而变化。
+
 ## 看哪里耗时
 
 - **地形与区块更新**。区块会走显示列表或 VBO。现有 OptiFine 区域渲染还能在适用的 VBO 路径中合并提交。固定视距和位置比较 VBO 开关，转身和跑图时再观察区块构建、可见性和上传的尖峰。
@@ -33,6 +56,6 @@
 
 在同一个存档和位置预热后，各记录两段相同长度的帧。先用相同光影、分辨率和距离比较字体批处理关与开，再单独比较 VBO 或区域渲染。以中位帧时间和 P95 帧时间为主要指标。光影开启时字体批处理自动回退，可以直接比较开关前后的兼容性。
 
-目前没有实测提升数据。若一帧是 10 ms，文字渲染占其中 1 ms，且批处理把文字成本减半，总帧时间才会到约 9.5 ms，也就是约 5% 帧率提升。文字较少，或 GPU 已满载的场景，预期整帧收益较小。
+字体批处理的收益仍待实测。若一帧是 10 ms，文字渲染占其中 1 ms，且批处理把文字成本减半，总帧时间才会到约 9.5 ms，也就是约 5% 帧率提升。文字较少，或 GPU 已满载的场景，预期整帧收益较小。
 
 参考 [Khronos OpenGL 缓冲区与同步](https://wikis.khronos.org/opengl/Synchronization)、[NVIDIA 图形管线性能](https://developer.nvidia.com/gpugems/gpugems/part-v-performance-and-practicalities/chapter-28-graphics-pipeline-performance) 和 [Oracle JFR 性能分析](https://docs.oracle.com/en/java/javase/22/troubleshoot/troubleshoot-performance-issues-using-jfr.html)。

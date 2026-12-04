@@ -213,6 +213,52 @@ tasks.register('runClientHot', JavaExec) {
     }
 }
 
+tasks.register('benchmarkChunks', JavaExec) {
+    description = 'Measure frame time and chunk uploads in an isolated single-player world.'
+    configureClient(delegate)
+    mainClass = 'net.minecraft.client.main.Main'
+    timeout = java.time.Duration.ofMinutes(5)
+    def clientJavaHome = providers.gradleProperty('clientJavaHome').orNull
+    if (clientJavaHome != null) {
+        executable = new File(clientJavaHome, os == 'windows' ? 'bin/java.exe' : 'bin/java').absolutePath
+    }
+
+    doFirst {
+        def benchmarkRoot = layout.buildDirectory.dir('benchmark/chunks').get().asFile
+        Files.createDirectories(benchmarkRoot.toPath())
+        def runDir = Files.createTempDirectory(benchmarkRoot.toPath(), 'run-').toFile()
+        workingDir = runDir
+        args '--version', 'mcp-benchmark', '--accessToken', '0', '--assetsDir', new File(gameDir, 'assets').absolutePath,
+            '--assetIndex', minecraft.assetIndex.id, '--username', 'Benchmark', '--userProperties', '{}'
+        systemProperty 'mcp.chunkBenchmark', providers.gradleProperty('benchmarkOrder').getOrElse('off,on,on,off')
+        systemProperty 'mcp.chunkBenchmark.frames', providers.gradleProperty('benchmarkFrames').getOrElse('1200')
+        systemProperty 'mcp.chunkBenchmark.chunkUpdates', providers.gradleProperty('benchmarkChunkUpdates').getOrElse('5')
+        systemProperty 'mcp.chunkBenchmark.holdFrames', providers.gradleProperty('benchmarkHoldFrames').getOrElse('0')
+        def shaderPack = providers.gradleProperty('benchmarkShaderPack').orNull
+        if (shaderPack != null) {
+            if (shaderPack != '(internal)') {
+                def source = file(shaderPack)
+                if (!source.isFile() || !source.name.toLowerCase(Locale.ROOT).endsWith('.zip')) {
+                    throw new GradleException("Benchmark shader pack must be a ZIP file: ${source}")
+                }
+                def shaderDir = new File(runDir, 'shaderpacks')
+                Files.createDirectory(shaderDir.toPath())
+                Files.copy(source.toPath(), new File(shaderDir, source.name).toPath())
+                shaderPack = source.name
+            }
+            new File(runDir, 'optionsshaders.txt').setText("shaderPack=${shaderPack}\n", 'UTF-8')
+            systemProperty 'mcp.chunkBenchmark.shaders', 'true'
+        }
+        logger.lifecycle("Benchmark output: ${runDir}")
+    }
+
+    doLast {
+        if (!new File(workingDir, 'chunk-frames.csv').isFile()) {
+            throw new GradleException("The client exited before the benchmark finished. See ${workingDir}")
+        }
+    }
+}
+
 tasks.register('runServer', JavaExec) {
     group = 'application'
     description = 'Run the development server in console mode.'
