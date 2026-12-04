@@ -131,6 +131,8 @@ public class GuiIngame extends Gui {
          this.drawTexturedModalRect(i / 2 - 7, j / 2 - 7, 0, 0, 16, 16);
       }
 
+      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
+      GlStateManager.enableBlend();
       GlStateManager.enableAlpha();
       GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
       this.mc.mcProfiler.startSection("bossHealth");
