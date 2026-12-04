@@ -588,3 +588,7 @@ hanabi.modern.framerate=Frame rate
 hanabi.modern.reset=Reset position
 hanabi.modern.language=English
 hanabi.modern.switch_language=Switch interface language
+hanabi.value.useful_items=Useful items
+hanabi.setting.only_chests=Chest containers only
+hanabi.setting.loot_tools=Include tools
+hanabi.setting.chest_open_delay=Opening delay (ticks)

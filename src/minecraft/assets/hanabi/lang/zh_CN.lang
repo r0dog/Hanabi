@@ -483,3 +483,7 @@ hanabi.modern.framerate=帧率
 hanabi.modern.reset=复位位置
 hanabi.modern.language=简体中文
 hanabi.modern.switch_language=切换界面语言
+hanabi.value.useful_items=实用物品
+hanabi.setting.only_chests=仅处理箱子
+hanabi.setting.loot_tools=拾取工具
+hanabi.setting.chest_open_delay=开箱等待（刻）

@@ -1194,6 +1194,10 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
             container = entityplayer.openContainer;
         }
 
+        if (container instanceof net.minecraft.inventory.ContainerChest)
+            this.gameController.getHanabi().features().inventory.chestStealer.confirm(
+                (net.minecraft.inventory.ContainerChest)container, packetIn.getActionNumber(), packetIn.func_148888_e());
+
         if (container != null && !packetIn.func_148888_e())
         {
             this.addToSendQueue(new C0FPacketConfirmTransaction(packetIn.getWindowId(), packetIn.getActionNumber(), true));

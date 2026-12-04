@@ -564,6 +564,8 @@ public abstract class Container
         return this.transactionID;
     }
 
+    public short getTransactionID() { return this.transactionID; }
+
     /**
      * gets whether or not the player can craft in this inventory or not
      */

@@ -19,7 +19,7 @@ import net.minecraft.util.MovingObjectPosition;
 
 public final class InventoryActions extends FeatureGroup {
     public final Feature chest = add("cheststealer", PLAYER)
-                                     .modes("allow_list", "allow_list", "deny_list", "all_items")
+                                     .modes("all_items", "all_items", "useful_items", "allow_list", "deny_list")
                                      .range("interval_ticks", 1, 20, 3);
     public final Feature armor = add("autoarmor", PLAYER).modes("always", "always", "inventory_only");
     public final Feature tool = add("autotool", PLAYER).modes("fastest", "fastest", "preserve");
@@ -39,12 +39,9 @@ public final class InventoryActions extends FeatureGroup {
     public final Feature refill =
         add("autofill", PLAYER).modes("any_stack", "any_stack", "blocks_only", "food_only");
     public final Feature weapon = add("auto32k", COMBAT).modes("look_target", "look_target", "attack_held");
-    private final cn.hanabi.module.ItemSetting chestItems =
-        chest.itemsWhen("minecraft:diamond", () -> !chest.using("all_items")).items;
+    public final ChestStealer chestStealer = new ChestStealer(chest);
     private final cn.hanabi.module.Setting.Slider soupHunger =
         soup.sliderWhen("hunger", 1, 19, 14, () -> soup.using("hunger_trigger"));
-    private final cn.hanabi.module.Setting.Option reverseSlots = chest.toggle("reverse_slots", false);
-    private final cn.hanabi.module.Setting.Option closeFinished = chest.toggle("close_finished", false);
     private final cn.hanabi.module.Setting.Option stillArmor = armor.toggle("stand_still", false);
     private final cn.hanabi.module.Setting.Slider armorDelay = armor.slider("interval_ticks", 1, 20, 4);
     private final cn.hanabi.module.Setting.Slider saveDurability =
@@ -56,6 +53,7 @@ public final class InventoryActions extends FeatureGroup {
     private Item useItem;
 
     void reset() {
+        chestStealer.reset();
         Arrays.fill(previous, null);
         consuming = null;
         owner = null;
@@ -81,13 +79,15 @@ public final class InventoryActions extends FeatureGroup {
         }
         if (cooldown > 0)
             cooldown--;
-        if (mc.playerController.isSpectator() || !p.isEntityAlive() || p.inventory.getItemStack() != null)
-            return;
-        if (mc.currentScreen instanceof GuiChest && p.openContainer instanceof ContainerChest) {
-            if (chest.isEnabled() && cooldown == 0)
-                transfer(mc, (ContainerChest) p.openContainer);
+        if (mc.currentScreen instanceof GuiChest && p.openContainer instanceof ContainerChest
+            && ((GuiChest)mc.currentScreen).inventorySlots == p.openContainer && chest.isEnabled()) {
+            if (!mc.playerController.isSpectator() && p.isEntityAlive() && p.inventory.getItemStack() == null)
+                chestStealer.tick(mc, (ContainerChest)p.openContainer);
             return;
         }
+        chestStealer.reset();
+        if (mc.playerController.isSpectator() || !p.isEntityAlive() || p.inventory.getItemStack() != null)
+            return;
         if ((mc.currentScreen != null && !(mc.currentScreen instanceof GuiInventory))
             || p.openContainer != p.inventoryContainer || consuming != null || p.isUsingItem())
             return;
@@ -286,39 +286,6 @@ public final class InventoryActions extends FeatureGroup {
         return useful;
     }
 
-    private void transfer(Minecraft mc, ContainerChest container) {
-        EntityPlayer p = mc.thePlayer;
-        int count = container.getLowerChestInventory().getSizeInventory();
-        for (int offset = 0; offset < count; offset++) {
-            int i = reverseSlots.get() ? count - 1 - offset : offset;
-            ItemStack stack = container.getSlot(i).getStack();
-            if (stack == null
-                || !acceptsChestItem(
-                    chest.mode.get(), chestItems.get().contains(cn.hanabi.module.ItemSetting.key(stack))))
-                continue;
-            boolean space = false;
-            for (ItemStack held : p.inventory.mainInventory) {
-                if (held == null
-                    || (held.stackSize < held.getMaxStackSize() && held.isItemEqual(stack)
-                        && ItemStack.areItemStackTagsEqual(held, stack))) {
-                    space = true;
-                    break;
-                }
-            }
-            if (space) {
-                mc.playerController.windowClick(container.windowId, i, 0, 1, p);
-                cooldown = chest.value();
-                return;
-            }
-        }
-        if (closeFinished.get())
-            mc.thePlayer.closeScreen();
-    }
-
-    static boolean acceptsChestItem(String mode, boolean listed) {
-        return mode.equals("all_items") || (mode.equals("allow_list") == listed);
-    }
-
     private boolean equipArmor(Minecraft mc) {
         EntityPlayer p = mc.thePlayer;
         for (int type = 0; type < 4; type++) {
@@ -344,14 +311,14 @@ public final class InventoryActions extends FeatureGroup {
         return false;
     }
 
-    private static double armorScore(ItemStack stack) {
+    static double armorScore(ItemStack stack) {
         if (stack == null || !(stack.getItem() instanceof ItemArmor))
             return 0;
         return ((ItemArmor) stack.getItem()).damageReduceAmount
             + EnchantmentHelper.getEnchantmentLevel(Enchantment.protection.effectId, stack) * .7
             + (1 - stack.getItemDamage() / (double) Math.max(1, stack.getMaxDamage())) * .01;
     }
-    private static double swordScore(ItemStack stack) {
+    static double swordScore(ItemStack stack) {
         if (stack == null || !(stack.getItem() instanceof ItemSword))
             return 0;
         return 4 + ((ItemSword) stack.getItem()).getDamageVsEntity()

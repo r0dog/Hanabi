@@ -37,6 +37,18 @@ public class ContainerChest extends Container
         }
     }
 
+    private int contentsRevision;
+
+    @Override
+    public void putStacksInSlots(ItemStack[] stacks)
+    {
+        super.putStacksInSlots(stacks);
+        ++this.contentsRevision;
+    }
+
+    /** Zero until the server has supplied the initial contents for this window. */
+    public int getContentsRevision() { return this.contentsRevision; }
+
     public boolean canInteractWith(EntityPlayer playerIn)
     {
         return this.lowerChestInventory.isUseableByPlayer(playerIn);
