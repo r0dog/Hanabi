@@ -108,8 +108,8 @@ final class AzurePage extends Gui {
                     Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 5 + fill, t + 13, 6, 6);
                 } else {
                     String value = s instanceof Setting.Mode ? SettingsEditor.choice(((Setting.Mode) s).get())
-                            : s instanceof Setting.Text        ? ((Setting.Text) s).get()
-                                                               : I18n.format("hanabi.edit");
+                            : s instanceof Setting.Text      ? ((Setting.Text) s).get()
+                                                             : I18n.format("hanabi.edit");
                     Skin.VALUE_MENU.draw(mc, x + 7, t + 10, 115, 15);
                     space.clip(x + 10, t + 11, 108, 14);
                     try {

@@ -22,12 +22,16 @@ public class SettingsTest {
         final Setting.Text label = setting("layout", new Setting.Text("label", "", 8), enabled::get);
         final Setting.Slider distance = setting("layout", new Setting.Slider("distance", -1, 2, .25, 0));
         final Setting.Mode mode = setting("items", new Setting.Mode("mode", "single", "single", "multiple"));
-        final ItemSetting items = setting("items", new ItemSetting("items", true, "minecraft:apple"), () -> mode.get().equals("multiple"));
+        final ItemSetting items = setting(
+                "items", new ItemSetting("items", true, "minecraft:apple"), () -> mode.get().equals("multiple"));
         final ColorSetting tint = setting("layout", new ColorSetting("tint", 0xffffffff));
-        Example() { super("example", Category.RENDER, false); }
+        Example() {
+            super("example", Category.RENDER, false);
+        }
     }
 
-    @Test public void typedControlsAndFractionalLayoutRoundTrip() throws Exception {
+    @Test
+    public void typedControlsAndFractionalLayoutRoundTrip() throws Exception {
         Path file = temp.getRoot().toPath().resolve("Hanabi/config.json");
         ConfigManager config = new ConfigManager(file);
         Example original = new Example();
@@ -47,8 +51,9 @@ public class SettingsTest {
         assertEquals("测试 HUD", restored.label.get());
         assertEquals(.75, restored.distance.get(), 0);
         assertTrue(restored.items.visible());
-        assertEquals(new LinkedHashSet<>(Arrays.asList("minecraft:apple", "minecraft:wool@14")), restored.items.get());
-        assertEquals(new Point2D.Float(31.375f,90.625f), reopened.panelPosition("RENDER"));
+        assertEquals(
+                new LinkedHashSet<>(Arrays.asList("minecraft:apple", "minecraft:wool@14")), restored.items.get());
+        assertEquals(new Point2D.Float(31.375f, 90.625f), reopened.panelPosition("RENDER"));
         assertEquals(0x80442211, restored.tint.get().sample(0, 0));
         assertEquals(0xffeeddcc, restored.tint.get().sample(1, 0));
         assertTrue(restored.tint.get().glow);
@@ -56,18 +61,20 @@ public class SettingsTest {
         assertTrue(restored.label.visible());
     }
 
-    @Test public void rainbowKeepsOpacityAndRepeatsAtConfiguredPeriod() {
+    @Test
+    public void rainbowKeepsOpacityAndRepeatsAtConfiguredPeriod() {
         ColorSetting.Paint paint = new ColorSetting.Paint(ColorSetting.Mode.RAINBOW, 0x7f000000, -1, true, 2000);
-        assertEquals(0x7f, paint.sample(.25f,100) >>> 24);
-        assertNotEquals(paint.sample(.25f,100), paint.sample(.25f,1100));
-        assertEquals(paint.sample(.25f,100), paint.sample(.25f,2100));
+        assertEquals(0x7f, paint.sample(.25f, 100) >>> 24);
+        assertNotEquals(paint.sample(.25f, 100), paint.sample(.25f, 1100));
+        assertEquals(paint.sample(.25f, 100), paint.sample(.25f, 2100));
     }
 
-    @Test public void singleItemReplacesSelectionAndMultipleCanBeEmpty() {
+    @Test
+    public void singleItemReplacesSelectionAndMultipleCanBeEmpty() {
         ItemSetting one = new ItemSetting("item", false, "minecraft:apple");
         one.select("minecraft:wool@14");
         one.select("minecraft:wool@5");
-        assertEquals(java.util.Collections.singleton("minecraft:wool@5"),one.get());
+        assertEquals(java.util.Collections.singleton("minecraft:wool@5"), one.get());
         ItemSetting multi = new ItemSetting("items", true, "minecraft:apple");
         multi.select("minecraft:apple");
         assertTrue(multi.get().isEmpty());

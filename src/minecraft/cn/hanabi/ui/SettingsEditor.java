@@ -84,9 +84,11 @@ final class SettingsEditor extends Gui {
         y = (space.h - H) / 2
                 + Math.round(entrance.update(0, mc.getHanabi().animations().halfLife(34), mc.getHanabi().animate())
                         * space.h);
-        int opacity = (int)Math.round(mc.getHanabi().animations().sheetOpacity.get() * 2.55);
-        if (azure) AzurePage.Skin.NAVIBAR_NO.draw(mc, x, y, W, H);
-        else HanabiUi.rounded(x, y, W, H, 4, (opacity << 24) | 0x1e1e1e);
+        int opacity = (int) Math.round(mc.getHanabi().animations().sheetOpacity.get() * 2.55);
+        if (azure)
+            AzurePage.Skin.NAVIBAR_NO.draw(mc, x, y, W, H);
+        else
+            HanabiUi.rounded(x, y, W, H, 4, (opacity << 24) | 0x1e1e1e);
         if (page != null) {
             HanabiUi.text(mc, "‹", x + 12, y + 9, 17, -1, false);
             HanabiUi.text(mc, pageTitle, x + 30, y + 12, 13, -1, false);
@@ -130,7 +132,8 @@ final class SettingsEditor extends Gui {
         if (s instanceof Setting.Option) {
             Setting.Option a = (Setting.Option) s;
             if (azure) {
-                (a.get() ? AzurePage.Skin.VALUE_BOOLEAN_TRUE : AzurePage.Skin.VALUE_BOOLEAN_FALSE).draw(mc, x+209, t+7, 12, 12);
+                (a.get() ? AzurePage.Skin.VALUE_BOOLEAN_TRUE : AzurePage.Skin.VALUE_BOOLEAN_FALSE)
+                        .draw(mc, x + 209, t + 7, 12, 12);
                 return;
             }
             Animation anim = switches.computeIfAbsent(a, k -> new Animation(a.get() ? 1 : 0));
@@ -141,14 +144,16 @@ final class SettingsEditor extends Gui {
             Setting.Slider a = (Setting.Slider) s;
             if (azure) {
                 int fill = Math.round(90 * a.fraction());
-                AzurePage.Skin.VALUE_BOOLEAN_FALSE.draw(mc, x+130, t+11, 90, 2);
-                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x+130, t+11, fill, 2);
-                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x+128+fill, t+9, 6, 6);
-            } else track(x + 130, t + 12, 90, a.fraction());
+                AzurePage.Skin.VALUE_BOOLEAN_FALSE.draw(mc, x + 130, t + 11, 90, 2);
+                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 130, t + 11, fill, 2);
+                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 128 + fill, t + 9, 6, 6);
+            } else
+                track(x + 130, t + 12, 90, a.fraction());
             if (a == dragging || (mx >= x + 120 && mx < x + 230 && my >= t && my < t + 28))
                 HanabiUi.centered(mc, a.formatted(), x + 130 + 90 * a.fraction(), t - 3, 9, -1, false);
         } else if (s instanceof Setting.Mode) {
-            if (azure) AzurePage.Skin.VALUE_MENU.draw(mc,x+130,t+2,90,19);
+            if (azure)
+                AzurePage.Skin.VALUE_MENU.draw(mc, x + 130, t + 2, 90, 19);
             else {
                 HanabiUi.rounded(x + 130, t + 2, 90, 19, 2, 0xffdfdfdf);
                 HanabiUi.rounded(x + 131, t + 3, 88, 17, 2, 0xff1e1e1e);

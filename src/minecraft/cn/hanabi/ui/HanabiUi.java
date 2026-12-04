@@ -74,7 +74,8 @@ final class HanabiUi {
         tess.draw();
         GlStateManager.shadeModel(GL11.GL_FLAT);
         GlStateManager.enableTexture2D();
-        if (alphaTest) GlStateManager.enableAlpha();
+        if (alphaTest)
+            GlStateManager.enableAlpha();
     }
 
     private static void vertex(WorldRenderer buf, int x, int y, int c) {

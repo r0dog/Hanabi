@@ -5,8 +5,7 @@ import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
 import net.minecraft.client.gui.ScaledResolution;
 
 public final class FpsDisplay extends ClientModule {
-    private final Setting.Mode position =
-            setting("layout", new Setting.Mode("position", "left", "left", "right"));
+    private final Setting.Mode position = setting("layout", new Setting.Mode("position", "left", "left", "right"));
     private final Setting.Slider margin = setting("layout", new Setting.Slider("margin", 0, 32, 5));
     private final Setting.Option showLabel = setting("text", new Setting.Option("show_label", true));
     private final Setting.Text label = setting("text", new Setting.Text("label", "FPS", 32), showLabel::get);

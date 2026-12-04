@@ -89,7 +89,8 @@ public final class ClickGui extends GuiScreen {
                 for (ModulePanel p : panels)
                     p.shadow();
                 space.end();
-                if (editor == null) blur.apply(mc, ticks);
+                if (editor == null)
+                    blur.apply(mc, ticks);
             }
         }
         space.begin();
@@ -109,7 +110,8 @@ public final class ClickGui extends GuiScreen {
         }
         if (editor != null) {
             // Blur the completed backdrop once, before compositing the translucent sheet and sharp controls.
-            if (glass) blur.apply(mc, ticks);
+            if (glass)
+                blur.apply(mc, ticks);
             space.begin();
             try {
                 drawRect(0, 0, space.w, space.h, 0x28000000);

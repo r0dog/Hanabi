@@ -59,7 +59,8 @@ final class ModulePanel extends Gui {
     }
 
     void update(Minecraft mc) {
-        if (settled) return;
+        if (settled)
+            return;
         double t = (System.nanoTime() - start) * 1.e-6 - category.ordinal() * 35;
         slide = mc.getHanabi().animate()
                 ? (float) (20 * Math.exp(-Math.max(0, t) / mc.getHanabi().animations().halfLife(60)))
