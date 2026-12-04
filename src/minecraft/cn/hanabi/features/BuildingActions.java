@@ -250,6 +250,14 @@ public final class BuildingActions extends FeatureGroup {
     }
 
     static boolean useFace(Minecraft mc, int slot, MovingObjectPosition h) {
+        return useFace(mc, slot, h, false);
+    }
+
+    /**
+     * Places against the given face. When {@code keepSlot} is set the material slot stays selected so the caller can
+     * restore it on a later tick; otherwise the previous slot is restored immediately.
+     */
+    static boolean useFace(Minecraft mc, int slot, MovingObjectPosition h, boolean keepSlot) {
         int original = mc.thePlayer.inventory.currentItem;
         mc.thePlayer.inventory.currentItem = slot;
         try {
@@ -263,8 +271,12 @@ public final class BuildingActions extends FeatureGroup {
             }
             return placed;
         } finally {
-            mc.thePlayer.inventory.currentItem = original;
-            mc.playerController.syncCurrentPlayItem();
+            // Restoring right after a placement puts C09 in the same window as C08; a later tick separates them by
+            // the movement packet, which is what vanilla's held-item changes always are.
+            if (!keepSlot) {
+                mc.thePlayer.inventory.currentItem = original;
+                mc.playerController.syncCurrentPlayItem();
+            }
         }
     }
     private static int slot(EntityPlayer p, Item item) {

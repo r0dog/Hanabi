@@ -202,6 +202,7 @@ public final class DisplayFeatures extends FeatureGroup {
             float scale = .0015f * sensitivity.get().floatValue();
             yaw += dx * scale;
             pitch = MathHelper.clamp_float(pitch - dy * scale, -90f, 90f);
+            rotation.setView(yaw, pitch);
         } else if (!rotation.mouse(dx, dy))
             player.setAngles(dx, dy);
     }

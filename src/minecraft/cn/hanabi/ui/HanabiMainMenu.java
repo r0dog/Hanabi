@@ -12,6 +12,7 @@ import net.minecraft.util.ResourceLocation;
 /** Presentation for GuiMainMenu. Vanilla owns the world, demo and navigation actions. */
 public final class HanabiMainMenu {
     public static final int MODULES = 14;
+    public static final int ACCOUNTS = 15;
     private static final ResourceLocation AVATAR = new ResourceLocation("hanabi:textures/menu/avatar.png");
     private static final ResourceLocation ACTIONS = new ResourceLocation("hanabi:textures/menu/actions.png");
 
@@ -33,6 +34,7 @@ public final class HanabiMainMenu {
                 button.enabled = mc.getSaveLoader().getWorldInfo("Demo_World") != null;
             buttons.add(button);
         }
+        buttons.add(new AccountButton(mc, width));
     }
 
     public static void drawBackground(Minecraft mc, int width, int height) {
@@ -40,10 +42,28 @@ public final class HanabiMainMenu {
     }
 
     public static void drawBrand(Minecraft mc, int width, int height) {
-        String user = I18n.format("hanabi.welcome", mc.getSession().getUsername());
-        HanabiUi.image(mc, AVATAR, width - 46, 9, 32, 32, 0, 0, 252, 252, 252, 252);
-        HanabiUi.text(mc, user, width - 55 - HanabiUi.width(mc, user, 10), 20, 10, 0xffffffff, false);
         HanabiUi.text(mc, Hanabi.TITLE, 2, height - 12, 10, 0xffffffff, false);
+    }
+
+    private static final class AccountButton extends GuiButton {
+        private final String welcome;
+
+        AccountButton(Minecraft mc, int screenWidth) {
+            super(ACCOUNTS, 0, 7, 0, 36, I18n.format("hanabi.accounts.title"));
+            welcome = I18n.format("hanabi.welcome", mc.getSession().getUsername());
+            width = 48 + (int) Math.ceil(Math.max(HanabiUi.width(mc, welcome, 10), HanabiUi.width(mc, displayString, 9)));
+            xPosition = screenWidth - 10 - width;
+        }
+
+        @Override
+        public void drawButton(Minecraft mc, int mouseX, int mouseY) {
+            int right = xPosition + width;
+            hovered = mouseX >= xPosition && mouseX < right && mouseY >= yPosition && mouseY < yPosition + height;
+            HanabiUi.image(mc, AVATAR, right - 36, 9, 32, 32, 0, 0, 252, 252, 252, 252);
+            HanabiUi.text(mc, welcome, right - 45 - HanabiUi.width(mc, welcome, 10), 13, 10, 0xffffffff, true);
+            HanabiUi.text(mc, displayString, right - 45 - HanabiUi.width(mc, displayString, 9), 27, 9,
+                    hovered ? 0xffffffff : 0xffd7e4ee, true);
+        }
     }
 
     private static final class CircleButton extends GuiButton {

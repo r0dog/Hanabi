@@ -1792,6 +1792,15 @@ public abstract class EntityPlayer extends EntityLivingBase
      */
     public void moveEntityWithHeading(float strafe, float forward)
     {
+        if (this instanceof net.minecraft.client.entity.EntityPlayerSP)
+        {
+            cn.hanabi.features.Features features = cn.hanabi.features.Features.current();
+            if (features != null
+                && (features.applyFlyMotion((net.minecraft.client.entity.EntityPlayerSP)this)
+                    || features.applySpeedMotion((net.minecraft.client.entity.EntityPlayerSP)this)))
+                return;
+        }
+
         double d0 = this.posX;
         double d1 = this.posY;
         double d2 = this.posZ;
@@ -1820,7 +1829,10 @@ public abstract class EntityPlayer extends EntityLivingBase
     {
         float speed = (float)this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
         cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
-        return rules != null && rules.speed.isEnabled() && !rules.speed.using("potion") ? speed * rules.speed.value() / 100f : speed;
+        return rules != null && rules.speed.isEnabled()
+                && (rules.speed.using("adaptive") || rules.speed.using("private_rule"))
+            ? speed * rules.speed.value() / 100f
+            : speed;
     }
 
     /**

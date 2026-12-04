@@ -2,6 +2,7 @@ package cn.hanabi.features;
 
 import static cn.hanabi.module.ClientModule.Category.*;
 
+import cn.hanabi.module.Setting;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
@@ -12,11 +13,18 @@ import net.minecraft.util.*;
 
 /** Gameplay rules for the owner of a private integrated world. */
 public final class LocalRules extends FeatureGroup {
-    public final Feature flight =
-        add("fly", MOVEMENT).modes("double_jump", "double_jump", "auto_takeoff", "jump_takeoff");
+    public final Feature flight = add("fly", MOVEMENT)
+                                      .modes("vanilla", "vanilla", "hypixel", "zoomfly", "auto_takeoff",
+                                          "jump_takeoff");
+    final Setting.Slider zoomSpeed =
+        flight.sliderWhen("zoom_speed", 50, 400, 150, () -> flight.using("zoomfly"));
     public final Feature speed = add("speed", MOVEMENT)
-                                     .modes("adaptive", "adaptive", "potion", "private_rule")
+                                     .modes("adaptive", "adaptive", "potion", "private_rule", "bhop_low",
+                                         "bhop_mid", "bhop_high", "custom", "legit")
                                      .range("percent", 105, 220, 135);
+    final Setting.Slider jumpHeight = speed.sliderWhen("jump_height", 20, 80, 42, () -> speed.using("custom"));
+    final Setting.Slider moveSpeed = speed.sliderWhen("move_speed", 20, 150, 70, () -> speed.using("custom"));
+    final Setting.Slider strafeSpeed = speed.sliderWhen("strafe_speed", 0, 150, 70, () -> speed.using("custom"));
     public final Feature noSlow = add("noslow", MOVEMENT).modes("all_items", "all_items", "food_only", "bow_only");
     public final Feature noFall =
         add("nofall", PLAYER).modes("adaptive", "adaptive", "water_bucket", "warn", "private_rule");

@@ -4,7 +4,6 @@ import com.google.common.base.Splitter;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import java.awt.Toolkit;
-import java.awt.datatransfer.ClipboardOwner;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.Transferable;
@@ -141,17 +140,21 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
      */
     public static void setClipboardString(String copyText)
     {
-        if (!StringUtils.isEmpty(copyText))
+        trySetClipboardString(copyText);
+    }
+
+    protected static boolean trySetClipboardString(String copyText)
+    {
+        if (StringUtils.isEmpty(copyText)) return false;
+        try
         {
-            try
-            {
-                StringSelection stringselection = new StringSelection(copyText);
-                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(stringselection, (ClipboardOwner)null);
-            }
-            catch (Exception var2)
-            {
-                ;
-            }
+            StringSelection selection = new StringSelection(copyText);
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, null);
+            return true;
+        }
+        catch (IllegalStateException | java.awt.HeadlessException | SecurityException unavailable)
+        {
+            return false;
         }
     }
 

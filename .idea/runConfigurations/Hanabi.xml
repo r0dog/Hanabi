@@ -1,0 +1,14 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Hanabi 客户端" type="Application" factoryName="Application">
+    <option name="ALTERNATIVE_JRE_PATH_ENABLED" value="true" />
+    <option name="ALTERNATIVE_JRE_PATH" value="$PROJECT_DIR$/.jdks/jbr" />
+    <option name="MAIN_CLASS_NAME" value="Start" />
+    <module name="OldDays.main" />
+    <option name="VM_PARAMETERS" value="-Xms256m -Xmx2g -XX:+UseG1GC -XX:+AllowEnhancedClassRedefinition -XX:HotswapAgent=external &quot;-javaagent:$PROJECT_DIR$/temp/gradle-setup/hotswap-agent.jar=autoHotswap=true&quot; &quot;-Djava.library.path=$PROJECT_DIR$/build/natives/windows-64&quot; &quot;-Dlog4j.configurationFile=$PROJECT_DIR$/gradle/log4j2-client.xml&quot;" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$/jars" />
+    <shortenClasspath name="ARGS_FILE" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

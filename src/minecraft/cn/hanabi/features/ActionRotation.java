@@ -7,20 +7,25 @@ import net.minecraft.util.Vec3;
 
 /** Keeps the mouse-controlled view independent of the local character's action direction. */
 public final class ActionRotation {
+    /** Rotation requests ordered by precedence; the highest task submitted each tick steers the body. */
+    public enum Task { SPEED, AIM, KILLAURA, SCAFFOLD, NOFALL }
+
     private EntityPlayerSP owner;
     private float yaw, pitch;
-    private boolean claimed, facingPlacement, keepFacing;
+    private boolean claimed, aiming, facingPlacement, keepFacing;
+    private Task currentTask;
     private Runnable pending;
     private Supplier<Vec3> placementAim;
     private float placementTurn;
 
     void beginTick() {
-        claimed = keepFacing = false;
+        claimed = aiming = keepFacing = false;
+        currentTask = null;
         pending = null;
         placementAim = null;
     }
     void endTick() {
-        if (!claimed && !keepFacing)
+        if (!claimed && !aiming && !keepFacing)
             release();
     }
     boolean handlingAction() {
@@ -45,20 +50,68 @@ public final class ActionRotation {
         return true;
     }
 
-    private void claim(EntityPlayerSP player) {
+    private boolean accepts(Task task) {
+        return currentTask == null || task.ordinal() >= currentTask.ordinal();
+    }
+
+    private void adopt(Task task) {
+        if (currentTask == null || task.ordinal() > currentTask.ordinal())
+            currentTask = task;
+    }
+
+    /** Rewrites the stored view without claiming; used by free look to keep the camera and movement in sync. */
+    void setView(float yaw, float pitch) {
+        if (owner == null)
+            return;
+        this.yaw = yaw;
+        this.pitch = pitch;
+    }
+
+    private void attach(EntityPlayerSP player) {
         if (owner != player) {
             release();
             owner = player;
             yaw = player.rotationYaw;
             pitch = player.rotationPitch;
         }
+    }
+
+    private void claim(EntityPlayerSP player) {
+        attach(player);
         claimed = true;
     }
 
-    void face(EntityPlayerSP player, Vec3 point, float step) {
+    void face(EntityPlayerSP player, Vec3 point, float step, Task task) {
+        if (!accepts(task))
+            return;
+        adopt(task);
         claim(player);
         facingPlacement = false;
         turnTowards(player, point, step);
+    }
+
+    /**
+     * Keeps the body turned toward the target without claiming an interaction. Unlike {@link #face}, this does not
+     * suppress building or inventory actions; it only keeps the view independent so movement follows the mouse.
+     */
+    void aimAt(EntityPlayerSP player, Vec3 point, float step, Task task) {
+        if (!accepts(task))
+            return;
+        adopt(task);
+        attach(player);
+        aiming = true;
+        facingPlacement = false;
+        turnTowards(player, point, step);
+    }
+
+    /** Forces a pitch while a higher-priority action (water bucket) needs it; released with {@link #release()}. */
+    void holdPitch(EntityPlayerSP player, float pitch, Task task) {
+        if (!accepts(task))
+            return;
+        adopt(task);
+        attach(player);
+        claimed = true;
+        player.rotationPitch = pitch;
     }
 
     private static void turnTowards(EntityPlayerSP player, Vec3 point, float step) {
@@ -71,36 +124,46 @@ public final class ActionRotation {
         player.rotationPitch += MathHelper.clamp_float(dp, -step, step);
     }
 
-    void aimPlacement(EntityPlayerSP player, Supplier<Vec3> point, float step) {
+    void aimPlacement(EntityPlayerSP player, Supplier<Vec3> point, float step, Task task) {
+        if (!accepts(task))
+            return;
+        adopt(task);
         claim(player);
         facingPlacement = true;
         placementAim = point;
         placementTurn = step;
     }
 
-    /** Physics has resolved edge clipping and movement; this is the eye position used by the interaction. */
+    /**
+     * Physics has resolved edge clipping and movement. Aim the placement and run the queued interaction here so
+     * both are enqueued in the same window as the input, before the walking update writes the movement packet.
+     */
     public void beforeWalkingUpdate(EntityPlayerSP player) {
-        if (player == owner && placementAim != null) {
-            Vec3 point = placementAim.get();
+        if (player != owner) {
+            placementAim = null;
+            pending = null;
+            return;
+        }
+        Supplier<Vec3> aim = placementAim;
+        placementAim = null;
+        if (aim != null) {
+            Vec3 point = aim.get();
             if (point != null)
                 turnTowards(player, point, placementTurn);
         }
-        placementAim = null;
+        Runnable action = pending;
+        pending = null;
+        if (action != null && player.isEntityAlive())
+            action.run();
     }
 
     void keepPlacementFacing() {
         keepFacing = facingPlacement && owner != null;
     }
 
+    /** Queues the interaction; it runs from {@link #beforeWalkingUpdate} so it precedes the movement packet. */
     void afterMovement(Runnable interaction) {
         pending = interaction;
-    }
-
-    public void movementSent(EntityPlayerSP player) {
-        Runnable action = pending;
-        pending = null;
-        if (action != null && player == owner && player.isEntityAlive())
-            action.run();
     }
 
     public void release() {
@@ -111,7 +174,7 @@ public final class ActionRotation {
         owner.rotationYaw = owner.prevRotationYaw = yaw;
         owner.rotationPitch = owner.prevRotationPitch = pitch;
         owner = null;
-        claimed = facingPlacement = keepFacing = false;
+        claimed = aiming = facingPlacement = keepFacing = false;
     }
 
     public static Vec3 direction(float yaw, float pitch) {

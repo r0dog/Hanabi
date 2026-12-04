@@ -146,22 +146,26 @@ final class KillAura {
             loseTarget(mc);
             return null;
         }
-        rotation.face(p, best.point, turn.get().floatValue());
+        rotation.face(p, best.point, turn.get().floatValue(), ActionRotation.Task.KILLAURA);
         EntityLivingBase target = locked;
         rotation.afterMovement(() -> {
             if (!module.isEnabled() || !target.isEntityAlive() || (p.isUsingItem() && !holdingBlock(mc)))
                 return;
-            if (p.ticksExisted >= nextAttack
+            boolean attacked = p.ticksExisted >= nextAttack
                 && (!waitForDamage.get() || target.hurtResistantTime <= target.maxHurtResistantTime / 2)
-                && firstHit(mc, target, reach)) {
+                && firstHit(mc, target, reach);
+            if (attacked) {
+                // Mirror vanilla: stop using (C07), swing (C0A), then attack (C02). Re-blocking here would put a
+                // use-item packet directly after the attack in the same window, so defer it to a later tick.
                 releaseBlock(mc);
                 p.swingItem();
                 mc.playerController.attackEntity(p, target);
                 mc.getHanabi().knives().autoSwing(mc, target);
                 double interval = cadence.get().equals("per_second") ? 20d / rate.get() : module.value();
                 nextAttack = (nextAttack <= p.ticksExisted - 1 ? p.ticksExisted : nextAttack) + interval;
+            } else {
+                raiseSword(mc);
             }
-            raiseSword(mc);
         });
         return locked;
     }

@@ -41,9 +41,8 @@ minecraft.libraries.findAll { library ->
 }
 
 def clientJar = new File(gameDir, 'versions/1.8.9/1.8.9.jar')
-def serverJar = new File(gameDir, 'minecraft_server.jar')
 def assetIndex = new File(gameDir, "assets/indexes/${minecraft.assetIndex.id}.json")
-def logConfig = new File(gameDir, "assets/log_configs/${minecraft.logging.client.file.id}")
+def logConfig = file('gradle/log4j2-client.xml')
 def nativeDir = layout.buildDirectory.dir("natives/${os}-${arch}")
 
 def sha1 = { File source ->
@@ -93,22 +92,6 @@ def prepareClientLibraries = tasks.register('prepareClientLibraries') {
     }
 }
 
-def prepareServer = tasks.register('prepareServer') {
-    inputs.file(manifestFile)
-    outputs.file(serverJar)
-    doLast {
-        download(serverJar, minecraft.downloads.server)
-    }
-}
-
-def prepareLogging = tasks.register('prepareLogging') {
-    inputs.file(manifestFile)
-    outputs.file(logConfig)
-    doLast {
-        download(logConfig, minecraft.logging.client.file)
-    }
-}
-
 def prepareClientAssets = tasks.register('prepareClientAssets') {
     inputs.file(manifestFile)
     doLast {
@@ -133,9 +116,6 @@ sourceSets {
         java.setSrcDirs(['src/minecraft'])
         resources.setSrcDirs(['src/minecraft'])
         resources.exclude '**/*.java'
-    }
-    server {
-        java.setSrcDirs(['src/minecraft_server'])
     }
 }
 
@@ -166,7 +146,6 @@ dependencies {
     }
 
     runtimeOnly files(clientJar).builtBy(prepareClientLibraries)
-    serverImplementation files(serverJar).builtBy(prepareServer)
     hotswapAgent 'org.hotswapagent:hotswap-agent-core:2.0.5'
 }
 
@@ -174,10 +153,6 @@ tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 8
     options.compilerArgs.add('-Xlint:-options')
-}
-
-tasks.named('assemble') {
-    dependsOn tasks.named('serverClasses')
 }
 
 def localJbr = file('.jdks/jbr')
@@ -191,7 +166,7 @@ def configureClient = { JavaExec task, boolean hotReload = false ->
     if (os == 'osx') {
         task.jvmArgs '-XstartOnFirstThread'
     }
-    task.dependsOn prepareClientAssets, prepareClientNatives, prepareLogging
+    task.dependsOn prepareClientAssets, prepareClientNatives
     task.classpath = sourceSets.main.runtimeClasspath
     task.mainClass = 'Start'
     task.workingDir = gameDir
@@ -333,18 +308,4 @@ tasks.register('benchmarkChunks', JavaExec) {
             throw new GradleException("The client exited before the benchmark finished. See ${workingDir}")
         }
     }
-}
-
-tasks.register('runServer', JavaExec) {
-    group = 'application'
-    description = 'Run the development server in console mode.'
-    dependsOn prepareLogging
-    classpath = sourceSets.server.runtimeClasspath
-    mainClass = 'net.minecraft.server.MinecraftServer'
-    workingDir = gameDir
-    minHeapSize = '256m'
-    maxHeapSize = '1g'
-    jvmArgs "-Dlog4j.configurationFile=${logConfig.absolutePath}"
-    args 'nogui'
-    standardInput = System.in
 }

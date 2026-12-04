@@ -14,7 +14,6 @@ import com.google.common.collect.Queues;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListenableFutureTask;
-import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.minecraft.MinecraftSessionService;
 import com.mojang.authlib.properties.Property;
 import com.mojang.authlib.properties.PropertyMap;
@@ -198,8 +197,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     private final File fileResourcepacks;
     private final PropertyMap twitchDetails;
 
-    /** The player's GameProfile properties */
-    private final PropertyMap profileProperties;
+    private final Session launchSession;
     private ServerData currentServerData;
 
     /** The RenderEngine instance used by Minecraft */
@@ -235,7 +233,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     private Entity renderViewEntity;
     public Entity pointedEntity;
     public EffectRenderer effectRenderer;
-    private final Session session;
+    private volatile Session session;
     private boolean isGamePaused;
 
     /** The font renderer used for displaying and measuring text */
@@ -373,13 +371,13 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.fileResourcepacks = gameConfig.folderInfo.resourcePacksDir;
         this.launchedVersion = gameConfig.gameInfo.version;
         this.twitchDetails = gameConfig.userInfo.userProperties;
-        this.profileProperties = gameConfig.userInfo.profileProperties;
         this.mcDefaultResourcePack = new DefaultResourcePack((new ResourceIndex(gameConfig.folderInfo.assetsDir, gameConfig.folderInfo.assetIndex)).getResourceMap());
         this.proxy = gameConfig.userInfo.proxy == null ? Proxy.NO_PROXY : gameConfig.userInfo.proxy;
         this.sessionService = (new YggdrasilAuthenticationService(gameConfig.userInfo.proxy, UUID.randomUUID().toString())).createMinecraftSessionService();
-        this.session = gameConfig.userInfo.session;
+        this.launchSession = gameConfig.userInfo.session;
+        this.session = this.launchSession;
+        this.launchSession.getProfileProperties().putAll(gameConfig.userInfo.profileProperties);
         logger.info("Setting user: " + this.session.getUsername());
-        logger.info("(Session ID is " + this.session.getSessionID() + ")");
         this.isDemo = gameConfig.gameInfo.isDemo;
         this.displayWidth = gameConfig.displayInfo.width > 0 ? gameConfig.displayInfo.width : 1;
         this.displayHeight = gameConfig.displayInfo.height > 0 ? gameConfig.displayInfo.height : 1;
@@ -2930,6 +2928,18 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         return this.session;
     }
 
+    public Session getLaunchSession()
+    {
+        return this.launchSession;
+    }
+
+    public void useMenuSession(Session next)
+    {
+        if (!isCallingFromMinecraftThread() || theWorld != null || next == null)
+            throw new IllegalStateException("Accounts can only be switched from the main menu");
+        this.session = next;
+    }
+
     public PropertyMap getTwitchDetails()
     {
         return this.twitchDetails;
@@ -2940,13 +2950,17 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     public PropertyMap getProfileProperties()
     {
-        if (this.profileProperties.isEmpty())
-        {
-            GameProfile gameprofile = this.getSessionService().fillProfileProperties(this.session.getProfile(), false);
-            this.profileProperties.putAll(gameprofile.getProperties());
-        }
+        return getProfileProperties(this.session);
+    }
 
-        return this.profileProperties;
+    public PropertyMap getProfileProperties(Session owner)
+    {
+        PropertyMap properties = owner.getProfileProperties();
+        synchronized (properties) {
+            if (properties.isEmpty())
+                properties.putAll(getSessionService().fillProfileProperties(owner.getProfile(), false).getProperties());
+            return properties;
+        }
     }
 
     public Proxy getProxy()

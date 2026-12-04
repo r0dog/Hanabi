@@ -2,8 +2,10 @@ package net.minecraft.util;
 
 import com.google.common.collect.Maps;
 import com.mojang.authlib.GameProfile;
+import com.mojang.authlib.properties.PropertyMap;
 import com.mojang.util.UUIDTypeAdapter;
 import java.util.Map;
+import java.util.Locale;
 import java.util.UUID;
 
 public class Session
@@ -12,6 +14,7 @@ public class Session
     private final String playerID;
     private final String token;
     private final Session.Type sessionType;
+    private final PropertyMap profileProperties = new PropertyMap();
 
     public Session(String usernameIn, String playerIDIn, String tokenIn, String sessionTypeIn)
     {
@@ -39,6 +42,11 @@ public class Session
     public String getToken()
     {
         return this.token;
+    }
+
+    public PropertyMap getProfileProperties()
+    {
+        return this.profileProperties;
     }
 
     public GameProfile getProfile()
@@ -77,10 +85,11 @@ public class Session
 
         public static Session.Type setSessionType(String sessionTypeIn)
         {
-            return (Session.Type)SESSION_TYPES.get(sessionTypeIn.toLowerCase());
+            return SESSION_TYPES.get(sessionTypeIn.toLowerCase(Locale.ROOT));
         }
 
         static {
+            SESSION_TYPES.put("msa", MOJANG);
             for (Session.Type session$type : values())
             {
                 SESSION_TYPES.put(session$type.sessionType, session$type);

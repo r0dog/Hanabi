@@ -24,7 +24,6 @@ public final class PlayerActions extends FeatureGroup {
     public final Feature strafe =
         add("targetstrafe", MOVEMENT).modes("clockwise", "clockwise", "counterclockwise");
     public final Feature rotation = add("rotationcomponent", COMBAT).range("turn_rate", 1, 90, 12);
-    public final Feature moveFix = add("movementfix", MOVEMENT).modes("continuous", "continuous", "cardinal");
     public final Feature voidGuard = add("antivoid", MOVEMENT).modes("guard_rescue", "guard_rescue", "guard_only");
     public final Feature parkour = add("parkour", MOVEMENT).modes("moving", "moving", "sprint_only");
     public final Feature sprint = add("sprint", MOVEMENT).modes("auto", "auto", "forward_key");
@@ -45,6 +44,8 @@ public final class PlayerActions extends FeatureGroup {
     public final Feature invMove =
         add("inventorymove", MOVEMENT).modes("inventory_only", "inventory_only", "containers");
     private final cn.hanabi.module.Setting.Slider orbitRadius = strafe.slider("orbit_radius", 1, 6, 3);
+    private final cn.hanabi.module.Setting.Mode movementFix =
+        rotation.choice("movement_fix", "always", "always", "ground_only", "off");
     private final cn.hanabi.module.Setting.Slider minAge =
         antiBot.sliderWhen("minimum_age", 1, 100, 20, () -> antiBot.using("age_and_tab"));
     private final KillAura combat = new KillAura(aura);
@@ -58,7 +59,6 @@ public final class PlayerActions extends FeatureGroup {
     }
     private int lastAttack, nextFish;
     private boolean middleDown;
-    private float yawCorrection;
     private long lastEnd;
     private EntityPlayerSP life;
 
@@ -78,7 +78,6 @@ public final class PlayerActions extends FeatureGroup {
         lastAttack = -100;
         nextFish = 0;
         middleDown = false;
-        yawCorrection = 0;
         lastEnd = 0;
         life = mc.thePlayer;
     }
@@ -145,7 +144,6 @@ public final class PlayerActions extends FeatureGroup {
             || mc.getHanabi().features().display.freecam.isEnabled()) {
             target = null;
             combat.loseTarget(mc);
-            yawCorrection = 0;
             return;
         }
         boolean aiming = aim.isEnabled()
@@ -166,9 +164,7 @@ public final class PlayerActions extends FeatureGroup {
                                                  : orbitRadius.get() + 2)
                 : null;
         }
-        yawCorrection = 0;
         if (!aura.isEnabled() && !bridging && target != null && (rotation.isEnabled() || aiming)) {
-            actionRotation.release();
             double dx = target.posX - p.posX, dz = target.posZ - p.posZ;
             double dy = target.posY + target.getEyeHeight() - p.posY - p.getEyeHeight();
             if (aim.isEnabled() && p.getHeldItem() != null && p.getHeldItem().getItem() == Items.bow) {
@@ -177,13 +173,8 @@ public final class PlayerActions extends FeatureGroup {
                 dz += (target.posZ - target.lastTickPosZ) * flight;
                 dy += .025 * flight * flight;
             }
-            float desired = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90;
-            float limit = rotation.isEnabled() ? rotation.value() : 18;
-            yawCorrection =
-                MathHelper.clamp_float(MathHelper.wrapAngleTo180_float(desired - p.rotationYaw), -limit, limit);
-            p.rotationYaw += yawCorrection;
-            float desiredPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
-            p.rotationPitch += MathHelper.clamp_float(desiredPitch - p.rotationPitch, -limit, limit);
+            actionRotation.aimAt(p, p.getPositionEyes(1).addVector(dx, dy, dz),
+                rotation.isEnabled() ? rotation.value() : 18, ActionRotation.Task.AIM);
         }
         if (!bridging && autoClick.isEnabled() && mc.gameSettings.keyBindAttack.isKeyDown()
             && p.ticksExisted - lastAttack >= autoClick.value() && !p.isUsingItem()
@@ -241,16 +232,12 @@ public final class PlayerActions extends FeatureGroup {
             forwardIntent = input.moveForward;
         } else {
             ActionRotation action = mc.getHanabi().features().viewRotation;
-            float correction = action.active() ? p.rotationYaw - action.yaw(p.rotationYaw)
-                : moveFix.isEnabled()          ? yawCorrection
-                                               : 0;
-            double a = Math.toRadians(correction);
-            float f = input.moveForward, s = input.moveStrafe;
-            input.moveForward = (float) (f * Math.cos(a) - s * Math.sin(a));
-            input.moveStrafe = (float) (s * Math.cos(a) + f * Math.sin(a));
-            if (correction != 0 && !action.active() && moveFix.using("cardinal")) {
-                input.moveForward = Math.round(input.moveForward);
-                input.moveStrafe = Math.round(input.moveStrafe);
+            if (action.active() && movementFixApplies(p)) {
+                float view = mc.getHanabi().features().display.yaw(p.rotationYaw);
+                double a = Math.toRadians(p.rotationYaw - view);
+                float f = input.moveForward, s = input.moveStrafe;
+                input.moveForward = (float) (f * Math.cos(a) - s * Math.sin(a));
+                input.moveStrafe = (float) (s * Math.cos(a) + f * Math.sin(a));
             }
         }
         boolean moving = input.moveForward != 0 || input.moveStrafe != 0;
@@ -273,6 +260,14 @@ public final class PlayerActions extends FeatureGroup {
             }
         }
         return mc.getHanabi().features().building.bridgeInput(mc, input, forwardIntent);
+    }
+
+    private boolean movementFixApplies(EntityPlayerSP player) {
+        Features features = Features.current();
+        if (features != null && features.rules.speed.isEnabled() && features.rules.speed.using("legit"))
+            return true;
+        String mode = movementFix.get();
+        return mode.equals("always") || (mode.equals("ground_only") && player.onGround);
     }
 
     public boolean wantsSprint(Minecraft mc) {

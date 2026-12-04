@@ -23,6 +23,7 @@ import net.minecraft.client.renderer.ThreadDownloadImageData;
 import net.minecraft.client.renderer.texture.ITextureObject;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.Session;
 
 public class SkinManager
 {
@@ -121,10 +122,11 @@ public class SkinManager
                     ;
                 }
 
-                if (map.isEmpty() && profile.getId().equals(Minecraft.getMinecraft().getSession().getProfile().getId()))
+                Session owner = Minecraft.getMinecraft().getSession();
+                if (map.isEmpty() && profile.getId().equals(owner.getProfile().getId()))
                 {
                     profile.getProperties().clear();
-                    profile.getProperties().putAll(Minecraft.getMinecraft().getProfileProperties());
+                    profile.getProperties().putAll(Minecraft.getMinecraft().getProfileProperties(owner));
                     map.putAll(SkinManager.this.sessionService.getTextures(profile, false));
                 }
 

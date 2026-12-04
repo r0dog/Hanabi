@@ -1,5 +1,6 @@
 package cn.hanabi;
 
+import cn.hanabi.config.ConfigManager;
 import cn.hanabi.event.ClientEvents;
 import cn.hanabi.event.EventChannel.Priority;
 import cn.hanabi.event.InputEvents;
@@ -7,7 +8,6 @@ import cn.hanabi.event.RenderEvents;
 import cn.hanabi.features.ActionRotation;
 import cn.hanabi.knife.KnifeSkins;
 import cn.hanabi.command.ClientCommands;
-import cn.hanabi.config.ConfigManager;
 import cn.hanabi.module.FpsDisplay;
 import cn.hanabi.module.ChatSettings;
 import cn.hanabi.module.TextShadows;
@@ -28,11 +28,12 @@ public final class Hanabi {
     public static final String TITLE = NAME + " " + VERSION;
     private final ClientEvents events = new ClientEvents();
     private final ConfigManager config;
-    private final KnifeSkins knives;
-    public KnifeSkins knives() { return knives; }
     private final cn.hanabi.features.Features features;
     private final ModuleManager modules;
     private final ClientCommands commands;
+    private final KnifeSkins knives;
+    public KnifeSkins knives() { return knives; }
+
     private final MenuAnimations animations = new MenuAnimations();
     private final ClickGuiModule clickGui = new ClickGuiModule();
     public final HudOverlay hud = new HudOverlay();
@@ -68,7 +69,6 @@ public final class Hanabi {
         events.afterInput.subscribe(features::tick);
         events.afterInput.subscribe(knives::tick);
         events.beforeWalkingUpdate.subscribe(features.viewRotation::beforeWalkingUpdate);
-        events.afterWalkingUpdate.subscribe(features.viewRotation::movementSent);
         events.hudRender.subscribe(features.display::hud);
         events.hudRender.subscribe(features.overlays::hud);
         events.worldRender.subscribe(event -> features.overlays.draw(event.client, event.partialTicks));

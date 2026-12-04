@@ -25,6 +25,7 @@ final class Scaffold {
     private final Setting.Option filter, edgeGuard, keepLevel;
     private int bridgeLevel = Integer.MIN_VALUE, lastGroundFloor = Integer.MIN_VALUE;
     private int nextPlace, lastPlacement = -100;
+    private int restoreSlot = -1;
 
     Scaffold(Feature module) {
         this.module = module;
@@ -47,9 +48,22 @@ final class Scaffold {
 
     void reset() {
         cancelJump();
+        restoreSlot = -1;
         nextPlace = 0;
         lastPlacement = -100;
         bridgeLevel = lastGroundFloor = Integer.MIN_VALUE;
+    }
+
+    void restoreSlot(Minecraft mc) {
+        if (restoreSlot < 0)
+            return;
+        int slot = restoreSlot;
+        restoreSlot = -1;
+        EntityPlayerSP p = mc.thePlayer;
+        if (p == null || p.inventory.currentItem == slot)
+            return;
+        p.inventory.currentItem = slot;
+        mc.playerController.syncCurrentPlayItem();
     }
 
     boolean guardEdge() {
@@ -58,9 +72,19 @@ final class Scaffold {
 
     boolean tick(Minecraft mc, ActionRotation rotation) {
         if (!module.isEnabled()) {
+            restoreSlot(mc);
             reset();
             return false;
         }
+        boolean bridging = bridgeTick(mc, rotation);
+        // Keep the material slot across active placements and only restore once bridging stops, so the held-item
+        // packet never shares a window with a placement.
+        if (!bridging)
+            restoreSlot(mc);
+        return bridging;
+    }
+
+    private boolean bridgeTick(Minecraft mc, ActionRotation rotation) {
         EntityPlayerSP p = mc.thePlayer;
         int slot = selectSlot(p);
         if (slot < 0) {
@@ -89,7 +113,7 @@ final class Scaffold {
             if (p.ticksExisted >= nextPlace)
                 rotation.afterMovement(() -> place(mc, slot, hit));
             return hit.hitVec;
-        }, turn.get().floatValue());
+        }, turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
         return true;
     }
 
@@ -150,7 +174,7 @@ final class Scaffold {
                 }
             }
             return new Vec3(base).addVector(.5, 1, .5);
-        }, turn.get().floatValue());
+        }, turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
         return true;
     }
 
@@ -170,7 +194,7 @@ final class Scaffold {
             if (jumpPhase == JumpPhase.OUTBOUND) {
                 if (!readyToTurn(mc)) {
                     rotation.face(p, p.getPositionEyes(1).add(ActionRotation.direction(launchYaw, 0)),
-                        turn.get().floatValue());
+                        turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
                     return true;
                 }
                 jumpPhase = JumpPhase.BUILDING;
@@ -184,7 +208,7 @@ final class Scaffold {
                 if (p.ticksExisted >= nextPlace)
                     rotation.afterMovement(() -> place(mc, slot, hit));
                 return hit.hitVec;
-            }, turn.get().floatValue());
+            }, turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
             return true;
         }
         cancelJump();
@@ -210,7 +234,7 @@ final class Scaffold {
         double x = side ? -heading.zCoord : heading.xCoord;
         double z = side ? heading.xCoord : heading.zCoord;
         float desired = (float) Math.toDegrees(Math.atan2(-x, z));
-        rotation.face(p, p.getPositionEyes(1).addVector(x, 0, z), turn.get().floatValue());
+        rotation.face(p, p.getPositionEyes(1).addVector(x, 0, z), turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
         launchYaw = desired;
         boolean aligned = Math.abs(MathHelper.wrapAngleTo180_float(desired - p.rotationYaw)) < 1;
         jumpPhase = aligned && p.ticksExisted >= nextPlace - 1 ? JumpPhase.READY : JumpPhase.ALIGNING;
@@ -314,7 +338,10 @@ final class Scaffold {
             || !canPlace(mc, actual.getBlockPos(), actual.sideHit, slot)
             || ActionRaycast.firstEntity(p, p.getPositionEyes(1), actual.hitVec) != null)
             return;
-        if (BuildingActions.useFace(mc, slot, actual)) {
+        int original = p.inventory.currentItem;
+        if (slot != original && restoreSlot < 0)
+            restoreSlot = original;
+        if (BuildingActions.useFace(mc, slot, actual, true)) {
             lastPlacement = p.ticksExisted;
             nextPlace = lastPlacement + delay.get().intValue();
         }

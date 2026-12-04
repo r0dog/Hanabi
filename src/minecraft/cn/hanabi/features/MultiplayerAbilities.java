@@ -18,7 +18,6 @@ public final class MultiplayerAbilities extends FeatureGroup {
     private final Setting.Slider fallDistance;
     private final Setting.Option lookDown;
     private boolean wasAllowed, startedFlight, handledFall, turnedDown;
-    private float originalPitch;
 
     MultiplayerAbilities(LocalRules rules) {
         this.rules = rules;
@@ -58,7 +57,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
             wasAllowed = canTakeOff && rules.flight.using("auto_takeoff");
         if (turnedDown
             && (handledFall || !playing || !rules.noFall.isEnabled() || player.onGround || player.isInWater()))
-            restorePitch(player);
+            restorePitch(mc);
         if (player.onGround || player.isInWater() || player.motionY >= 0)
             handledFall = false;
         if (!playing || (player.isUsingItem() && !mc.getHanabi().features().actions.holdingBlock(mc)))
@@ -66,6 +65,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
         if (blink.isEnabled() && blinkPressed) {
             mc.getHanabi().features().actions.releaseBlock(mc);
             mc.getHanabi().features().viewRotation.release();
+            turnedDown = false;
             if (blink.using("server_blink"))
                 player.sendChatMessage("/blink");
             else if (!useHotbar(mc, Items.ender_pearl))
@@ -78,7 +78,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
             && !rules.noFall.using("private_rule");
         if (!protect) {
             if (turnedDown)
-                restorePitch(player);
+                restorePitch(mc);
             return false;
         }
         if (rules.noFall.using("warn")) {
@@ -86,35 +86,44 @@ public final class MultiplayerAbilities extends FeatureGroup {
             handledFall = true;
             return false;
         }
-        if (mc.theWorld.provider.doesWaterVaporize() || slot(player, Items.water_bucket) < 0)
+        if (mc.theWorld.provider.doesWaterVaporize() || slot(player, Items.water_bucket) < 0) {
+            if (turnedDown)
+                restorePitch(mc);
             return false;
+        }
         Vec3 eyes = player.getPositionEyes(1);
         double reach = mc.playerController.getBlockReachDistance();
         MovingObjectPosition ground =
             mc.theWorld.rayTraceBlocks(eyes, eyes.addVector(0, -reach, 0), false, false, false);
         if (ground == null || ground.sideHit != EnumFacing.UP
-            || !mc.theWorld.isAirBlock(ground.getBlockPos().up()))
+            || !mc.theWorld.isAirBlock(ground.getBlockPos().up())) {
+            if (turnedDown)
+                restorePitch(mc);
             return false;
+        }
         mc.getHanabi().features().actions.releaseBlock(mc);
-        mc.getHanabi().features().viewRotation.release();
-        if (lookDown.get() && !turnedDown && player.rotationPitch < 89) {
-            originalPitch = player.rotationPitch;
-            player.rotationPitch = 90;
-            turnedDown = true;
-            return true;
+        if (!turnedDown) {
+            mc.getHanabi().features().viewRotation.release();
+            if (lookDown.get() && player.rotationPitch < 89) {
+                turnedDown = true;
+                mc.getHanabi().features().viewRotation.holdPitch(player, 90f, ActionRotation.Task.NOFALL);
+                return true;
+            }
+        } else {
+            mc.getHanabi().features().viewRotation.holdPitch(player, 90f, ActionRotation.Task.NOFALL);
         }
         MovingObjectPosition hit = player.rayTrace(reach, 1);
         if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
             || hit.sideHit != EnumFacing.UP || !ground.getBlockPos().equals(hit.getBlockPos()))
-            return false;
+            return turnedDown;
         handledFall = true;
         useHotbar(mc, Items.water_bucket);
         return true;
     }
 
-    private void restorePitch(EntityPlayerSP player) {
-        if (player.rotationPitch == 90)
-            player.rotationPitch = originalPitch;
+    private void restorePitch(Minecraft mc) {
+        if (turnedDown)
+            mc.getHanabi().features().viewRotation.release();
         turnedDown = false;
     }
 

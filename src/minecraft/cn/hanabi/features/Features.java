@@ -12,6 +12,9 @@ public final class Features {
     public final BuildingActions building = new BuildingActions();
     public final InventoryActions inventory = new InventoryActions();
     public final LocalRules rules = new LocalRules();
+    private final FlyController fly = new FlyController(rules.flight, rules.zoomSpeed);
+    private final SpeedController speedCtrl =
+        new SpeedController(rules.speed, rules.jumpHeight, rules.moveSpeed, rules.strafeSpeed);
     public final MultiplayerAbilities multiplayer = new MultiplayerAbilities(rules);
     private WorldClient world;
     private net.minecraft.client.entity.EntityPlayerSP player;
@@ -43,6 +46,7 @@ public final class Features {
             viewRotation.release();
             return;
         }
+        fly.tick(mc);
         display.tick(mc);
         overlays.tick(mc);
         viewRotation.beginTick();
@@ -59,6 +63,7 @@ public final class Features {
                 building.cancelJump();
             boolean bridging = available && building.bridge(mc, viewRotation);
             actions.tick(mc, available, bridging, viewRotation);
+            speedCtrl.tick(mc, viewRotation);
             if (viewRotation.handlingAction()) {
                 building.stopMining(mc);
             } else {
@@ -74,5 +79,14 @@ public final class Features {
     public static Features current() {
         Minecraft mc = Minecraft.getMinecraft();
         return mc == null || mc.getHanabi() == null ? null : mc.getHanabi().features();
+    }
+
+    /** Hook for {@link net.minecraft.entity.player.EntityPlayer#moveEntityWithHeading} before vanilla physics. */
+    public boolean applyFlyMotion(net.minecraft.client.entity.EntityPlayerSP player) {
+        return fly.move(player);
+    }
+
+    public boolean applySpeedMotion(net.minecraft.client.entity.EntityPlayerSP player) {
+        return speedCtrl.move(player);
     }
 }

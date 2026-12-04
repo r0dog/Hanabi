@@ -4,6 +4,7 @@ import cn.hanabi.event.GameEvents;
 import cn.hanabi.event.InputEvents;
 
 import cn.hanabi.platform.Keyboard;
+import cn.hanabi.account.GuiAltManager;
 import cn.hanabi.ui.HanabiMainMenu;
 import java.io.IOException;
 import java.net.URI;
@@ -117,6 +118,7 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    protected void actionPerformed(GuiButton button) throws IOException {
+      if (button.id == HanabiMainMenu.ACCOUNTS) this.mc.displayGuiScreen(new GuiAltManager(this));
       if (button.id == HanabiMainMenu.MODULES)
          this.mc.getHanabi().events().game.moduleMenuRequested.post(new GameEvents.ModuleMenu(this.mc, this));
 
