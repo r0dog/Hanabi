@@ -95,9 +95,9 @@ final class AzurePage extends Gui {
             for (int i = 0; i < c.visible.size(); i++) {
                 Setting<?> s = c.visible.get(i);
                 int t = y + 24 + i * 26;
-                text(SettingsEditor.title(s), x + (s instanceof Setting.Toggle ? 26 : 7), t, 9, false);
-                if (s instanceof Setting.Toggle) {
-                    boolean on = ((Setting.Toggle) s).get();
+                text(SettingsEditor.title(s), x + (s instanceof Setting.Option ? 26 : 7), t, 9, false);
+                if (s instanceof Setting.Option) {
+                    boolean on = ((Setting.Option) s).get();
                     (on ? Skin.VALUE_BOOLEAN_TRUE : Skin.VALUE_BOOLEAN_FALSE).draw(mc, x + 10, t, 10, 10);
                 } else if (s instanceof Setting.Slider) {
                     Setting.Slider a = (Setting.Slider) s;
@@ -107,7 +107,7 @@ final class AzurePage extends Gui {
                     Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 7, t + 15, fill, 2);
                     Skin.VALUE_BOOLEAN_TRUE.draw(mc, x + 5 + fill, t + 13, 6, 6);
                 } else {
-                    String value = s instanceof Setting.Choice ? SettingsEditor.choice(((Setting.Choice) s).get())
+                    String value = s instanceof Setting.Mode ? SettingsEditor.choice(((Setting.Mode) s).get())
                             : s instanceof Setting.Text        ? ((Setting.Text) s).get()
                                                                : I18n.format("hanabi.edit");
                     Skin.VALUE_MENU.draw(mc, x + 7, t + 10, 115, 15);
@@ -155,15 +155,15 @@ final class AzurePage extends Gui {
                 if (index < 0 || index >= c.visible.size())
                     return;
                 Setting<?> s = c.visible.get(index);
-                if (s instanceof Setting.Toggle) {
-                    Setting.Toggle a = (Setting.Toggle) s;
+                if (s instanceof Setting.Option) {
+                    Setting.Option a = (Setting.Option) s;
                     a.set(!a.get());
                 } else if (s instanceof Setting.Slider) {
                     slider = (Setting.Slider) s;
                     trackStart = c.x - offset + 7;
                     move(mx);
-                } else if (s instanceof Setting.Choice) {
-                    Setting.Choice a = (Setting.Choice) s;
+                } else if (s instanceof Setting.Mode) {
+                    Setting.Mode a = (Setting.Mode) s;
                     a.set(a.choices.get((a.choices.indexOf(a.get()) + 1) % a.choices.size()));
                 } else {
                     edit.accept(c.module);

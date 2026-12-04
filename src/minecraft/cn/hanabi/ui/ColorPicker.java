@@ -52,7 +52,8 @@ final class ColorPicker implements SettingsPage {
                     10, -1, false);
         }
         int hueColor = Color.HSBtoRGB(hue, 1, 1);
-        HanabiUi.gradient(x + 16, y + 72, 156, 76, 0xffffffff, hueColor, 0xff000000, 0xff000000);
+        HanabiUi.gradient(x + 16, y + 72, 156, 76, 0xffffffff, hueColor, 0xffffffff, hueColor);
+        HanabiUi.gradient(x + 16, y + 72, 156, 76, 0, 0, 0xff000000, 0xff000000);
         for (int i = 0; i < 6; i++) {
             int a = Color.HSBtoRGB(i / 6f, 1, 1), b = Color.HSBtoRGB((i + 1) / 6f, 1, 1);
             int t = i * 76 / 6, next = (i + 1) * 76 / 6;

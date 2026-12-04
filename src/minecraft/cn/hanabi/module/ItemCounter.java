@@ -5,8 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
 
 public final class ItemCounter extends ClientModule {
-    private final Setting.Choice mode =
-            setting("items", new Setting.Choice("selection", "single", "single", "multiple"));
+    private final Setting.Mode mode =
+            setting("items", new Setting.Mode("selection", "single", "single", "multiple"));
     private final ItemSetting one =
             setting("items", new ItemSetting("item", false, "minecraft:apple"), () -> mode.get().equals("single"));
     private final ItemSetting many = setting(

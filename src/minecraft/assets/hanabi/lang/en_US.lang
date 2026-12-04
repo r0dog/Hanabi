@@ -1,10 +1,8 @@
 hanabi.modules=Modules
 hanabi.category.render=Render
-hanabi.category.interface=Interface
 hanabi.module.fps=FPS counter
 hanabi.module.animations=Menu animations
 hanabi.search=Search modules
-hanabi.empty=No matching modules
 hanabi.reset=Reset layout
 hanabi.welcome=Welcome back, %s!
 hanabi.category.combat=Combat

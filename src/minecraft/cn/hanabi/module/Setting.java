@@ -53,8 +53,8 @@ public abstract class Setting<T> {
     protected void restore(JsonPrimitive data) {}
     protected abstract JsonElement json();
 
-    public static final class Toggle extends Setting<Boolean> {
-        public Toggle(String id, boolean initial) {
+    public static final class Option extends Setting<Boolean> {
+        public Option(String id, boolean initial) {
             super(id, initial);
         }
         public void set(boolean value) {
@@ -131,9 +131,9 @@ public abstract class Setting<T> {
         }
     }
 
-    public static final class Choice extends Setting<String> {
+    public static final class Mode extends Setting<String> {
         public final List<String> choices;
-        public Choice(String id, String initial, String... choices) {
+        public Mode(String id, String initial, String... choices) {
             super(id, initial);
             this.choices = Collections.unmodifiableList(Arrays.asList(choices.clone()));
             if (!this.choices.contains(initial))

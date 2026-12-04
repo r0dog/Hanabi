@@ -1,10 +1,8 @@
 hanabi.modules=模块管理
 hanabi.category.render=渲染
-hanabi.category.interface=界面
 hanabi.module.fps=帧率显示
 hanabi.module.animations=界面动效
 hanabi.search=搜索模块
-hanabi.empty=没有匹配的模块
 hanabi.reset=重置布局
 hanabi.welcome=欢迎回来，%s！
 hanabi.category.combat=战斗

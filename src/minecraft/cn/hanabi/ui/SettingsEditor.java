@@ -10,11 +10,12 @@ final class SettingsEditor extends Gui {
     static final int W = 240, H = 280, HEADER = 40, BOTTOM = 275;
     private final Minecraft mc;
     private final ClientModule module;
+    private final boolean azure;
     private final Animation entrance = new Animation(1);
     private final Set<String> collapsed = new HashSet<>();
-    private final Map<Setting.Toggle, Animation> switches = new HashMap<>();
+    private final Map<Setting.Option, Animation> switches = new HashMap<>();
     private final List<Row> rows = new ArrayList<>();
-    private Setting.Choice dropdown;
+    private Setting.Mode dropdown;
     private Setting.Slider dragging;
     private Setting.Text editing;
     private EditField field;
@@ -25,6 +26,7 @@ final class SettingsEditor extends Gui {
     SettingsEditor(Minecraft mc, ClientModule module) {
         this.mc = mc;
         this.module = module;
+        this.azure = mc.getHanabi().config().azureGui();
         rebuild();
     }
     static String title(Setting<?> setting) {
@@ -83,7 +85,8 @@ final class SettingsEditor extends Gui {
                 + Math.round(entrance.update(0, mc.getHanabi().animations().halfLife(34), mc.getHanabi().animate())
                         * space.h);
         int opacity = (int)Math.round(mc.getHanabi().animations().sheetOpacity.get() * 2.55);
-        HanabiUi.rounded(x, y, W, H, 4, (opacity << 24) | 0x1e1e1e);
+        if (azure) AzurePage.Skin.NAVIBAR_NO.draw(mc, x, y, W, H);
+        else HanabiUi.rounded(x, y, W, H, 4, (opacity << 24) | 0x1e1e1e);
         if (page != null) {
             HanabiUi.text(mc, "‹", x + 12, y + 9, 17, -1, false);
             HanabiUi.text(mc, pageTitle, x + 30, y + 12, 13, -1, false);
@@ -124,21 +127,33 @@ final class SettingsEditor extends Gui {
             return;
         }
         HanabiUi.text(mc, title(s), x + 20, t + 8, 10, -1, false);
-        if (s instanceof Setting.Toggle) {
-            Setting.Toggle a = (Setting.Toggle) s;
+        if (s instanceof Setting.Option) {
+            Setting.Option a = (Setting.Option) s;
+            if (azure) {
+                (a.get() ? AzurePage.Skin.VALUE_BOOLEAN_TRUE : AzurePage.Skin.VALUE_BOOLEAN_FALSE).draw(mc, x+209, t+7, 12, 12);
+                return;
+            }
             Animation anim = switches.computeIfAbsent(a, k -> new Animation(a.get() ? 1 : 0));
             switchAt(x + 205, t + 7,
                     anim.update(
                             a.get() ? 1 : 0, mc.getHanabi().animations().halfLife(40), mc.getHanabi().animate()));
         } else if (s instanceof Setting.Slider) {
             Setting.Slider a = (Setting.Slider) s;
-            track(x + 130, t + 12, 90, a.fraction());
+            if (azure) {
+                int fill = Math.round(90 * a.fraction());
+                AzurePage.Skin.VALUE_BOOLEAN_FALSE.draw(mc, x+130, t+11, 90, 2);
+                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x+130, t+11, fill, 2);
+                AzurePage.Skin.VALUE_BOOLEAN_TRUE.draw(mc, x+128+fill, t+9, 6, 6);
+            } else track(x + 130, t + 12, 90, a.fraction());
             if (a == dragging || (mx >= x + 120 && mx < x + 230 && my >= t && my < t + 28))
                 HanabiUi.centered(mc, a.formatted(), x + 130 + 90 * a.fraction(), t - 3, 9, -1, false);
-        } else if (s instanceof Setting.Choice) {
-            HanabiUi.rounded(x + 130, t + 2, 90, 19, 2, 0xffdfdfdf);
-            HanabiUi.rounded(x + 131, t + 3, 88, 17, 2, 0xff1e1e1e);
-            HanabiUi.centered(mc, choice(((Setting.Choice) s).get()), x + 175, t + 6, 10, -1, false);
+        } else if (s instanceof Setting.Mode) {
+            if (azure) AzurePage.Skin.VALUE_MENU.draw(mc,x+130,t+2,90,19);
+            else {
+                HanabiUi.rounded(x + 130, t + 2, 90, 19, 2, 0xffdfdfdf);
+                HanabiUi.rounded(x + 131, t + 3, 88, 17, 2, 0xff1e1e1e);
+            }
+            HanabiUi.centered(mc, choice(((Setting.Mode) s).get()), x + 175, t + 6, 10, -1, false);
         } else if (s instanceof ColorSetting) {
             ColorSetting.Paint paint = ((ColorSetting) s).get();
             long now = System.currentTimeMillis();
@@ -205,10 +220,10 @@ final class SettingsEditor extends Gui {
                     if (r.alternative != null) {
                         dropdown.set(r.alternative);
                         dropdown = null;
-                    } else if (s instanceof Setting.Choice)
-                        dropdown = dropdown == s ? null : (Setting.Choice) s;
-                    else if (s instanceof Setting.Toggle) {
-                        Setting.Toggle a = (Setting.Toggle) s;
+                    } else if (s instanceof Setting.Mode)
+                        dropdown = dropdown == s ? null : (Setting.Mode) s;
+                    else if (s instanceof Setting.Option) {
+                        Setting.Option a = (Setting.Option) s;
                         a.set(!a.get());
                     } else if (s instanceof Setting.Slider) {
                         dragging = (Setting.Slider) s;
