@@ -15,6 +15,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.benchmark.ChunkRenderBenchmark;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark.Metric;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.RegionRenderCacheBuilder;
@@ -120,6 +121,9 @@ public class ChunkRenderDispatcher {
       boolean flag1;
       try {
          final ChunkCompileTaskGenerator chunkcompiletaskgenerator = chunkRenderer.makeCompileTaskChunk();
+         if (ChunkRenderBenchmark.rendering() != null) {
+            chunkcompiletaskgenerator.benchmarkQueuedAt = System.nanoTime();
+         }
          chunkcompiletaskgenerator.addFinishRunnable(new Runnable() {
             @Override
             public void run() {
@@ -140,6 +144,8 @@ public class ChunkRenderDispatcher {
    }
 
    public boolean updateChunkNow(RenderChunk chunkRenderer) {
+      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+      long begin = benchmark != null ? System.nanoTime() : 0L;
       chunkRenderer.getLockCompileTask().lock();
 
       boolean flag;
@@ -154,6 +160,9 @@ public class ChunkRenderDispatcher {
          flag = true;
       } finally {
          chunkRenderer.getLockCompileTask().unlock();
+         if (benchmark != null) {
+            benchmark.record(Metric.SYNC_REBUILD_NS, System.nanoTime() - begin);
+         }
       }
 
       return flag;
@@ -256,6 +265,13 @@ public class ChunkRenderDispatcher {
                renderer.reset();
             }
             renderer.setTranslation(0.0, 0.0, 0.0);
+         }
+         if (generator.benchmarkQueuedAt != 0L) {
+            ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+            if (benchmark != null) {
+               benchmark.record(Metric.REBUILD_LATENCY_NS, System.nanoTime() - generator.benchmarkQueuedAt);
+               benchmark.record(Metric.REBUILDS_UPLOADED, 1L);
+            }
          }
       } finally {
          generator.getLock().unlock();

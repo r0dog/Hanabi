@@ -3,6 +3,8 @@ package net.optifine.render;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark.Metric;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.VboRenderList;
@@ -60,9 +62,14 @@ public class VboRegion {
          this.sizeUsed += sizeNew - sizeOld;
          this.checkVboSize(range.getPositionNext());
          long positionBytes = this.toBytes(range.getPosition());
+         ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+         long begin = benchmark != null ? System.nanoTime() : 0L;
          this.bindBuffer();
          OpenGlHelper.glBufferSubData(OpenGlHelper.GL_ARRAY_BUFFER, positionBytes, data);
          this.unbindBuffer();
+         if (benchmark != null) {
+            benchmark.record(Metric.VBO_WRITE_NS, System.nanoTime() - begin);
+         }
          if (this.positionTop > this.sizeUsed * 11 / 10) {
             this.compactRanges(1);
          }
@@ -155,6 +162,8 @@ public class VboRegion {
    }
 
    private void copyVboData(int posFrom, int posTo, int size) {
+      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+      long begin = benchmark != null ? System.nanoTime() : 0L;
       long posFromBytes = this.toBytes(posFrom);
       long posToBytes = this.toBytes(posTo);
       long sizeBytes = this.toBytes(size);
@@ -164,9 +173,15 @@ public class VboRegion {
       Config.checkGlError("Copy VBO range");
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_READ_BUFFER, 0);
       OpenGlHelper.glBindBuffer(OpenGlHelper.GL_COPY_WRITE_BUFFER, 0);
+      if (benchmark != null) {
+         benchmark.record(Metric.VBO_MOVE_NS, System.nanoTime() - begin);
+         benchmark.record(Metric.VBO_MOVE_BYTES, sizeBytes);
+      }
    }
 
    private void expandVbo(int sizeMin) {
+      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+      long begin = benchmark != null ? System.nanoTime() : 0L;
       int capacityNew = this.capacity * 6 / 4;
 
       while (capacityNew < sizeMin) {
@@ -189,6 +204,10 @@ public class VboRegion {
       OpenGlHelper.glDeleteBuffers(this.glBufferId);
       this.glBufferId = glBufferIdNew;
       this.capacity = capacityNew;
+      if (benchmark != null) {
+         benchmark.record(Metric.VBO_GROW_NS, System.nanoTime() - begin);
+         benchmark.record(Metric.VBO_GROW_BYTES, capacityBytes);
+      }
    }
 
    public void bindBuffer() {

@@ -3,6 +3,8 @@ package net.minecraft.client.renderer.chunk;
 import com.google.common.collect.Lists;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark.Metric;
 import net.minecraft.client.renderer.RegionRenderCacheBuilder;
 
 public class ChunkCompileTaskGenerator
@@ -15,6 +17,7 @@ public class ChunkCompileTaskGenerator
     private CompiledChunk compiledChunk;
     private ChunkCompileTaskGenerator.Status status = ChunkCompileTaskGenerator.Status.PENDING;
     private boolean finished;
+    long benchmarkQueuedAt;
 
     public ChunkCompileTaskGenerator(RenderChunk renderChunkIn, ChunkCompileTaskGenerator.Type typeIn)
     {
@@ -75,6 +78,11 @@ public class ChunkCompileTaskGenerator
             if (this.type == ChunkCompileTaskGenerator.Type.REBUILD_CHUNK && this.status != ChunkCompileTaskGenerator.Status.DONE)
             {
                 this.renderChunk.setNeedsUpdate(true);
+                ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+                if (benchmark != null)
+                {
+                    benchmark.record(Metric.COMPILE_CANCELS, 1L);
+                }
             }
 
             this.finished = true;

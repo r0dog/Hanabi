@@ -31,6 +31,8 @@ public final class ChunkRenderBenchmark {
     private static final int INITIAL_WARMUP_FRAMES = 1800;
     private static final int WARMUP_FRAMES = 480;
     private static final int BURST_INTERVAL = 60;
+    private static final int FLIGHT_INTERVAL = 600;
+    private static final Metric[] METRICS = Metric.values();
     private static ChunkRenderBenchmark active;
 
     private final Minecraft minecraft;
@@ -39,6 +41,7 @@ public final class ChunkRenderBenchmark {
     private final int sampleFrames;
     private final int chunkUpdates;
     private final int holdFrames;
+    private final boolean flight;
     private final long startTime = System.nanoTime();
     private boolean joinedWorld;
     private int trialIndex;
@@ -53,8 +56,16 @@ public final class ChunkRenderBenchmark {
         this.sampleFrames = Integer.parseInt(System.getProperty("mcp.chunkBenchmark.frames", "1200"));
         this.chunkUpdates = Integer.parseInt(System.getProperty("mcp.chunkBenchmark.chunkUpdates", "5"));
         this.holdFrames = Integer.parseInt(System.getProperty("mcp.chunkBenchmark.holdFrames", "0"));
+        String route = System.getProperty("mcp.chunkBenchmark.route", "fixed");
+        if (!route.equals("fixed") && !route.equals("flight")) {
+            throw new IllegalArgumentException("Unknown chunk benchmark route: " + route);
+        }
+        this.flight = route.equals("flight");
         if (this.sampleFrames < BURST_INTERVAL || this.sampleFrames % BURST_INTERVAL != 0) {
             throw new IllegalArgumentException("Benchmark frame count must be a positive multiple of " + BURST_INTERVAL);
+        }
+        if (this.flight && this.sampleFrames % FLIGHT_INTERVAL != 0) {
+            throw new IllegalArgumentException("Flight benchmark frame count must be a multiple of " + FLIGHT_INTERVAL);
         }
         if (this.chunkUpdates < 1) {
             throw new IllegalArgumentException("Benchmark chunk updates must be positive");
@@ -128,6 +139,7 @@ public final class ChunkRenderBenchmark {
                 "Shaders active: " + Config.isShaders(),
                 "Chunk updates: " + this.chunkUpdates,
                 "Upload hold frames: " + this.holdFrames,
+                "Route: " + (this.flight ? "flight" : "fixed"),
                 "Seed: " + SEED,
                 "Camera: " + CAMERA,
                 "Java: " + System.getProperty("java.version")
@@ -135,16 +147,21 @@ public final class ChunkRenderBenchmark {
         }
         player.capabilities.isFlying = true;
         player.setVelocity(0.0, 0.0, 0.0);
-        player.setPositionAndRotation(CAMERA.getX() + 0.5, CAMERA.getY(), CAMERA.getZ() + 0.5, 0.0F, 24.0F);
+        double cameraX = CAMERA.getX() + 0.5;
+        if (this.flight) {
+            cameraX += 120.0 * Math.sin(Math.floorMod(this.frame, FLIGHT_INTERVAL) * (2.0 * Math.PI / FLIGHT_INTERVAL));
+        }
+        player.setPositionAndRotation(cameraX, CAMERA.getY(), CAMERA.getZ() + 0.5, 0.0F, 24.0F);
         player.lastTickPosX = player.posX;
         player.lastTickPosY = player.posY;
         player.lastTickPosZ = player.posZ;
         this.minecraft.gameSettings.ofChunkUploadBudget = this.trials.get(this.trialIndex).mode.equals("on");
 
         if (this.frame % BURST_INTERVAL == 0) {
+            int x = (int)Math.floor(cameraX);
             this.minecraft.renderGlobal.markBlockRangeForRenderUpdate(
-                CAMERA.getX() - 96, 32, CAMERA.getZ() + 16,
-                CAMERA.getX() + 96, 111, CAMERA.getZ() + 143
+                x - 96, 32, CAMERA.getZ() + 16,
+                x + 96, 111, CAMERA.getZ() + 143
             );
         }
 
@@ -154,11 +171,20 @@ public final class ChunkRenderBenchmark {
     }
 
     public static ChunkRenderBenchmark rendering() {
-        return active != null && active.frameInWorld ? active : null;
+        return active != null && active.minecraft.isCallingFromMinecraftThread() && active.frameInWorld ? active : null;
     }
 
     public boolean isSampling() {
         return this.sampling;
+    }
+
+    public static ChunkRenderBenchmark sampling() {
+        ChunkRenderBenchmark benchmark = rendering();
+        return benchmark != null && benchmark.sampling ? benchmark : null;
+    }
+
+    public void record(Metric metric, long value) {
+        this.trials.get(this.trialIndex).metrics[metric.ordinal()][this.frame] += value;
     }
 
     public boolean holdsUploads() {
@@ -225,6 +251,9 @@ public final class ChunkRenderBenchmark {
             summary.write("trial,budget,frame_p50_ms,frame_p95_ms,frame_p99_ms,frames_above_16_67_ms,upload_p95_ms,upload_p99_ms,upload_max_ms,uploads,pending_p95,pending_max");
             summary.newLine();
             frames.write("trial,budget,frame,since_burst,frame_ns,upload_ns,uploads,pending_before,pending_after");
+            for (Metric metric : METRICS) {
+                frames.write("," + metric.name().toLowerCase(Locale.ROOT));
+            }
             frames.newLine();
             for (int i = 0; i < this.trials.size(); i++) {
                 Trial trial = this.trials.get(i);
@@ -233,10 +262,27 @@ public final class ChunkRenderBenchmark {
                 for (int f = 0; f < this.sampleFrames; f++) {
                     frames.write((i + 1) + "," + trial.mode + "," + f + "," + (f % BURST_INTERVAL) + "," + trial.frameTimes[f]
                         + "," + trial.uploadTimes[f] + "," + trial.uploadJobs[f] + "," + trial.pendingBefore[f] + "," + trial.pendingAfter[f]);
+                    for (long[] values : trial.metrics) {
+                        frames.write("," + values[f]);
+                    }
                     frames.newLine();
                 }
             }
         }
+    }
+
+    public enum Metric {
+        SCHEDULE_NS,
+        SYNC_REBUILD_NS,
+        COMPILE_CANCELS,
+        REBUILD_LATENCY_NS,
+        REBUILDS_UPLOADED,
+        LAYER_LIST_NS,
+        VBO_WRITE_NS,
+        VBO_MOVE_NS,
+        VBO_MOVE_BYTES,
+        VBO_GROW_NS,
+        VBO_GROW_BYTES
     }
 
     private static final class Trial {
@@ -246,6 +292,7 @@ public final class ChunkRenderBenchmark {
         private final long[] uploadJobs;
         private final long[] pendingBefore;
         private final long[] pendingAfter;
+        private final long[][] metrics;
 
         private Trial(String mode, int samples) {
             this.mode = mode;
@@ -254,6 +301,7 @@ public final class ChunkRenderBenchmark {
             this.uploadJobs = new long[samples];
             this.pendingBefore = new long[samples];
             this.pendingAfter = new long[samples];
+            this.metrics = new long[METRICS.length][samples];
         }
 
         private String summary(int number) {

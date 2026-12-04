@@ -28,6 +28,8 @@ import net.minecraft.block.Block.EnumOffsetType;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark;
+import net.minecraft.client.benchmark.ChunkRenderBenchmark.Metric;
 import net.minecraft.client.audio.ISound;
 import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.multiplayer.ChunkProviderClient;
@@ -1008,6 +1010,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          Shaders.mcProfilerEndSection();
       } else {
          this.mc.mcProfiler.endStartSection("rebuildNear");
+         ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+         long scheduleStart = benchmark != null ? System.nanoTime() : 0L;
          this.renderDispatcher.clearChunkUpdates();
          Set<RenderChunk> set = this.chunksToUpdate;
          this.chunksToUpdate = Sets.newLinkedHashSet();
@@ -1037,6 +1041,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
          Lagometer.timerChunkUpdate.end();
          this.chunksToUpdate.addAll(set);
+         if (benchmark != null) {
+            benchmark.record(Metric.SCHEDULE_NS, System.nanoTime() - scheduleStart);
+         }
          this.mc.mcProfiler.endSection();
       }
    }
@@ -1163,6 +1170,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       }
 
       this.mc.mcProfiler.startSection("filterempty");
+      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+      long layerStart = benchmark != null ? System.nanoTime() : 0L;
       int l = 0;
       boolean flag = blockLayerIn == EnumWorldBlockLayer.TRANSLUCENT;
       int i1 = flag ? this.renderInfos.size() - 1 : 0;
@@ -1175,6 +1184,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
             l++;
             this.renderContainer.addRenderChunk(renderchunk, blockLayerIn);
          }
+      }
+      if (benchmark != null) {
+         benchmark.record(Metric.LAYER_LIST_NS, System.nanoTime() - layerStart);
       }
 
       if (l == 0) {
