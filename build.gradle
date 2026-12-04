@@ -24,6 +24,7 @@ def nativeFiles = [:]
 
 minecraft.libraries.findAll { library ->
     !library.name.startsWith('org.lwjgl.lwjgl:') &&
+        !library.name.startsWith('com.ibm.icu:icu4j-core-mojang:') &&
         !library.name.startsWith('net.java.jinput:') &&
         !library.name.startsWith('com.paulscode:librarylwjglopenal:') &&
         !library.name.startsWith('com.mojang:realms:')
@@ -147,6 +148,9 @@ configurations {
 }
 
 dependencies {
+    // The stripped 1.8.9 ICU jar omits the word and grapheme break data.
+    implementation 'com.ibm.icu:icu4j:76.1'
+    testImplementation 'junit:junit:4.13.2'
     implementation files(libraryFiles.keySet()).builtBy(prepareClientLibraries)
     def lwjglVersion = '3.4.3'
     def lwjglNatives = "natives-${os == 'osx' ? 'macos' : os}"
@@ -156,7 +160,7 @@ dependencies {
     } else if (os == 'windows' && arch == '32') {
         lwjglNatives += '-x86'
     }
-    ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl', 'lwjgl-openal'].each { module ->
+    ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl', 'lwjgl-openal', 'lwjgl-harfbuzz'].each { module ->
         implementation "org.lwjgl:${module}:${lwjglVersion}"
         runtimeOnly "org.lwjgl:${module}:${lwjglVersion}:${lwjglNatives}"
     }
@@ -184,6 +188,9 @@ def jbrJava = new File(jbrHome, os == 'windows' ? 'bin/java.exe' : 'bin/java')
 
 def configureClient = { JavaExec task, boolean hotReload = false ->
     task.group = 'application'
+    if (os == 'osx') {
+        task.jvmArgs '-XstartOnFirstThread'
+    }
     task.dependsOn prepareClientAssets, prepareClientNatives, prepareLogging
     task.classpath = sourceSets.main.runtimeClasspath
     task.mainClass = 'Start'

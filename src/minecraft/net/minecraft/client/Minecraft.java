@@ -38,6 +38,7 @@ import net.minecraft.client.audio.MusicTicker;
 import net.minecraft.client.audio.SoundHandler;
 import net.minecraft.client.benchmark.ChunkRenderBenchmark;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.font.harfbuzz.HarfBuzzFontRenderer;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiControls;
@@ -236,6 +237,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     /** The font renderer used for displaying and measuring text */
     public FontRenderer fontRendererObj;
     public FontRenderer standardGalacticFontRenderer;
+    private final HarfBuzzFontRenderer harfBuzzFontRenderer = new HarfBuzzFontRenderer(this);
 
     /** The GuiScreen that's being displayed at the moment. */
     public GuiScreen currentScreen;
@@ -505,6 +507,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.standardGalacticFontRenderer = new FontRenderer(this.gameSettings, new ResourceLocation("textures/font/ascii_sga.png"), this.renderEngine, false);
         this.mcResourceManager.registerReloadListener(this.fontRendererObj);
         this.mcResourceManager.registerReloadListener(this.standardGalacticFontRenderer);
+        this.mcResourceManager.registerReloadListener(this.harfBuzzFontRenderer);
         this.mcResourceManager.registerReloadListener(new GrassColorReloadListener());
         this.mcResourceManager.registerReloadListener(new FoliageColorReloadListener());
         AchievementList.openInventory.setStatStringFormatter(new IStatStringFormat()
@@ -981,7 +984,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
         finally
         {
-            GameWindow.destroy();
+            try {
+                this.harfBuzzFontRenderer.close();
+            } finally {
+                GameWindow.destroy();
+            }
 
             if (!this.hasCrashed)
             {
@@ -2948,6 +2955,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     public ResourcePackRepository getResourcePackRepository()
     {
         return this.mcResourcePackRepository;
+    }
+
+    public HarfBuzzFontRenderer getHarfBuzzFontRenderer()
+    {
+        return this.harfBuzzFontRenderer;
     }
 
     public LanguageManager getLanguageManager()

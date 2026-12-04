@@ -4,6 +4,8 @@
 
 ## 构建和运行
 
+Windows 和 Linux 客户端要求 OpenGL 3.3 或更高版本的兼容模式（Compatibility Profile）。macOS 启动分支请求 OpenGL 2.1，独立矢量字体在该平台使用 CPU 栅格化。macOS 实机验收仍待完成。
+
 从项目根目录打开 PowerShell。游戏数据默认放在 `jars`，可用 `-PgameDir=路径` 指向另一份测试目录。在 IntelliJ IDEA 中直接打开项目根目录并导入 Gradle 模型。
 
 | 用途 | 命令 |
@@ -38,3 +40,5 @@
 详细的 OptiFine 集成行为记录在 [OptiFine-1.8.9.md](docs/OptiFine-1.8.9.md)。
 
 字体批处理、光影回退和性能对比用法见 [渲染性能](docs/render-performance.md)。
+
+游戏界面默认使用原版字体。自定义界面可通过 `Minecraft.getHarfBuzzFontRenderer()` 同时绘制矢量文字。调用示例与资源包配置见 [HarfBuzz 字体系统](docs/harfbuzz-fonts.md)。
