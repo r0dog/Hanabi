@@ -68,6 +68,13 @@ public class GuiAchievement extends Gui
         GlStateManager.translate(0.0F, 0.0F, -2000.0F);
     }
 
+    public boolean occupiesTopRight()
+    {
+        long elapsed = Minecraft.getSystemTime() - this.notificationTime;
+        return this.theAchievement != null && this.notificationTime != 0L && elapsed >= 0L
+                && (this.permanentNotification || elapsed <= 3000L);
+    }
+
     public void updateAchievementWindow()
     {
         if (this.theAchievement != null && this.notificationTime != 0L && Minecraft.getMinecraft().thePlayer != null)

@@ -71,6 +71,25 @@ public class ClientModule {
         return settingsView;
     }
 
+    private Setting.Mode detailChoice;
+
+    void registerHudDetail() {
+        if (detailChoice != null || this instanceof ClickGuiModule) return;
+        List<String> choices = new ArrayList<>();
+        choices.add("none");
+        for (Setting<?> s : settings) {
+            if (!(s instanceof ModuleSelection)) choices.add(s.id);
+        }
+        detailChoice = setting("module_list", new Setting.Mode("hud_detail", "none", choices.toArray(new String[0])));
+    }
+
+    public final Setting<?> hudDetail() {
+        if (detailChoice == null || "none".equals(detailChoice.get())) return null;
+        for (Setting<?> s : settings)
+            if (s.id.equals(detailChoice.get())) return s.visible() ? s : null;
+        return null;
+    }
+
     final void setEnabled(boolean next) {
         if (enabled == next)
             return;

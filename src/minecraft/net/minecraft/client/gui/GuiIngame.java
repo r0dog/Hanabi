@@ -178,8 +178,6 @@ public class GuiIngame extends Gui {
 
       if (this.mc.gameSettings.showDebugInfo) {
          this.overlayDebug.renderDebugInfo(scaledresolution);
-      } else {
-         this.mc.getHanabi().modules().renderHud(this.mc);
       }
 
       if (this.recordPlayingUpFor > 0) {
@@ -256,8 +254,15 @@ public class GuiIngame extends Gui {
       }
 
       ScoreObjective scoreobjective1 = scoreobjective != null ? scoreobjective : scoreboard.getObjectiveInDisplaySlot(1);
-      if (scoreobjective1 != null) {
-         this.renderScoreboard(scoreobjective1, scaledresolution);
+      java.awt.Rectangle sidebar = scoreobjective1 == null ? null : this.renderScoreboard(scoreobjective1, scaledresolution);
+      if (!this.mc.gameSettings.showDebugInfo) {
+         int rightLimit = sidebar == null ? j - 3 : Math.min(j - 3, sidebar.y - 3);
+         int top = this.mc.guiAchievement.occupiesTopRight() ? 36 : this.mc.isDemo() ? 16 : 0;
+         float noticeBottom = this.mc.getHanabi().notifications.draw(this.mc, scaledresolution, top, rightLimit);
+         this.mc.getHanabi().hud.draw(this.mc, scaledresolution, noticeBottom, rightLimit, sidebar);
+         this.mc.getHanabi().modules().renderHud(this.mc);
+         if (!(this.mc.currentScreen instanceof cn.hanabi.ui.ClickGui))
+            this.mc.getHanabi().notifications.drawFeedback(this.mc, i, j);
       }
 
       GlStateManager.enableBlend();
@@ -434,7 +439,7 @@ public class GuiIngame extends Gui {
       this.streamIndicator.render(scaledRes.getScaledWidth() - 10, 10);
    }
 
-   private void renderScoreboard(ScoreObjective objective, ScaledResolution scaledRes) {
+   private java.awt.Rectangle renderScoreboard(ScoreObjective objective, ScaledResolution scaledRes) {
       Scoreboard scoreboard = objective.getScoreboard();
       Collection<Score> collection = scoreboard.getSortedScores(objective);
       List<Score> list = Lists.newArrayList(Iterables.filter(collection, new Predicate<Score>() {
@@ -479,6 +484,8 @@ public class GuiIngame extends Gui {
             this.getFontRenderer().drawString(s3, l1 + i / 2 - this.getFontRenderer().getStringWidth(s3) / 2, k - this.getFontRenderer().FONT_HEIGHT, 553648127);
          }
       }
+      int top = j1 - i1 - this.getFontRenderer().FONT_HEIGHT - 1;
+      return collection.isEmpty() ? null : new java.awt.Rectangle(l1 - 2, top, i + 4, j1 - top);
    }
 
    private void renderPlayerStats(ScaledResolution scaledRes) {

@@ -139,6 +139,9 @@ public abstract class Setting<T> {
 
     public static final class Mode extends Setting<String> {
         public final List<String> choices;
+        public String choiceKey(String choice) {
+            return ("hud_detail".equals(id) && !"none".equals(choice) ? "hanabi.setting." : "hanabi.value.") + choice;
+        }
         public Mode(String id, String initial, String... choices) {
             super(id, initial);
             this.choices = Collections.unmodifiableList(Arrays.asList(choices.clone()));

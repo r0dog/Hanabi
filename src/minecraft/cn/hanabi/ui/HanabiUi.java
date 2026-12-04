@@ -88,6 +88,20 @@ final class HanabiUi {
         return font.isAvailable() ? font.getStringWidth(text, size) : mc.fontRendererObj.getStringWidth(text);
     }
 
+    static String fit(Minecraft mc, String text, float size, float maxWidth) {
+        if (width(mc, text, size) <= maxWidth) return text;
+        float room = maxWidth - width(mc, "…", size);
+        if (room <= 0) return "";
+        HarfBuzzFontRenderer font = mc.getHarfBuzzFontRenderer();
+        String prefix = font.isAvailable() ? font.trimToWidth(text, room, size, false)
+                : mc.fontRendererObj.trimStringToWidth(text, (int) room);
+        return prefix + "…";
+    }
+
+    static int alpha(int argb, float opacity) {
+        return (argb & 0xffffff) | (Math.round((argb >>> 24) * opacity) << 24);
+    }
+
     static void text(Minecraft mc, String text, float x, float y, float size, int color, boolean shadow) {
         HarfBuzzFontRenderer font = mc.getHarfBuzzFontRenderer();
         if (font.isAvailable())

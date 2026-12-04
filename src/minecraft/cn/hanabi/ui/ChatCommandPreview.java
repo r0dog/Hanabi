@@ -1,17 +1,19 @@
 package cn.hanabi.ui;
 
 import cn.hanabi.command.ClientCommands;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiTextField;
+import net.minecraft.client.resources.I18n;
 
-/** Local suggestions for the token under the caret. Navigation never changes the draft. */
+/** Plain chat input with local or server completions for the token under the caret. */
 public final class ChatCommandPreview {
-    private static final int LEFT = 8, PAD = 4, ROW = 15, INPUT = 21, MAX_ROWS = 4;
-    private static final int INK = 0xfff0f5f4, MUTED = 0xffa4b6b3, MINT = 0xffa2e7d4;
+    private static final int LEFT = 6, TEXT = LEFT + 10, ROW = 12, INPUT = 16, MAX_ROWS = 4;
+    private static final int INK = 0xfff0f5f4, MUTED = 0xffd1d9d7, MINT = 0xffabf4dd;
     private final ClientCommands commands;
     private final GuiTextField field;
     private final Minecraft mc;
@@ -89,7 +91,7 @@ public final class ChatCommandPreview {
 
     public boolean key(int key, boolean shift) {
         refresh();
-        if (!local) return false;
+        if (!local && candidates.isEmpty()) return false;
         if (key == 15) {
             hidden = false;
             if (!candidates.isEmpty()) {
@@ -112,88 +114,95 @@ public final class ChatCommandPreview {
         return false;
     }
 
-    private String layout(int screenWidth) {
+    /** Keep the server's replacement separate from local command parsing. */
+    public void serverSuggestions(List<String> words) {
         refresh();
-        int screenHeight = field.yPosition + 12;
-        int besideHotbar = screenWidth / 2 - 91 - LEFT * 2;
-        boolean fitsBeside = besideHotbar >= 168;
-        width = Math.min(screenWidth - LEFT * 2, fitsBeside ? Math.min(204, besideHotbar) : 178);
-        bottom = screenHeight - (fitsBeside ? 8 : 45);
-        String usage = hidden ? "" : hint;
-        int listHeight = rows() != 0 ? rows() * ROW + PAD * 2 : usage.isEmpty() ? 0 : ROW + PAD;
-        top = bottom - INPUT - listHeight;
-        return usage;
+        if (local || selection != cursor) return;
+        start = field.func_146197_a(-1, cursor, false);
+        end = cursor;
+        while (end < draft.length() && !Character.isWhitespace(draft.charAt(end))) end++;
+        candidates = new ArrayList<>(words);
+        candidates.removeIf(word -> draft.length() - (end - start) + word.length() > field.getMaxStringLength());
+        first = selected = 0;
+        hidden = cycle = false;
+        if (candidates.size() == 1) {
+            accept(false);
+            candidates = Collections.emptyList();
+        }
+    }
+
+    private void layout(int screenWidth) {
+        refresh();
+        width = Math.max(20, Math.min(screenWidth - LEFT * 2,
+                Math.max(210, mc.ingameGUI.getChatGUI().getChatWidth())));
+        bottom = field.yPosition + 12 - 43;
+        int hintRows = !hidden && !hint.isEmpty() ? 1 : 0;
+        top = bottom - INPUT - (rows() + hintRows) * ROW;
+    }
+
+    public int historyBottomInset(int screenWidth) {
+        layout(screenWidth);
+        return field.yPosition + 12 - top + 3;
     }
 
     private boolean contains(int x, int y) {
-        return local && x >= LEFT && x < LEFT + width && y >= top && y < bottom;
+        return x >= LEFT && x < LEFT + width && y >= top && y < bottom;
     }
 
     public boolean click(int x, int y, int screenWidth) {
         layout(screenWidth);
         if (!contains(x, y)) return false;
         if (y >= bottom - INPUT) {
-            if (rows() > 0 && x >= LEFT + width - 30) accept(false);
-            else edit.clickText(x, LEFT + 23);
-            return true;
-        }
-        int row = (y - top - PAD) / ROW;
-        if (y >= top + PAD && row < rows()) {
-            selected = first + row;
-            accept(false);
+            edit.clickText(x, TEXT);
+        } else {
+            int row = (y - top) / ROW;
+            if (row < rows()) {
+                selected = first + row;
+                accept(false);
+            }
         }
         return true;
     }
 
     public boolean scroll(int x, int y, int screenWidth, int direction) {
         layout(screenWidth);
-        if (rows() == 0 || !contains(x, y)) return false;
+        if (rows() == 0 || !contains(x, y) || y >= bottom - INPUT) return false;
         move(direction);
         cycle = false;
         return true;
     }
 
-    /** Returns whether the pane covers a chat component under the mouse. */
     public boolean draw(int screenWidth, int mouseX, int mouseY) {
-        String usage = layout(screenWidth);
-        if (!local) return false;
+        layout(screenWidth);
         if (space == null) space = new GuiSpace(mc, screenWidth, field.yPosition + 12, 1f);
         ControlStyle style = ControlStyle.of(mc);
-        int right = LEFT + width, inputY = bottom - INPUT;
-        UiShape.box(LEFT - .5f, top + 1.5f, width + 1, bottom - top, 7, 0x30070d10, 0, 0);
-        UiShape.box(LEFT, top, width, bottom - top, 7, 0xf31a2226, 0x84718182, .65f);
+        int inputY = bottom - INPUT;
+        float opacity = mc.getHanabi().chat.inputOpacity.get().floatValue() / 100f;
+        if (top < inputY)
+            HanabiUi.rounded(LEFT - 3, top - 1, width + 5, inputY - top + 1, 3, HanabiUi.alpha(0xff151920, opacity));
+        HanabiUi.rounded(LEFT - 3, inputY, width + 5, INPUT + 1, 3, HanabiUi.alpha(0xff10141a, opacity));
         for (int i = 0; i < rows(); i++) {
-            int index = first + i, y = top + PAD + i * ROW;
+            int index = first + i, y = top + i * ROW;
             boolean active = index == selected;
-            if (active || (contains(mouseX, mouseY) && mouseY >= y && mouseY < y + ROW))
-                UiShape.box(LEFT + PAD, y, width - PAD * 2, ROW - 1, 4,
-                        active ? 0xff324643 : 0xff283337, 0, 0);
+            boolean hover = contains(mouseX, mouseY) && mouseY >= y && mouseY < y + ROW;
             String word = candidates.get(index);
-            String detail = details.computeIfAbsent(word, candidate -> commands.suggestionDetail(context, candidate));
-            int labelX = LEFT + 10;
-            int detailX = LEFT + Math.max(65, Math.min(width / 2, (int)style.width(mc, word, 9.5f) + 20));
-            style.fittedLabel(mc, word, labelX, y + 7, 9.5f, (detail.isEmpty() ? right - 8 : detailX - 5) - labelX,
-                    active ? MINT : INK);
-            if (!detail.isEmpty()) {
-                style.fittedLabel(mc, detail, detailX, y + 7, 8.5f, right - detailX - 9, MUTED);
+            float center = y + ROW / 2f;
+            if (active || hover) HanabiUi.rounded(LEFT - 2, y, width + 3, ROW, 2,
+                    HanabiUi.alpha(active ? 0x586db59e : 0x3affffff, opacity));
+            if (active) style.label(mc, "›", LEFT, center, 10, MINT, false, true);
+            style.fittedLabel(mc, word, TEXT, center, 9.5f, width - 12, active || hover ? MINT : INK, true);
+            if (active && local) {
+                String detail = details.computeIfAbsent(word, candidate -> commands.suggestionDetail(context, candidate));
+                int x = TEXT + (int)Math.ceil(style.width(mc, word, 9.5f)) + 9;
+                if (!detail.isEmpty() && x + 24 < LEFT + width)
+                    style.fittedLabel(mc, detail, x, center, 8.5f, LEFT + width - x, MUTED, true);
             }
         }
-        if (rows() > 0 && candidates.size() > rows()) {
-            float track = rows() * ROW - 4, thumb = Math.max(7, track * rows() / candidates.size());
-            float y = top + PAD + 2 + (track - thumb) * first / (candidates.size() - rows());
-            UiShape.box(right - 3, y, 1.5f, thumb, .75f, 0x99afc2bc, 0, 0);
-        }
-        if (!usage.isEmpty()) {
-            style.fittedLabel(mc, usage, LEFT + 12, (top + inputY) * .5f, 9, width - 24, MUTED);
-        }
-        if (top < inputY) UiShape.box(LEFT + 9, inputY, width - 18, .6f, 0, 0x555e716e, 0, 0);
-        UiIcon.CHEVRON.draw(mc, LEFT + 8, inputY + 6.5f, 8, MINT);
-        boolean showTab = rows() > 0;
-        edit.drawText(space, LEFT + 23, inputY, width - 23 - (showTab ? 34 : 10), INPUT, "", suffix());
-        if (showTab) {
-            UiShape.box(right - 29, inputY + 4.5f, 22, 12, 3, 0xff283235, 0x99647071, .6f);
-            style.label(mc, "Tab", right - 18, inputY + 10.5f, 8, MUTED, true);
-        }
+        if (!hidden && !hint.isEmpty())
+            style.fittedLabel(mc, hint, TEXT, top + ROW / 2f, 9, width - 12, MUTED, true);
+        style.label(mc, "›", LEFT, inputY + INPUT / 2f, 11, MINT, false, true);
+        edit.drawText(space, TEXT, inputY, width - 12, INPUT,
+                field.getText().isEmpty() ? I18n.format("hanabi.chat.placeholder") : "", suffix(), true);
         return contains(mouseX, mouseY);
     }
 }

@@ -4,10 +4,14 @@ import cn.hanabi.knife.KnifeSkins;
 import cn.hanabi.command.ClientCommands;
 import cn.hanabi.config.ConfigManager;
 import cn.hanabi.module.FpsDisplay;
+import cn.hanabi.module.ChatSettings;
+import cn.hanabi.module.TextShadows;
 import cn.hanabi.module.ClickGuiModule;
 import cn.hanabi.module.ItemCounter;
 import cn.hanabi.module.MenuAnimations;
 import cn.hanabi.module.ModuleManager;
+import cn.hanabi.ui.HudOverlay;
+import cn.hanabi.ui.Notifications;
 import java.nio.file.Path;
 
 public final class Hanabi {
@@ -21,6 +25,11 @@ public final class Hanabi {
     private final ClientCommands commands;
     private final MenuAnimations animations = new MenuAnimations();
     private final ClickGuiModule clickGui = new ClickGuiModule();
+    public final HudOverlay hud = new HudOverlay();
+    public final Notifications notifications = new Notifications();
+    public final FpsDisplay fps = new FpsDisplay();
+    public final ChatSettings chat = new ChatSettings();
+    public final TextShadows shadows = new TextShadows();
 
     public Hanabi(Path gameDir) {
         this(gameDir, java.util.Collections.emptyList());
@@ -29,12 +38,16 @@ public final class Hanabi {
     public Hanabi(Path gameDir, java.util.List<String> externalKnives) {
         config = new ConfigManager(gameDir.resolve(NAME).resolve("config.json"));
         knives = new KnifeSkins(config, externalKnives);
-        modules = new ModuleManager(config);
+        modules = new ModuleManager(config, notifications::moduleChanged);
         commands = new ClientCommands(modules, config);
-        modules.register(new FpsDisplay());
+        modules.register(fps);
         modules.register(new ItemCounter());
         modules.register(animations);
         modules.register(clickGui);
+        modules.register(hud);
+        modules.register(notifications);
+        modules.register(chat);
+        modules.register(shadows);
         config.save();
     }
 

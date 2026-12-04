@@ -30,6 +30,8 @@ public class GuiChat extends GuiScreen
     private int sentHistoryCursor = -1;
     private boolean playerNamesFound;
     private boolean waitingOnAutocomplete;
+    private String requestedDraft;
+    private int requestedCursor;
     private int autocompleteIndex;
     private List<String> foundPlayerNames = Lists.<String>newArrayList();
 
@@ -98,10 +100,9 @@ public class GuiChat extends GuiScreen
     protected void keyTyped(char typedChar, int keyCode) throws IOException
     {
         this.waitingOnAutocomplete = false;
-        if (this.preview.local())
-        {
+        if ((styledChat() || keyCode == 15 && this.preview.local()) && this.preview.key(keyCode, isShiftKeyDown())) {
             this.playerNamesFound = false;
-            if (this.preview.key(keyCode, isShiftKeyDown())) return;
+            return;
         }
 
         if (keyCode == 15)
@@ -177,7 +178,7 @@ public class GuiChat extends GuiScreen
         {
             int mx = Mouse.getEventX() * this.width / this.mc.displayWidth;
             int my = this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1;
-            if (preview.scroll(mx, my, this.width, -Integer.signum(i))) return;
+            if (styledChat() && preview.scroll(mx, my, this.width, -Integer.signum(i))) return;
             if (i > 1)
             {
                 i = 1;
@@ -204,7 +205,7 @@ public class GuiChat extends GuiScreen
     {
         if (mouseButton == 0)
         {
-            if (preview.click(mouseX, mouseY, this.width)) return;
+            if (styledChat() && preview.click(mouseX, mouseY, this.width)) return;
             IChatComponent ichatcomponent = this.mc.ingameGUI.getChatGUI().getChatComponent(Mouse.getX(), Mouse.getY());
 
             if (this.handleComponentClick(ichatcomponent))
@@ -213,7 +214,7 @@ public class GuiChat extends GuiScreen
             }
         }
 
-        if (!preview.local()) this.inputField.mouseClicked(mouseX, mouseY, mouseButton);
+        if (!styledChat()) this.inputField.mouseClicked(mouseX, mouseY, mouseButton);
         super.mouseClicked(mouseX, mouseY, mouseButton);
     }
 
@@ -299,6 +300,8 @@ public class GuiChat extends GuiScreen
             }
 
             this.mc.thePlayer.sendQueue.addToSendQueue(new C14PacketTabComplete(p_146405_1_, blockpos));
+            this.requestedDraft = this.inputField.getText();
+            this.requestedCursor = this.inputField.getCursorPosition();
             this.waitingOnAutocomplete = true;
         }
     }
@@ -338,13 +341,13 @@ public class GuiChat extends GuiScreen
      */
     public void drawScreen(int mouseX, int mouseY, float partialTicks)
     {
-        boolean local = this.preview.local();
-        if (!local) {
+        boolean styled = styledChat();
+        if (!styled) {
             drawRect(2, this.height - 14, this.width - 2, this.height - 2, Integer.MIN_VALUE);
             this.inputField.drawTextBox();
         }
         super.drawScreen(mouseX, mouseY, partialTicks);
-        if (local && this.preview.draw(this.width, mouseX, mouseY)) return;
+        if (styled && this.preview.draw(this.width, mouseX, mouseY)) return;
         IChatComponent ichatcomponent = this.mc.ingameGUI.getChatGUI().getChatComponent(Mouse.getX(), Mouse.getY());
 
         if (ichatcomponent != null && ichatcomponent.getChatStyle().getChatHoverEvent() != null)
@@ -354,10 +357,20 @@ public class GuiChat extends GuiScreen
 
     }
 
+    private boolean styledChat() {
+        return this.mc.getHanabi().chat.isEnabled();
+    }
+
+    int historyBottomInset() {
+        return this.preview == null ? 43 : this.preview.historyBottomInset(this.width);
+    }
+
     public void onAutocompleteResponse(String[] p_146406_1_)
     {
-        if (this.waitingOnAutocomplete && !this.preview.local())
+        if (this.waitingOnAutocomplete && !this.preview.local() && this.inputField.getText().equals(this.requestedDraft)
+                && this.inputField.getCursorPosition() == this.requestedCursor)
         {
+            this.waitingOnAutocomplete = false;
             this.playerNamesFound = false;
             this.foundPlayerNames.clear();
 
@@ -369,6 +382,10 @@ public class GuiChat extends GuiScreen
                 }
             }
 
+            if (styledChat()) {
+                this.preview.serverSuggestions(this.foundPlayerNames);
+                return;
+            }
             String s1 = this.inputField.getText().substring(this.inputField.func_146197_a(-1, this.inputField.getCursorPosition(), false));
             String s2 = StringUtils.getCommonPrefix(p_146406_1_);
 

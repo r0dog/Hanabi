@@ -39,8 +39,13 @@ final class SettingsEditor {
     }
 
     static String title(Setting<?> setting) { return I18n.format("hanabi.setting." + setting.id); }
+    static String choice(Setting.Mode setting, String id) {
+        return choiceLabel(setting.choiceKey(id), id);
+    }
     static String choice(String id) {
-        String key = "hanabi.value." + id;
+        return choiceLabel("hanabi.value." + id, id);
+    }
+    private static String choiceLabel(String key, String id) {
         return I18n.getLocaleProperties().containsKey(key) ? I18n.format(key) : id;
     }
 
@@ -143,7 +148,7 @@ final class SettingsEditor {
         }
         if (row.alternative != null) {
             style.field(mc, 130, 0, 90, 17, hot, 0);
-            style.label(mc, choice(row.alternative), 138, 8.5f, 10, -1, false);
+            style.label(mc, choice((Setting.Mode)s, row.alternative), 138, 8.5f, 10, -1, false);
             return;
         }
         if (s == module.keybind) {
@@ -160,11 +165,12 @@ final class SettingsEditor {
             if (hot > .015f || dragging == a)
                 style.label(mc, a.formatted(), 130 + 90*fraction, 5, 8,
                         (Math.round(255 * (dragging == a ? 1 : hot)) << 24) | 0xffffff, true);
-        } else if (s instanceof Setting.Mode || s instanceof ItemSetting) {
+        } else if (s instanceof Setting.Mode || s instanceof ItemSetting || s instanceof ModuleSelection) {
             boolean mode = s instanceof Setting.Mode;
             float opened = row.value.toward(mc, dropdown == s ? 1 : 0, 36);
             style.field(mc, 130, 2, 90, 20, hot, opened);
-            String label = mode ? choice(((Setting.Mode)s).get()) : I18n.format("hanabi.pick", ((ItemSetting)s).get().size());
+            String label = mode ? choice((Setting.Mode)s, ((Setting.Mode)s).get()) :
+                    I18n.format("hanabi.pick", ((Set<?>)s.get()).size());
             if (!mode) UiIcon.PACKAGE.draw(mc, 135, 6, 11, style.accent);
             style.fittedLabel(mc, label, mode ? 138 : 151, 12, 10, mode ? 64 : 51, -1);
             style.chevron(211, 12, mode ? 90 + 180*opened : 0);
@@ -211,7 +217,7 @@ final class SettingsEditor {
                 } else if (r.field != null) {
                     editing = r;
                     r.field.click(dx, 130);
-                } else if (s instanceof ColorSetting || s instanceof ItemSetting) {
+                } else if (s instanceof ColorSetting || s instanceof ItemSetting || s instanceof ModuleSelection) {
                     transitionPage();
                     openPage(s);
                 }
@@ -223,6 +229,7 @@ final class SettingsEditor {
     void openPage(Setting<?> s) {
         if (s instanceof ColorSetting) page = new ColorPicker(mc, (ColorSetting)s, this::transitionPage);
         else if (s instanceof ItemSetting) page = new ItemPicker(mc, (ItemSetting)s, this::transitionPage);
+        else if (s instanceof ModuleSelection) page = new ModulePicker(mc, (ModuleSelection)s, 9);
         else return;
         pageTitle = title(s);
     }

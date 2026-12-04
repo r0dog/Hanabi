@@ -13,11 +13,19 @@ public class ChatLine
      */
     private final int chatLineID;
 
-    public ChatLine(int p_i45000_1_, IChatComponent p_i45000_2_, int p_i45000_3_)
+    final long receivedAtNanos;
+
+    public ChatLine(int counter, IChatComponent text, int id)
     {
-        this.lineString = p_i45000_2_;
-        this.updateCounterCreated = p_i45000_1_;
-        this.chatLineID = p_i45000_3_;
+        this(counter, text, id, 0L);
+    }
+
+    ChatLine(int counter, IChatComponent text, int id, long receivedAtNanos)
+    {
+        this.lineString = text;
+        this.updateCounterCreated = counter;
+        this.chatLineID = id;
+        this.receivedAtNanos = receivedAtNanos;
     }
 
     public IChatComponent getChatComponent()

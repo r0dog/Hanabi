@@ -1,0 +1,52 @@
+package cn.hanabi.ui;
+
+import cn.hanabi.Hanabi;
+import cn.hanabi.module.ClientModule;
+import cn.hanabi.module.ModuleSelection;
+import cn.hanabi.module.Setting;
+import java.nio.file.Path;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import static org.junit.Assert.*;
+
+public class HudOverlayTest {
+    @Rule public TemporaryFolder dir = new TemporaryFolder();
+
+    @Test public void foldsOnlyWhenTheLastRowDoesNotFit() {
+        assertEquals(12, HudOverlay.visibleRows(12, 190, 16));
+        assertEquals(10, HudOverlay.visibleRows(12, 189, 16));
+        assertEquals(20, HudOverlay.visibleRows(20, 318, 16));
+        assertEquals(0, HudOverlay.visibleRows(3, 8, 16));
+    }
+
+    private static Setting<?> setting(ClientModule module, String id) {
+        return module.settings().stream().filter(s -> s.id.equals(id)).findFirst().get();
+    }
+
+    @Test public void listsAndParameterChoicesPersistIndependentlyOfModuleState() {
+        Path path = dir.getRoot().toPath();
+        Hanabi client = new Hanabi(path);
+        client.modules().setEnabled("fps", true);
+        ModuleSelection blocked = (ModuleSelection)setting(client.hud, "blacklist");
+        blocked.toggle("fps");
+        assertFalse(client.hud.listed(client.fps));
+        ((Setting.Mode)setting(client.hud, "list_filter")).set("whitelist");
+        ((ModuleSelection)setting(client.hud, "whitelist")).toggle("fps");
+        assertTrue(client.hud.listed(client.fps));
+        ((Setting.Option)setting(client.hud, "hide_render")).set(true);
+        assertFalse(client.hud.listed(client.fps));
+        ((Setting.Mode)setting(client.fps, "hud_detail")).set("position");
+        ((Setting.Mode)setting(client.fps, "position")).set("right");
+        client.shutdown();
+
+        Hanabi loaded = new Hanabi(path);
+        assertTrue(loaded.fps.isEnabled());
+        assertFalse(loaded.hud.listed(loaded.fps));
+        assertEquals("right", loaded.fps.hudDetail().get());
+        ((Setting.Option)setting(loaded.hud, "hide_render")).set(false);
+        assertTrue(loaded.hud.listed(loaded.fps));
+        ((Setting.Mode)setting(loaded.hud, "list_filter")).set("blacklist");
+        assertFalse(loaded.hud.listed(loaded.fps));
+    }
+}

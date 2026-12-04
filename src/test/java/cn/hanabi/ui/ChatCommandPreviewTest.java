@@ -33,6 +33,33 @@ public class ChatCommandPreviewTest {
     }
 
     @Test
+    public void serverSuggestionsPreviewUntilAcceptedAndExpireOnEdit() {
+        Hanabi client = new Hanabi(temp.getRoot().toPath());
+        GuiTextField field = new GuiTextField(0, null, 4, 100, 300, 12);
+        ChatCommandPreview preview = new ChatCommandPreview(client.commands(), field, null);
+        field.setText("/warp no");
+        preview.serverSuggestions(java.util.Arrays.asList("north", "northwest"));
+        assertEquals("rth", preview.suffix());
+        assertTrue(preview.key(208, false));
+        assertEquals("/warp no", field.getText());
+        assertEquals("rthwest", preview.suffix());
+        assertTrue(preview.key(15, false));
+        assertEquals("/warp northwest", field.getText());
+        field.setText("hello");
+        assertEquals("", preview.suffix());
+        assertFalse(preview.key(15, false));
+
+        field.setText("/warp norr camp");
+        field.setCursorPosition(7);
+        preview.serverSuggestions(java.util.Collections.singletonList("north"));
+        assertEquals("/warp north camp", field.getText());
+        assertFalse(preview.key(15, false));
+        field.setText(".bi");
+        preview.serverSuggestions(java.util.Collections.singletonList("other"));
+        assertEquals("nd", preview.suffix());
+    }
+
+    @Test
     public void replacesOnlyTheCaretTokenAndRespectsSelectionAndLength() {
         Hanabi client = new Hanabi(temp.getRoot().toPath());
         client.config().setCommandPrefix("!!");

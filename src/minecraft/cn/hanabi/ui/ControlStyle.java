@@ -23,11 +23,14 @@ enum ControlStyle {
     }
     /** centerY is shared with the icon, caret or control in the same row. */
     void label(Minecraft mc, String value, float x, float centerY, float size, int color, boolean center) {
+        label(mc, value, x, centerY, size, color, center, false);
+    }
+    void label(Minecraft mc, String value, float x, float centerY, float size, int color, boolean center, boolean shadow) {
         HarfBuzzFontRenderer f = font(mc);
         if (f.isAvailable()) {
-            f.drawString(value, center ? x - f.getStringWidth(value, size) / 2 : x, centerY - f.getInkCenter(value, size), size, color, false);
+            f.drawString(value, center ? x - f.getStringWidth(value, size) / 2 : x, centerY - f.getInkCenter(value, size), size, color, shadow);
         } else {
-            mc.fontRendererObj.drawString(value, center ? x - mc.fontRendererObj.getStringWidth(value) / 2f : x, centerY - (mc.fontRendererObj.FONT_HEIGHT - 1) / 2f, color, false);
+            mc.fontRendererObj.drawString(value, center ? x - mc.fontRendererObj.getStringWidth(value) / 2f : x, centerY - (mc.fontRendererObj.FONT_HEIGHT - 1) / 2f, color, shadow);
         }
     }
 
@@ -37,13 +40,16 @@ enum ControlStyle {
     }
 
     void fittedLabel(Minecraft mc, String value, float x, float centerY, float size, int available, int color) {
+        fittedLabel(mc, value, x, centerY, size, available, color, false);
+    }
+    void fittedLabel(Minecraft mc, String value, float x, float centerY, float size, int available, int color, boolean shadow) {
         if (width(mc, value, size) > available) {
             int room = Math.max(0, (int)(available - width(mc, "…", size)));
             HarfBuzzFontRenderer f = font(mc);
             value = (f.isAvailable() ? f.trimToWidth(value, room, size, false) :
                     mc.fontRendererObj.trimStringToWidth(value, room)) + "…";
         }
-        label(mc, value, x, centerY, size, color, false);
+        label(mc, value, x, centerY, size, color, false, shadow);
     }
 
     void field(Minecraft mc, int x, int y, int w, int h, float hover, float focus) {

@@ -1,5 +1,6 @@
 package net.minecraft.client.gui;
 
+import cn.hanabi.module.ChatSettings;
 import com.google.common.collect.Lists;
 import java.util.Iterator;
 import java.util.List;
@@ -19,6 +20,8 @@ public class GuiNewChat extends Gui
     private final List<String> sentMessages = Lists.<String>newArrayList();
     private final List<ChatLine> chatLines = Lists.<ChatLine>newArrayList();
     private final List<ChatLine> drawnChatLines = Lists.<ChatLine>newArrayList();
+    private static final int STYLED_LEFT = 6;
+    private static final int STYLED_ROW = 11;
     private int scrollPos;
     private boolean isScrolled;
 
@@ -29,88 +32,73 @@ public class GuiNewChat extends Gui
 
     public void drawChat(int updateCounter)
     {
-        if (this.mc.gameSettings.chatVisibility != EntityPlayer.EnumChatVisibility.HIDDEN)
-        {
-            int i = this.getLineCount();
-            boolean flag = false;
-            int j = 0;
-            int k = this.drawnChatLines.size();
-            float f = this.mc.gameSettings.chatOpacity * 0.9F + 0.1F;
+        if (mc.gameSettings.chatVisibility == EntityPlayer.EnumChatVisibility.HIDDEN || drawnChatLines.isEmpty()) return;
+        ChatSettings chat = mc.getHanabi().chat;
+        boolean styled = chat.isEnabled();
+        boolean open = getChatOpen();
+        boolean animate = styled && chat.animation.get() && scrollPos == 0;
+        float backdrop = styled && chat.backdrop.get() ? chat.opacity.get().floatValue() / 100f : 0;
+        long colorTime = System.currentTimeMillis();
+        int rowHeight = styled ? STYLED_ROW : 9;
+        int visible = Math.min(getLineCount(), drawnChatLines.size() - scrollPos);
+        float opacity = mc.gameSettings.chatOpacity * .9f + .1f;
+        float scale = getChatScale();
+        int width = MathHelper.ceiling_float_int(getChatWidth() / scale);
+        long now = System.nanoTime();
 
-            if (k > 0)
-            {
-                if (this.getChatOpen())
-                {
-                    flag = true;
-                }
+        GlStateManager.pushMatrix();
+        // GuiIngame already translated to 48 units above the bottom of the screen.
+        GlStateManager.translate(styled ? STYLED_LEFT : 2, styled ? 48 - styledBottomInset() : 20, 0);
+        GlStateManager.scale(scale, scale, 1);
+        for (int row = 0; row < visible; row++) {
+            ChatLine line = drawnChatLines.get(scrollPos + row);
+            int age = updateCounter - line.getUpdatedCounter();
+            if (!open && age >= 200) continue;
+            double fade = open ? 1 : MathHelper.clamp_double((200 - age) / 20.0, 0, 1);
+            float entering = 0;
+            if (animate && line.receivedAtNanos != 0) {
+                float remaining = MathHelper.clamp_float(1 - (now - line.receivedAtNanos) / 180_000_000f, 0, 1);
+                entering = remaining * remaining;
+            }
+            int alpha = (int)(255 * fade * fade * opacity * (1 - .65f * entering));
+            if (alpha <= 3) continue;
 
-                float f1 = this.getChatScale();
-                int l = MathHelper.ceiling_float_int((float)this.getChatWidth() / f1);
-                GlStateManager.pushMatrix();
-                GlStateManager.translate(2.0F, 20.0F, 0.0F);
-                GlStateManager.scale(f1, f1, 1.0F);
+            int bottom = -row * rowHeight;
+            String text = line.getChatComponent().getFormattedText();
+            if (styled) text = GuiUtilRenderComponents.func_178909_a(text, false);
+            float x = open ? 0 : 3 * entering;
+            if (!styled) {
+                drawRect(0, bottom - 9, width + 4, bottom, (alpha / 2) << 24);
+            } else if (backdrop > 0) {
+                int tint = chat.background.get().sample(row / (float)Math.max(1, visible - 1), colorTime);
+                int a = Math.round(alpha * backdrop * ((tint >>> 24) / 255f));
+                drawRect(-2, bottom - rowHeight, width + 2, bottom, (a << 24) | (tint & 0xffffff));
+            }
+            GlStateManager.enableBlend();
+            mc.fontRendererObj.drawStringWithShadow(text, x, bottom - (styled ? 9 : 8), 0xffffff | alpha << 24);
+            GlStateManager.disableAlpha();
+            GlStateManager.disableBlend();
+        }
 
-                for (int i1 = 0; i1 + this.scrollPos < this.drawnChatLines.size() && i1 < i; ++i1)
-                {
-                    ChatLine chatline = (ChatLine)this.drawnChatLines.get(i1 + this.scrollPos);
-
-                    if (chatline != null)
-                    {
-                        int j1 = updateCounter - chatline.getUpdatedCounter();
-
-                        if (j1 < 200 || flag)
-                        {
-                            double d0 = (double)j1 / 200.0D;
-                            d0 = 1.0D - d0;
-                            d0 = d0 * 10.0D;
-                            d0 = MathHelper.clamp_double(d0, 0.0D, 1.0D);
-                            d0 = d0 * d0;
-                            int l1 = (int)(255.0D * d0);
-
-                            if (flag)
-                            {
-                                l1 = 255;
-                            }
-
-                            l1 = (int)((float)l1 * f);
-                            ++j;
-
-                            if (l1 > 3)
-                            {
-                                int i2 = 0;
-                                int j2 = -i1 * 9;
-                                drawRect(i2, j2 - 9, i2 + l + 4, j2, l1 / 2 << 24);
-                                String s = chatline.getChatComponent().getFormattedText();
-                                GlStateManager.enableBlend();
-                                this.mc.fontRendererObj.drawStringWithShadow(s, (float)i2, (float)(j2 - 8), 16777215 + (l1 << 24));
-                                GlStateManager.disableAlpha();
-                                GlStateManager.disableBlend();
-                            }
-                        }
-                    }
-                }
-
-                if (flag)
-                {
-                    int k2 = this.mc.fontRendererObj.FONT_HEIGHT;
-                    GlStateManager.translate(-3.0F, 0.0F, 0.0F);
-                    int l2 = k * k2 + k;
-                    int i3 = j * k2 + j;
-                    int j3 = this.scrollPos * i3 / k;
-                    int k1 = i3 * i3 / l2;
-
-                    if (l2 != i3)
-                    {
-                        int k3 = j3 > 0 ? 170 : 96;
-                        int l3 = this.isScrolled ? 13382451 : 3355562;
-                        drawRect(0, -j3, 2, -j3 - k1, l3 + (k3 << 24));
-                        drawRect(2, -j3, 1, -j3 - k1, 13421772 + (k3 << 24));
-                    }
-                }
-
-                GlStateManager.popMatrix();
+        if (open && visible > 0 && (styled ? scrollPos > 0 : drawnChatLines.size() > visible)) {
+            int count = drawnChatLines.size();
+            int height = visible * (styled ? rowHeight : mc.fontRendererObj.FONT_HEIGHT + 1);
+            int offset = scrollPos * height / count;
+            int thumb = Math.max(1, height * visible / count);
+            if (styled) {
+                drawRect(-4, -offset, -3, -offset - thumb, 0x90ffffff);
+            } else {
+                int alpha = offset > 0 ? 170 : 96;
+                int color = isScrolled ? 13382451 : 3355562;
+                drawRect(-3, -offset, -1, -offset - thumb, color | alpha << 24);
+                drawRect(-1, -offset, -2, -offset - thumb, 13421772 | alpha << 24);
             }
         }
+        GlStateManager.popMatrix();
+    }
+
+    private int styledBottomInset() {
+        return getChatOpen() ? ((GuiChat)mc.currentScreen).historyBottomInset() : 43;
     }
 
     /**
@@ -118,6 +106,7 @@ public class GuiNewChat extends Gui
      */
     public void clearChatMessages()
     {
+        this.resetScroll();
         this.drawnChatLines.clear();
         this.chatLines.clear();
         this.sentMessages.clear();
@@ -139,7 +128,7 @@ public class GuiNewChat extends Gui
 
     private void setChatLine(IChatComponent chatComponent, int chatLineId, int updateCounter, boolean displayOnly)
     {
-        if (chatLineId != 0)
+        if (chatLineId != 0 && !displayOnly)
         {
             this.deleteChatLine(chatLineId);
         }
@@ -148,15 +137,16 @@ public class GuiNewChat extends Gui
         List<IChatComponent> list = GuiUtilRenderComponents.splitText(chatComponent, i, this.mc.fontRendererObj, false, false);
         boolean flag = this.getChatOpen();
 
+        long receivedAt = displayOnly ? 0L : System.nanoTime();
         for (IChatComponent ichatcomponent : list)
         {
+            this.drawnChatLines.add(0, new ChatLine(updateCounter, ichatcomponent, chatLineId, receivedAt));
             if (flag && this.scrollPos > 0)
             {
                 this.isScrolled = true;
                 this.scroll(1);
             }
 
-            this.drawnChatLines.add(0, new ChatLine(updateCounter, ichatcomponent, chatLineId));
         }
 
         while (this.drawnChatLines.size() > 100)
@@ -244,59 +234,36 @@ public class GuiNewChat extends Gui
      */
     public IChatComponent getChatComponent(int mouseX, int mouseY)
     {
-        if (!this.getChatOpen())
-        {
-            return null;
+        if (!getChatOpen()) return null;
+        ScaledResolution resolution = new ScaledResolution(mc);
+        float scale = getChatScale();
+        boolean styled = mc.getHanabi().chat.isEnabled();
+        int x, fromBottom, rowHeight;
+        if (styled) {
+            double guiX = (double)mouseX * resolution.getScaledWidth_double() / mc.displayWidth;
+            double guiY = (mc.displayHeight - 1 - mouseY) * resolution.getScaledHeight_double() / mc.displayHeight;
+            double bottom = resolution.getScaledHeight() - styledBottomInset();
+            x = MathHelper.floor_double((guiX - STYLED_LEFT) / scale);
+            fromBottom = MathHelper.ceiling_double_int((bottom - guiY) / scale) - 1;
+            rowHeight = STYLED_ROW;
+        } else {
+            int factor = resolution.getScaleFactor();
+            x = MathHelper.floor_float((mouseX / factor - 3) / scale);
+            fromBottom = MathHelper.floor_float((mouseY / factor - 27) / scale);
+            rowHeight = mc.fontRendererObj.FONT_HEIGHT;
         }
-        else
-        {
-            ScaledResolution scaledresolution = new ScaledResolution(this.mc);
-            int i = scaledresolution.getScaleFactor();
-            float f = this.getChatScale();
-            int j = mouseX / i - 3;
-            int k = mouseY / i - 27;
-            j = MathHelper.floor_float((float)j / f);
-            k = MathHelper.floor_float((float)k / f);
-
-            if (j >= 0 && k >= 0)
-            {
-                int l = Math.min(this.getLineCount(), this.drawnChatLines.size());
-
-                if (j <= MathHelper.floor_float((float)this.getChatWidth() / this.getChatScale()) && k < this.mc.fontRendererObj.FONT_HEIGHT * l + l)
-                {
-                    int i1 = k / this.mc.fontRendererObj.FONT_HEIGHT + this.scrollPos;
-
-                    if (i1 >= 0 && i1 < this.drawnChatLines.size())
-                    {
-                        ChatLine chatline = (ChatLine)this.drawnChatLines.get(i1);
-                        int j1 = 0;
-
-                        for (IChatComponent ichatcomponent : chatline.getChatComponent())
-                        {
-                            if (ichatcomponent instanceof ChatComponentText)
-                            {
-                                j1 += this.mc.fontRendererObj.getStringWidth(GuiUtilRenderComponents.func_178909_a(((ChatComponentText)ichatcomponent).getChatComponentText_TextValue(), false));
-
-                                if (j1 > j)
-                                {
-                                    return ichatcomponent;
-                                }
-                            }
-                        }
-                    }
-
-                    return null;
-                }
-                else
-                {
-                    return null;
-                }
-            }
-            else
-            {
-                return null;
+        if (x < 0 || fromBottom < 0 || x > getChatWidth() / scale) return null;
+        int row = fromBottom / rowHeight;
+        if (row >= getLineCount() || row + scrollPos >= drawnChatLines.size()) return null;
+        int end = 0;
+        for (IChatComponent part : drawnChatLines.get(row + scrollPos).getChatComponent()) {
+            if (part instanceof ChatComponentText) {
+                String text = ((ChatComponentText)part).getChatComponentText_TextValue();
+                end += mc.fontRendererObj.getStringWidth(GuiUtilRenderComponents.func_178909_a(text, false));
+                if (x < end) return part;
             }
         }
+        return null;
     }
 
     /**
@@ -374,6 +341,12 @@ public class GuiNewChat extends Gui
 
     public int getLineCount()
     {
-        return this.getChatHeight() / 9;
+        if (!mc.getHanabi().chat.isEnabled()) return getChatHeight() / 9;
+        int lines = Math.max(1, getChatHeight() / STYLED_ROW);
+        if (getChatOpen()) {
+            int room = mc.currentScreen.height - styledBottomInset() - 3;
+            lines = Math.min(lines, Math.max(1, (int)(room / (getChatScale() * STYLED_ROW))));
+        }
+        return lines;
     }
 }

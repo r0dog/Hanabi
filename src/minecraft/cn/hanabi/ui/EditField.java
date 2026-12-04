@@ -64,10 +64,10 @@ final class EditField {
         style.field(mc, x, y, width, height, hot, active);
         if (search) UiIcon.SEARCH.draw(mc, x + 6, y + (height - 11) / 2f, 11, 0xffb9c8d6);
         int left = x + inset(), room = width - inset() - PAD;
-        drawText(space, left, y, room, height, hint, "");
+        drawText(space, left, y, room, height, hint, "", false);
     }
 
-    void drawText(GuiSpace space, int left, int y, int room, int height, String hint, String suggestion) {
+    void drawText(GuiSpace space, int left, int y, int room, int height, String hint, String suggestion, boolean shadow) {
         ControlStyle style = ControlStyle.of(mc);
         float center = y + height / 2f;
         float top = center - 5.5f;
@@ -92,13 +92,13 @@ final class EditField {
             int ink = value.isEmpty() ? 0xffaaaeb3 : 0xfff4f4f6;
             if (font.isAvailable()) {
                 float textY = center - font.getInkCenter("Ag", 10);
-                font.drawString(displayed, left - offset, textY, 10, ink, false);
+                font.drawString(displayed, left - offset, textY, 10, ink, shadow);
                 if (!suggestion.isEmpty())
-                    font.drawString(suggestion, left - offset + caret + 1, textY, 10, 0xff94aaa6, false);
+                    font.drawString(suggestion, left - offset + caret + 1, textY, 10, 0xffb1c8c3, shadow);
             } else {
-                style.label(mc, displayed, left - offset, center, 10, ink, false);
+                style.label(mc, displayed, left - offset, center, 10, ink, false, shadow);
                 if (!suggestion.isEmpty())
-                    style.label(mc, suggestion, left - offset + caret + 1, center, 10, 0xff94aaa6, false);
+                    style.label(mc, suggestion, left - offset + caret + 1, center, 10, 0xffb1c8c3, false, shadow);
             }
             if (focused()) {
                 double seconds = Math.max(0, (System.nanoTime() - lastInput) / 1e9 - .35);

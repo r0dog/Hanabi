@@ -1,6 +1,7 @@
 package net.minecraft.client.font.harfbuzz;
 
 import java.io.IOException;
+import cn.hanabi.module.TextShadows;
 import java.io.InputStream;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
@@ -132,9 +133,20 @@ abstract class GlyphPainter implements AutoCloseable {
                     }
                 }
                 if (shadow) {
-                    int dark = (base & 0xfcfcfc) >> 2 | base & 0xff000000;
-                    float offset = size / 9f;
-                    paint(layout, x + offset, y + offset, size, pixels, dark, true, palette);
+                    TextShadows shadows = TextShadows.current();
+                    float scale = size / 9f;
+                    if (shadows == null) {
+                        int dark = (base & 0xfcfcfc) >> 2 | base & 0xff000000;
+                        paint(layout, x + scale, y + scale, size, pixels, dark, true, palette);
+                    } else {
+                        long now = System.currentTimeMillis();
+                        for (int pass = 0; pass < shadows.passes(); pass++) {
+                            int ink = shadows.color(base >>> 24, pass, now);
+                            if ((ink >>> 24) != 0)
+                                paint(layout, x + shadows.x(pass, scale), y + shadows.y(pass, scale),
+                                        size, pixels, ink, true, null);
+                        }
+                    }
                 }
                 paint(layout, x, y, size, pixels, base, false, palette);
                 flush();
@@ -159,7 +171,7 @@ abstract class GlyphPainter implements AutoCloseable {
             int color = glyph.style & TextLayout.COLOR_MASK;
             if (color != lastColor) {
                 int rgb = base;
-                if (color != TextLayout.DEFAULT_COLOR) {
+                if (palette != null && color != TextLayout.DEFAULT_COLOR) {
                     int index = shadow ? color + 16 : color;
                     rgb = Config.isCustomColors() ? CustomColors.getTextColor(index, palette[index]) : palette[index];
                 }

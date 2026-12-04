@@ -1,6 +1,7 @@
 package net.minecraft.client.gui;
 
 import com.ibm.icu.text.ArabicShaping;
+import cn.hanabi.module.TextShadows;
 import com.ibm.icu.text.ArabicShapingException;
 import com.ibm.icu.text.Bidi;
 import java.awt.image.BufferedImage;
@@ -310,7 +311,9 @@ public class FontRenderer implements IResourceManagerReloadListener {
 
    public int drawString(String text, float x, float y, int color, boolean dropShadow) {
       this.enableAlpha();
-      if (this.blend) {
+      TextShadows shadows = dropShadow ? TextShadows.current() : null;
+      boolean manageBlend = this.blend || (shadows != null && shadows.passes() > 0);
+      if (manageBlend) {
          GlStateManager.getBlendState(this.oldBlendState);
          GlStateManager.enableBlend();
          GlStateManager.blendFunc(770, 771);
@@ -318,14 +321,25 @@ public class FontRenderer implements IResourceManagerReloadListener {
 
       this.resetStyles();
       int i;
-      if (dropShadow) {
+      if (shadows != null) {
+         int alpha = (color & 0xfc000000) == 0 ? 255 : color >>> 24;
+         long now = System.currentTimeMillis();
+         for (int pass = 0; pass < shadows.passes(); pass++) {
+            int ink = shadows.color(alpha, pass, now);
+            if ((ink >>> 24) == 0) continue;
+            this.resetStyles();
+            this.renderString(text, x + shadows.x(pass, 1), y + shadows.y(pass, 1), ink, false, true);
+         }
+         this.resetStyles();
+         i = this.renderString(text, x, y, color, false);
+      } else if (dropShadow) {
          i = this.renderString(text, x + 1.0F, y + 1.0F, color, true);
          i = Math.max(i, this.renderString(text, x, y, color, false));
       } else {
          i = this.renderString(text, x, y, color, false);
       }
 
-      if (this.blend) {
+      if (manageBlend) {
          GlStateManager.setBlendState(this.oldBlendState);
       }
 
@@ -350,7 +364,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
       this.strikethroughStyle = false;
    }
 
-   private void renderStringAtPos(String text, boolean shadow) {
+   private void renderStringAtPos(String text, boolean shadow, boolean uniformShadow) {
       for (int i = 0; i < text.length(); i++) {
          char c0 = text.charAt(i);
          if (c0 == 167 && i + 1 < text.length()) {
@@ -374,8 +388,10 @@ public class FontRenderer implements IResourceManagerReloadListener {
                   j1 = CustomColors.getTextColor(i1, j1);
                }
 
-               this.textColor = j1;
-               this.setColor((float)(j1 >> 16) / 255.0F, (float)(j1 >> 8 & 0xFF) / 255.0F, (float)(j1 & 0xFF) / 255.0F, this.alpha);
+               if (!uniformShadow) {
+                  this.textColor = j1;
+                  this.setColor((float)(j1 >> 16) / 255.0F, (float)(j1 >> 8 & 0xFF) / 255.0F, (float)(j1 & 0xFF) / 255.0F, this.alpha);
+               }
             } else if (i1 == 16) {
                this.randomStyle = true;
             } else if (i1 == 17) {
@@ -499,6 +515,10 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    private int renderString(String text, float x, float y, int color, boolean dropShadow) {
+      return this.renderString(text, x, y, color, dropShadow, false);
+   }
+
+   private int renderString(String text, float x, float y, int color, boolean dropShadow, boolean uniformShadow) {
       if (text == null) {
          return 0;
       } else {
@@ -506,7 +526,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
             text = this.bidiReorder(text);
          }
 
-         if ((color & -67108864) == 0) {
+         if (!uniformShadow && (color & -67108864) == 0) {
             color |= -16777216;
          }
 
@@ -526,7 +546,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
             this.glyphBuffer = new WorldRenderer(GLYPHS_PER_BATCH * 4 * (DefaultVertexFormats.POSITION_TEX.getNextOffset() / 4));
          }
          try {
-            this.renderStringAtPos(text, dropShadow);
+            this.renderStringAtPos(text, dropShadow, uniformShadow);
             this.flushGlyphs();
          } finally {
             this.batchGlyphs = false;

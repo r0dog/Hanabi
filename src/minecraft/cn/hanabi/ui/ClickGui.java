@@ -125,6 +125,7 @@ public final class ClickGui extends GuiScreen {
                 space.end();
             }
         }
+        mc.getHanabi().notifications.drawFeedback(mc, width, height);
     }
     private void drawClassic(int mx, int my, boolean glass) {
         for (ModulePanel p : panels)

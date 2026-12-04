@@ -2031,7 +2031,10 @@ public class Minecraft implements IThreadListener, IPlayerUsage
             this.sendClickBlockToController(this.currentScreen == null && this.gameSettings.keyBindAttack.isKeyDown() && this.inGameHasFocus);
         }
 
-        if (this.hanabi != null) this.hanabi.knives().tick(this);
+        if (this.hanabi != null) {
+            this.hanabi.notifications.tick(this);
+            this.hanabi.knives().tick(this);
+        }
 
         if (this.theWorld != null)
         {

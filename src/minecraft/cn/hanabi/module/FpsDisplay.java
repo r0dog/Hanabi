@@ -15,6 +15,10 @@ public final class FpsDisplay extends ClientModule {
         super("fps", Category.RENDER, false);
     }
 
+    public boolean onRight() {
+        return position.get().equals("right");
+    }
+
     @Override
     protected void renderHud(Minecraft mc) {
         String text = Integer.toString(Minecraft.getDebugFPS());
@@ -23,7 +27,16 @@ public final class FpsDisplay extends ClientModule {
         HarfBuzzFontRenderer font = mc.getHarfBuzzFontRenderer();
         int y = margin.get().intValue();
         float width = font.isAvailable() ? font.getStringWidth(text, 11) : mc.fontRendererObj.getStringWidth(text);
-        float x = position.get().equals("right") ? new ScaledResolution(mc).getScaledWidth() - y - width : y;
+        int rightY = onRight() ? mc.getHanabi().hud.rightFpsY(y) : -1;
+        float x = y;
+        if (rightY >= 0) {
+            x = new ScaledResolution(mc).getScaledWidth() - y - width;
+            y = rightY;
+        } else if (mc.getHanabi().hud.isEnabled()) {
+            x = Math.max(x, mc.getHanabi().hud.brandRight() + 6);
+            y = font.isAvailable() ? Math.round(15 - font.getInkCenter(text, 11)) : 11;
+        }
+        mc.getHanabi().hud.reserveLowerCorner(x, y, width, 13);
         ColorSetting.Paint paint = color.get();
         long now = System.currentTimeMillis();
         if (font.isAvailable()) {

@@ -3,6 +3,7 @@ package cn.hanabi.ui;
 import cn.hanabi.module.ClientModule;
 import cn.hanabi.module.ColorSetting;
 import cn.hanabi.module.ItemSetting;
+import cn.hanabi.module.ModuleSelection;
 import cn.hanabi.module.Setting;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -228,11 +229,11 @@ final class AzureCard {
             } else {
                 int start = valueX + 6;
                 String value;
-                if (s instanceof ItemSetting) {
+                if (s instanceof ItemSetting || s instanceof ModuleSelection) {
                     UiIcon.PACKAGE.draw(mc, start, y + 9, 11, MUTED);
                     start += 16;
-                    value = I18n.format("hanabi.pick", ((ItemSetting)s).get().size());
-                } else value = SettingsEditor.choice(((Setting.Mode)s).get());
+                    value = I18n.format("hanabi.pick", ((java.util.Set<?>)s.get()).size());
+                } else value = SettingsEditor.choice((Setting.Mode)s, ((Setting.Mode)s).get());
                 STYLE.fittedLabel(mc, value, start, y + 14.5f, 10, right - start - 16, INK);
             }
             UiIcon.CHEVRON.draw(mc, right - 13, y + 10, 9, MUTED, 90 * open);
@@ -251,7 +252,7 @@ final class AzureCard {
             int y = start + i * CHOICE;
             boolean selected = choice.equals(mode.get());
             AzurePage.Skin.VALUE_MENU.draw(mc, left, y, right - left, CHOICE - 1, selected ? .9f : .55f);
-            STYLE.fittedLabel(mc, SettingsEditor.choice(choice), left + 6, y + (CHOICE - 1) * .5f, 10, right - left - 24, INK);
+            STYLE.fittedLabel(mc, SettingsEditor.choice(mode, choice), left + 6, y + (CHOICE - 1) * .5f, 10, right - left - 24, INK);
             if (selected) UiIcon.CHECK.draw(mc, right - 15, y + 5, 11, 0xff63c2ff);
         }
     }
@@ -282,6 +283,8 @@ final class AzureCard {
             page = new ColorPicker(mc, (ColorSetting)line.setting, this::fadeDetail);
         else if (line.setting instanceof ItemSetting)
             page = new ItemPicker(mc, (ItemSetting)line.setting, this::fadeDetail, 4);
+        else if (line.setting instanceof ModuleSelection)
+            page = new ModulePicker(mc, (ModuleSelection)line.setting, 5);
         reveal = true;
     }
 
