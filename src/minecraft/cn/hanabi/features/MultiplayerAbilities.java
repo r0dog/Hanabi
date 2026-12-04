@@ -22,7 +22,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
     MultiplayerAbilities(LocalRules rules) {
         this.rules = rules;
         fallDistance =
-            rules.noFall.sliderWhen("fall_distance", 3, 12, 3, () -> !rules.noFall.using("private_rule"));
+            rules.noFall.sliderWhen("fall_distance", 3, 12, 3, () -> rules.noFall.using("adaptive"));
         lookDown = rules.noFall.optionWhen(
             "look_down", true, () -> rules.noFall.using("adaptive") || rules.noFall.using("water_bucket"));
     }
@@ -62,6 +62,17 @@ public final class MultiplayerAbilities extends FeatureGroup {
             handledFall = false;
         if (!playing || (player.isUsingItem() && !mc.getHanabi().features().actions.holdingBlock(mc)))
             return false;
+        if (rules.packetNoFall(player)) {
+            mc.getNetHandler().sendPacketNoEvent(new net.minecraft.network.play.client.C03PacketPlayer(true));
+            player.fallDistance = 0;
+            return false;
+        }
+        if (rules.motionNoFall(player)) {
+            mc.getNetHandler().sendPacketNoEvent(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
+                player.posX, player.posY, player.posZ, true));
+            player.fallDistance = 0;
+            return false;
+        }
         if (blink.isEnabled() && blinkPressed) {
             mc.getHanabi().features().actions.releaseBlock(mc);
             mc.getHanabi().features().viewRotation.release();
@@ -74,8 +85,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
         }
         boolean protect = rules.noFall.isEnabled() && !player.capabilities.isFlying && !handledFall
             && !player.onGround && player.motionY < 0 && !player.isInWater()
-            && player.fallDistance >= fallDistance.get() && !rules.cancelFallDamage(player)
-            && !rules.noFall.using("private_rule");
+            && player.fallDistance >= fallDistance.get() && !rules.cancelFallDamage(player);
         if (!protect) {
             if (turnedDown)
                 restorePitch(mc);

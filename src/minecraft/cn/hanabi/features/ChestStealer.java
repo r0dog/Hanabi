@@ -70,7 +70,8 @@ public final class ChestStealer {
         if (window != chest) {
             reset();
             window = chest;
-            recognizedChest = isChest(source) || namedChestAtCrosshair(mc, source);
+            recognizedChest = isChest(source) || namedChestAtCrosshair(mc, source)
+                || mc.getHanabi().features().inventory.chestAura.openedWindow(chest);
             delay = openingDelay.get().intValue();
             lastAttempt = new Transfer[source.getSizeInventory()];
         }

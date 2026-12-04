@@ -22,7 +22,7 @@ final class Scaffold {
     private JumpPhase jumpPhase = JumpPhase.IDLE;
     private double launchX, launchZ;
     private final Setting.Slider lead, extend, delay, turn, depth;
-    private final Setting.Option filter, edgeGuard, keepLevel;
+    private final Setting.Option filter, edgeGuard, keepLevel, tower, moveTower;
     private int bridgeLevel = Integer.MIN_VALUE, lastGroundFloor = Integer.MIN_VALUE;
     private int nextPlace, lastPlacement = -100;
     private int restoreSlot = -1;
@@ -39,9 +39,12 @@ final class Scaffold {
         module.itemsWhen("minecraft:stone", filter::get);
         edgeGuard = module.toggle("edge_guard", true);
         keepLevel = module.optionWhen("keep_level", false, () -> !module.using("telly"));
+        tower = module.toggle("tower", true);
+        moveTower = module.optionWhen("move_tower", false, tower::get);
         delay = module.slider("interval_ticks", 1, 12, 2);
         turn = module.slider("turn_rate", 1, 180, 85);
         module.groupSettings("bridging", module.mode, lead, extend, takeoff, depth, keepLevel, edgeGuard);
+        module.groupSettings("tower", tower, moveTower);
         module.groupSettings("materials", selection, filter, module.items);
         module.groupSettings("placement", delay, turn);
     }
@@ -86,6 +89,8 @@ final class Scaffold {
 
     private boolean bridgeTick(Minecraft mc, ActionRotation rotation) {
         EntityPlayerSP p = mc.thePlayer;
+        if (p.onGround)
+            lastGroundFloor = MathHelper.floor_double(p.getEntityBoundingBox().minY + .001) - 1;
         int slot = selectSlot(p);
         if (slot < 0) {
             cancelJump();
@@ -122,7 +127,20 @@ final class Scaffold {
         jumpPhase = JumpPhase.IDLE;
     }
 
-    float input(EntityPlayerSP p, MovementInput input, float sprintIntent) {
+    float input(Minecraft mc, MovementInput input, float sprintIntent) {
+        EntityPlayerSP p = mc.thePlayer;
+        if (towerBase != null && module.isEnabled() && moveTower.get() && (input.moveForward != 0 || input.moveStrafe != 0)) {
+            // At a diagonal corner two support faces may be needed. Wait over the last tread while placing them.
+            AxisAlignedBB feet = p.getEntityBoundingBox().offset(p.motionX, 0, p.motionZ);
+            int y = towerBase.getY();
+            AxisAlignedBB support = new AxisAlignedBB(feet.minX + .04, y + .99, feet.minZ + .04,
+                feet.maxX - .04, y + 1.99, feet.maxZ - .04);
+            if (mc.theWorld.getCollidingBoundingBoxes(p, support).isEmpty()) {
+                input.moveForward = input.moveStrafe = 0;
+                p.motionX = p.motionZ = 0;
+                return 0;
+            }
+        }
         if ((jumpPhase != JumpPhase.ALIGNING && jumpPhase != JumpPhase.READY) || !module.isEnabled()
             || !module.using("telly") || !p.onGround || input.sneak)
             return sprintIntent;
@@ -142,8 +160,8 @@ final class Scaffold {
         EntityPlayerSP p = mc.thePlayer;
         boolean steering = mc.gameSettings.keyBindForward.isKeyDown() || mc.gameSettings.keyBindBack.isKeyDown()
             || mc.gameSettings.keyBindLeft.isKeyDown() || mc.gameSettings.keyBindRight.isKeyDown();
-        if (steering || p.capabilities.isFlying || p.isInWater() || p.isInLava() || p.isOnLadder()
-            || p.isUsingItem() || mc.gameSettings.keyBindSneak.isKeyDown()) {
+        if (!tower.get() || (steering && !moveTower.get()) || p.capabilities.isFlying || p.isInWater()
+            || p.isInLava() || p.isOnLadder() || p.isUsingItem() || mc.gameSettings.keyBindSneak.isKeyDown()) {
             towerBase = null;
             return false;
         }
@@ -156,26 +174,50 @@ final class Scaffold {
                 return false;
             towerBase = takeoffSupport(mc, y);
         }
-        if (towerBase == null)
+        if (towerBase == null || p.getEntityBoundingBox().minY < towerBase.getY() + .999) {
+            towerBase = null;
             return false;
+        }
         jumpPhase = JumpPhase.IDLE;
         launchSupport = null;
         BlockPos base = towerBase;
+        int level = base.getY() + 1;
+        if (p.onGround)
+            p.resetJumpCooldown();
+        AxisAlignedBB feet = p.getEntityBoundingBox().offset(p.motionX, 0, p.motionZ);
+        AxisAlignedBB landingSurface = new AxisAlignedBB(feet.minX, level + .99, feet.minZ,
+            feet.maxX, level + 1, feet.maxZ);
+        if (!p.onGround && p.getEntityBoundingBox().minY >= level + 1 && p.motionY > -.25
+            && mc.gameSettings.keyBindJump.isKeyDown()
+            && !mc.theWorld.getCollidingBoundingBoxes(p, landingSurface).isEmpty()) {
+            p.motionY = -.25;
+        }
         rotation.aimPlacement(p, () -> {
-            AxisAlignedBB feet = p.getEntityBoundingBox();
-            if (feet.maxX <= base.getX() || feet.minX >= base.getX() + 1 || feet.maxZ <= base.getZ()
-                || feet.minZ >= base.getZ() + 1 || !replaceable(mc, base.up()))
+            if (!module.isEnabled() || !tower.get() || !base.equals(towerBase))
                 return null;
-            if (feet.minY >= base.getY() + 2 && p.ticksExisted >= nextPlace) {
-                MovingObjectPosition hit = supportFace(mc, base, EnumFacing.UP, slot, p.getPositionEyes(1));
-                if (hit != null) {
-                    rotation.afterMovement(() -> place(mc, slot, hit));
-                    return hit.hitVec;
-                }
-            }
-            return new Vec3(base).addVector(.5, 1, .5);
-        }, turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
+            MovingObjectPosition hit = towerStep(mc, base, slot, steering);
+            if (hit == null)
+                return new Vec3(base).addVector(.5, 1, .5);
+            if (p.ticksExisted >= nextPlace)
+                rotation.afterMovement(() -> place(mc, slot, hit));
+            return hit.hitVec;
+        }, turn.get().floatValue(), steering ? ActionRotation.Task.MOVE_TOWER : ActionRotation.Task.SCAFFOLD);
         return true;
+    }
+
+    private MovingObjectPosition towerStep(Minecraft mc, BlockPos base, int slot, boolean steering) {
+        EntityPlayerSP p = mc.thePlayer;
+        Vec3 eyes = p.getPositionEyes(1);
+        int level = base.getY() + 1;
+        Vec3 heading = steering ? movementIntent(mc) : new Vec3(0, 0, 0);
+        BlockPos landing = new BlockPos(p.posX + p.motionX + heading.xCoord * .2, level, p.posZ + p.motionZ + heading.zCoord * .2);
+        if (p.getEntityBoundingBox().minY < level + 1) {
+            // Prepare a support beside the takeoff block while the next tread is still occupied by the player.
+            return steering && replaceable(mc, landing.down())
+                ? search(mc, landing.down(), slot, eyes, eyes, depth.get().intValue()) : null;
+        }
+        return steering ? search(mc, landing, slot, eyes, eyes, depth.get().intValue())
+                        : supportFace(mc, base, EnumFacing.UP, slot, eyes);
     }
 
     private boolean tellyTick(Minecraft mc, ActionRotation rotation, int slot) {
@@ -347,13 +389,11 @@ final class Scaffold {
         }
     }
 
-    private BlockPos bridgeFeet(Minecraft mc, boolean travelling) {
+    private BlockPos bridgeFeet(Minecraft mc) {
         EntityPlayerSP p = mc.thePlayer;
         int floor = MathHelper.floor_double(p.getEntityBoundingBox().minY + .001) - 1;
-        if (p.onGround)
-            lastGroundFloor = floor;
-        else if (lastGroundFloor != Integer.MIN_VALUE && !p.capabilities.isFlying
-            && ((travelling && floor == lastGroundFloor + 1)
+        if (!p.onGround && lastGroundFloor != Integer.MIN_VALUE && !p.capabilities.isFlying
+            && (floor == lastGroundFloor + 1
                 || (floor == lastGroundFloor - 1 && p.getEntityBoundingBox().minY > lastGroundFloor)))
             floor = lastGroundFloor;
         if (!keepLevel.get() || bridgeLevel == Integer.MIN_VALUE || floor < bridgeLevel
@@ -376,7 +416,7 @@ final class Scaffold {
             dx = intentX * p.getAIMoveSpeed();
             dz = intentZ * p.getAIMoveSpeed();
         }
-        BlockPos feet = bridgeFeet(mc, input > 0 || speed >= .01);
+        BlockPos feet = bridgeFeet(mc);
         if (p.getEntityBoundingBox().minY < feet.getY() + 1 - .001)
             return null;
         Vec3 nextEyes = preview ? eyes.addVector(dx, 0, dz) : eyes;

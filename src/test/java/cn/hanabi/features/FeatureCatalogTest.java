@@ -68,6 +68,15 @@ public class FeatureCatalogTest {
         assertTrue(control(combat, "attacks_per_second").visible());
         assertFalse(control(combat, "interval_ticks").visible());
         Feature bridge = reopened.features().building.scaffold;
+        Setting.Option tower = (Setting.Option) control(bridge, "tower");
+        Setting.Option moveTower = (Setting.Option) control(bridge, "move_tower");
+        assertTrue(tower.get());
+        assertFalse(moveTower.get());
+        tower.set(false);
+        assertFalse(moveTower.visible());
+        tower.set(true);
+        assertTrue(moveTower.visible());
+        moveTower.set(true);
         assertTrue(control(bridge, "extend_blocks").visible());
         assertFalse(control(bridge, "lead_ticks").visible());
         assertFalse(bridge.items.visible());
@@ -82,6 +91,7 @@ public class FeatureCatalogTest {
         reopened.shutdown();
         Feature restored = new Hanabi(path).features().building.scaffold;
         assertTrue(restored.using("telly"));
+        assertTrue(((Setting.Option) control(restored, "move_tower")).get());
         assertEquals("side_jump", ((Setting.Mode) control(restored, "telly_takeoff")).get());
     }
 

@@ -20,6 +20,8 @@ import net.minecraft.potion.*;
 import net.minecraft.util.MovingObjectPosition;
 
 public final class InventoryActions extends FeatureGroup {
+    private final Feature aura = add("chestaura", PLAYER);
+    final ChestAura chestAura = new ChestAura(aura);
     public final Feature chest = add("cheststealer", PLAYER)
                                      .modes("all_items", "all_items", "useful_items", "allow_list", "deny_list")
                                      .range("interval_ticks", 1, 20, 3);
@@ -63,6 +65,7 @@ public final class InventoryActions extends FeatureGroup {
     private Item useItem;
 
     void reset() {
+        chestAura.reset();
         chestStealer.reset();
         Arrays.fill(previous, null);
         consuming = null;
@@ -83,6 +86,7 @@ public final class InventoryActions extends FeatureGroup {
             reset();
             owner = p;
         }
+        chestAura.observeWindow(mc);
         if (consuming == autoUse && p.isUsingItem() && p.getItemInUseDuration() >= 20
                 && (p.getItemInUse().getItemUseAction() == EnumAction.BOW || p.getItemInUse().getItemUseAction() == EnumAction.BLOCK))
             mc.playerController.onStoppedUsingItem(p);
@@ -95,7 +99,7 @@ public final class InventoryActions extends FeatureGroup {
             cooldown--;
     }
 
-    void tick(Minecraft mc) {
+    void tick(Minecraft mc, boolean available) {
         EntityPlayer p = mc.thePlayer;
         if (mc.currentScreen instanceof GuiChest && p.openContainer instanceof ContainerChest
             && ((GuiChest)mc.currentScreen).inventorySlots == p.openContainer && chest.isEnabled()) {
@@ -110,6 +114,7 @@ public final class InventoryActions extends FeatureGroup {
             || p.openContainer != p.inventoryContainer || consuming != null || p.isUsingItem() || mc.gameSettings.keyBindAttack.isKeyDown())
             return;
         if (mc.currentScreen == null && cooldown == 0 && supply(mc)) return;
+        if (available && chestAura.tryOpen(mc)) return;
         if (cooldown == 0 && armor.isEnabled()
             && (!armor.using("inventory_only") || mc.currentScreen instanceof GuiInventory)
             && (!stillArmor.get()
@@ -155,6 +160,10 @@ public final class InventoryActions extends FeatureGroup {
                 || !ItemStack.areItemStackTagsEqual(stack, previous[slot]))
                 previous[slot] = stack.copy();
         }
+    }
+
+    public void blockActivated(Minecraft mc, net.minecraft.util.BlockPos pos) {
+        chestAura.clicked(mc, pos);
     }
 
     /** Select before the first mining click, including blocks broken in one tick. */

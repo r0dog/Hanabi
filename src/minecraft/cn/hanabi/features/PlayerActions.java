@@ -52,7 +52,7 @@ public final class PlayerActions extends FeatureGroup {
     public final Feature autoFriend = add("autofriend", PLAYER).modes("team", "team", "team_or_named");
     public final Feature queue = add("autoqueue", PLAYER).text("command", "/playagain");
     public final Feature invMove = add("inventorymove", MOVEMENT);
-    private final cn.hanabi.module.Setting.Slider orbitRadius = strafe.slider("orbit_radius", 1, 6, 3);
+    private final cn.hanabi.module.Setting.Slider orbitRadius = strafe.distance("orbit_radius", 0, 5, 3);
     private final cn.hanabi.module.Setting.Option requireSpeed = strafe.toggle("require_speed", false);
     private EntityLivingBase orbitTarget;
     private boolean reverseOrbit;

@@ -411,6 +411,7 @@ public class PlayerControllerMP
                 if ((!player.isSneaking() || player.getHeldItem() == null) && iblockstate.getBlock().onBlockActivated(worldIn, hitPos, iblockstate, player, side, f, f1, f2))
                 {
                     flag = true;
+                        this.mc.getHanabi().features().inventory.blockActivated(this.mc, hitPos);
                 }
 
                 if (!flag && heldStack != null && heldStack.getItem() instanceof ItemBlock)

@@ -1836,7 +1836,7 @@ public abstract class EntityPlayer extends EntityLivingBase
         float speed = (float)this.getEntityAttribute(SharedMonsterAttributes.movementSpeed).getAttributeValue();
         cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
         return rules != null && rules.speed.isEnabled()
-                && (rules.speed.using("adaptive") || rules.speed.using("private_rule"))
+                && rules.speed.using("adaptive")
             ? speed * rules.speed.value() / 100f
             : speed;
     }

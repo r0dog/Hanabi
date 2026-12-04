@@ -20,7 +20,7 @@ public final class LocalRules extends FeatureGroup {
     final Setting.Slider zoomSpeed =
         flight.sliderWhen("zoom_speed", 50, 400, 150, () -> flight.using("zoomfly"));
     public final Feature speed = add("speed", MOVEMENT)
-                                     .modes("adaptive", "adaptive", "potion", "private_rule", "bhop_low",
+                                     .modes("adaptive", "adaptive", "potion", "bhop_low",
                                          "bhop_mid", "bhop_high", "custom", "legit")
                                      .range("percent", 105, 220, 135);
     final Setting.Slider jumpHeight = speed.sliderWhen("jump_height", 20, 80, 42, () -> speed.using("custom"));
@@ -28,7 +28,7 @@ public final class LocalRules extends FeatureGroup {
     final Setting.Slider strafeSpeed = speed.sliderWhen("strafe_speed", 0, 150, 70, () -> speed.using("custom"));
     public final Feature noSlow = add("noslow", MOVEMENT).modes("all_items", "all_items", "food_only", "bow_only");
     public final Feature noFall =
-        add("nofall", PLAYER).modes("adaptive", "adaptive", "water_bucket", "warn", "private_rule");
+        add("nofall", PLAYER).modes("adaptive", "adaptive", "water_bucket", "warn", "packet", "motion");
     public final Feature velocity = add("velocity", COMBAT).range("percent", 0, 100, 50);
     public final Feature criticals = add("criticals", COMBAT).modes("always", "always", "sprint_only");
     public final Feature step = add("step", MOVEMENT).modes("vanilla", "vanilla", "hypixel")
@@ -39,11 +39,11 @@ public final class LocalRules extends FeatureGroup {
     public final Feature jesus = add("jesus", MOVEMENT).range("buoyancy", 4, 30, 12);
     public final Feature reach = add("reach", PLAYER).range("distance", 3, 5, 5);
     public final Feature regen = add("regen", PLAYER)
-                                     .modes("adaptive", "adaptive", "potion", "private_rule")
+                                     .modes("adaptive", "adaptive", "potion", "saturation")
                                      .range("interval_ticks", 5, 100, 30);
     public final Feature fastUse = add("fastuse", PLAYER).modes("food_and_drink", "food_and_drink", "food_only", "drink_only").range("use_rate", 2, 5, 2);
     public final Feature highJump = add("highjump", MOVEMENT)
-                                        .modes("adaptive", "adaptive", "potion", "private_rule")
+                                        .modes("adaptive", "adaptive", "potion", "motion")
                                         .range("percent", 110, 200, 140);
     public final Feature spider = add("spider", MOVEMENT).modes("always", "always", "jump_held");
     public final Feature fastBreak = add("fastbreak", PLAYER).range("percent", 110, 400, 175);
@@ -100,32 +100,42 @@ public final class LocalRules extends FeatureGroup {
                 && entity.getName().equals(server.getServerOwner()) ? mc.getHanabi().features().rules : null;
     }
 
+    /**
+     * Client-side no-fall helpers. These act on the local player through outgoing position packets, so they work on
+     * any remote server; {@link #cancelFallDamage} only suppresses damage the integrated host would otherwise take.
+     */
+    public boolean packetNoFall(EntityPlayerSP player) {
+        return noFall.isEnabled() && noFall.using("packet")
+            && player.fallDistance > 2.5f && !player.onGround && !player.capabilities.isFlying;
+    }
+
+    public boolean motionNoFall(EntityPlayerSP player) {
+        return noFall.isEnabled() && noFall.using("motion")
+            && player.fallDistance > 2.0f && !player.onGround && !player.capabilities.isFlying;
+    }
+
+    public boolean motionHighJump(EntityPlayerSP player) {
+        return highJump.isEnabled() && usingHighJumpMotion();
+    }
+
+    private boolean usingHighJumpMotion() {
+        return highJump.using("motion");
+    }
+
+    public boolean saturationRegen() {
+        return regen.isEnabled() && regen.using("saturation");
+    }
+
     public static boolean updateFlightPermission(EntityPlayerMP p, boolean granted) {
-        LocalRules rules = forPlayer(p);
-        if (rules != null && rules.flight.isEnabled() && !p.capabilities.allowFlying) {
-            p.capabilities.allowFlying = true;
-            p.sendPlayerAbilities();
-            return true;
-        }
-        if (granted && (rules == null || !rules.flight.isEnabled())) {
-            p.theItemInWorldManager.getGameType().configurePlayerCapabilities(p.capabilities);
-            p.sendPlayerAbilities();
-            return false;
-        }
         return granted;
     }
 
     public static void saveFlightPermission(
         EntityPlayerMP p, net.minecraft.nbt.NBTTagCompound data, boolean granted) {
-        if (granted && !p.theItemInWorldManager.getGameType().isCreative() && !p.isSpectator()) {
-            data.getCompoundTag("abilities").setBoolean("mayfly", false);
-            data.getCompoundTag("abilities").setBoolean("flying", false);
-        }
     }
 
     public boolean cancelFallDamage(Entity player) {
-        return noFall.isEnabled() && (noFall.using("adaptive") || noFall.using("private_rule"))
-            && forPlayer(player) == this;
+        return noFall.isEnabled() && noFall.using("adaptive") && forPlayer(player) == this;
     }
 
     public static float tickRate(Minecraft mc) {
@@ -147,9 +157,6 @@ public final class LocalRules extends FeatureGroup {
             return;
         if (rules.phase.isEnabled() && (!rules.phase.using("sneak_key") || p.isSneaking()))
             p.noClip = true;
-        if (rules.regen.isEnabled() && !rules.regen.using("potion") && !p.worldObj.isRemote && p.isEntityAlive()
-            && p.shouldHeal() && p.ticksExisted % rules.regen.value() == 0)
-            p.heal(1);
         if (rules.jesus.isEnabled() && (p.isInWater() || p.isInLava()) && !p.isSneaking())
             p.motionY = Math.max(p.motionY, rules.jesus.value() / 100d);
     }
@@ -194,13 +201,14 @@ public final class LocalRules extends FeatureGroup {
     }
 
     public static void jump(Entity entity) {
-        LocalRules rules = forPlayer(entity);
+        LocalRules rules = forLocalControl(entity);
         if (rules == null)
             return;
         if (rules.highJump.isEnabled() && !rules.highJump.using("potion"))
             entity.motionY *= rules.highJump.value() / 100d;
-        if (rules.longJump.isEnabled()) {
-            double angle = Math.toRadians(jumpYaw(entity)), boost = rules.longJump.value() / 100d;
+        LocalRules owned = forPlayer(entity);
+        if (owned != null && owned.longJump.isEnabled()) {
+            double angle = Math.toRadians(jumpYaw(entity)), boost = owned.longJump.value() / 100d;
             entity.motionX -= Math.sin(angle) * boost;
             entity.motionZ += Math.cos(angle) * boost;
         }

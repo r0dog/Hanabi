@@ -1561,6 +1561,11 @@ public abstract class EntityLivingBase extends Entity
         return false;
     }
 
+    public void resetJumpCooldown()
+    {
+        this.jumpTicks = 0;
+    }
+
     protected float getJumpUpwardsMotion()
     {
         return 0.42F;

@@ -47,7 +47,7 @@ public final class BuildingActions extends FeatureGroup {
     }
 
     float bridgeInput(Minecraft mc, MovementInput input, float sprintIntent) {
-        return bridge.input(mc.thePlayer, input, sprintIntent);
+        return bridge.input(mc, input, sprintIntent);
     }
 
     void cancelJump() {
@@ -170,7 +170,7 @@ public final class BuildingActions extends FeatureGroup {
             || (breaker.isEnabled() && inBreakerRange && breaker.matchesBlock(state));
     }
 
-    private static MovingObjectPosition hit(Minecraft mc, BlockPos pos) {
+    static MovingObjectPosition hit(Minecraft mc, BlockPos pos) {
         Block block = mc.theWorld.getBlockState(pos).getBlock();
         block.setBlockBoundsBasedOnState(mc.theWorld, pos);
         AxisAlignedBB bounds = block.getSelectedBoundingBox(mc.theWorld, pos);

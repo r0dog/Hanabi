@@ -13,6 +13,7 @@ public final class Features {
     public final InventoryActions inventory = new InventoryActions();
     public final LocalRules rules = new LocalRules();
     public final Disabler disabler = new Disabler();
+    public final ClientDisablers clientDisablers = new ClientDisablers();
     private final FlyController fly = new FlyController(rules.flight, rules.zoomSpeed);
     private final SpeedController speedCtrl =
         new SpeedController(rules.speed, rules.jumpHeight, rules.moveSpeed, rules.strafeSpeed);
@@ -29,6 +30,7 @@ public final class Features {
         building.register(manager);
         multiplayer.register(manager);
         disabler.register(manager);
+        clientDisablers.register(manager);
     }
 
     public void tick(Minecraft mc) {
@@ -50,6 +52,7 @@ public final class Features {
             return;
         }
         disabler.tick(mc);
+        clientDisablers.tick(mc);
         fly.tick(mc);
         display.tick(mc);
         overlays.tick(mc);
@@ -78,7 +81,7 @@ public final class Features {
                 building.stopMining(mc);
             } else {
                 if (!display.freecam.isEnabled())
-                    inventory.tick(mc);
+                    inventory.tick(mc, available);
                 building.tick(mc);
             }
         } finally {
