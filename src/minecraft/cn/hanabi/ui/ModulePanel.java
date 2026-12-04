@@ -15,6 +15,7 @@ final class ModulePanel extends Gui {
     final ClientModule.Category category;
     float x, y;
     private float slide;
+    private boolean settled;
     private int offset;
     private final long start = System.nanoTime();
     private final List<ClientModule> all = new ArrayList<>(), filtered = new ArrayList<>();
@@ -58,10 +59,17 @@ final class ModulePanel extends Gui {
     }
 
     void update(Minecraft mc) {
+        if (settled) return;
         double t = (System.nanoTime() - start) * 1.e-6 - category.ordinal() * 35;
         slide = mc.getHanabi().animate()
                 ? (float) (20 * Math.exp(-Math.max(0, t) / mc.getHanabi().animations().halfLife(60)))
                 : 0;
+    }
+
+    void grab() {
+        y += slide;
+        slide = 0;
+        settled = true;
     }
 
     void shadow() {

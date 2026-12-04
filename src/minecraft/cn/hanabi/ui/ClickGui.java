@@ -174,6 +174,7 @@ public final class ClickGui extends GuiScreen {
         panels.remove(panel);
         panels.add(panel);
         if (panel.header(fy) && button == 0) {
+            panel.grab();
             dragging = panel;
             dragX = fx - panel.x;
             dragY = fy - panel.y;

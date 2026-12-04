@@ -58,6 +58,8 @@ final class HanabiUi {
     }
 
     static void gradient(int x, int y, int w, int h, int tl, int tr, int bl, int br) {
+        boolean alphaTest = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        GlStateManager.disableAlpha();
         GlStateManager.enableBlend();
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771);
         GlStateManager.disableTexture2D();
@@ -72,6 +74,7 @@ final class HanabiUi {
         tess.draw();
         GlStateManager.shadeModel(GL11.GL_FLAT);
         GlStateManager.enableTexture2D();
+        if (alphaTest) GlStateManager.enableAlpha();
     }
 
     private static void vertex(WorldRenderer buf, int x, int y, int c) {
