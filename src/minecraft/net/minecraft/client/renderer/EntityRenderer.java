@@ -1294,7 +1294,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
       if (pass == 0 || pass == 2) {
          this.mc.mcProfiler.endStartSection("updatechunks");
          Lagometer.timerChunkUpload.start();
-         this.mc.renderGlobal.updateChunks(finishTimeNano);
+         renderglobal.updateChunks(finishTimeNano, this.mc.gameSettings.ofChunkUploadBudget);
          Lagometer.timerChunkUpload.end();
       }
 

@@ -760,3 +760,8 @@ of.options.FONT_BATCHING=Font batching
 of.options.FONT_BATCHING.shaderFallback=Shader fallback
 of.options.FONT_BATCHING.tooltip.1=Groups nearby glyphs from the same texture page.
 of.options.FONT_BATCHING.tooltip.2=Uses legacy text rendering while shaders are active.
+
+of.options.CHUNK_UPLOAD_BUDGET=Chunk upload budget
+of.options.CHUNK_UPLOAD_BUDGET.tooltip.1=Spreads queued chunk uploads across frames.
+of.options.CHUNK_UPLOAD_BUDGET.tooltip.2=Checks the 2 ms budget between chunks.
+of.options.CHUNK_UPLOAD_BUDGET.tooltip.3=Chunks may take longer to appear while moving.

@@ -2,11 +2,12 @@ package net.minecraft.client.renderer.chunk;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Queues;
+import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
-import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListenableFutureTask;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
@@ -72,31 +73,25 @@ public class ChunkRenderDispatcher {
       return String.format("pC: %03d, pU: %1d, aB: %1d", this.queueChunkUpdates.size(), this.queueChunkUploads.size(), this.queueFreeRenderBuilders.size());
    }
 
-   public boolean runChunkUploads(long p_178516_1_) {
-      boolean flag = false;
-
-      long i;
+   public boolean runChunkUploads(long deadlineNano) {
+      boolean uploaded = false;
       do {
-         boolean flag1 = false;
-         ListenableFutureTask pendingUpload = null;
+         ListenableFutureTask<?> pendingUpload;
          synchronized (this.queueChunkUploads) {
             pendingUpload = this.queueChunkUploads.poll();
          }
 
-         if (pendingUpload != null) {
-            pendingUpload.run();
-            flag1 = true;
-            flag = true;
-         }
-
-         if (p_178516_1_ == 0L || !flag1) {
+         if (pendingUpload == null) {
             break;
          }
 
-         i = p_178516_1_ - System.nanoTime();
-      } while (i >= 0L);
+         if (!pendingUpload.isCancelled()) {
+            pendingUpload.run();
+            uploaded = true;
+         }
+      } while (deadlineNano == Long.MAX_VALUE || (deadlineNano != 0L && deadlineNano - System.nanoTime() > 0L));
 
-      return flag;
+      return uploaded;
    }
 
    public boolean updateChunkLater(RenderChunk chunkRenderer) {
@@ -146,20 +141,11 @@ public class ChunkRenderDispatcher {
 
    public void stopChunkUpdates() {
       this.clearChunkUpdates();
-
-      while (this.runChunkUploads(0L)) {
+      if (this.listPausedBuilders.size() != this.countRenderBuilders) {
+         // A worker may still need its final upload to run before it returns its builder.
+         this.pauseChunkUpdates();
+         this.resumeChunkUpdates();
       }
-
-      List<RegionRenderCacheBuilder> list = Lists.newArrayList();
-
-      while (list.size() != this.countRenderBuilders) {
-         try {
-            list.add(this.allocateRenderBuilder());
-         } catch (InterruptedException var3) {
-         }
-      }
-
-      this.queueFreeRenderBuilders.addAll(list);
    }
 
    public void freeRenderBuilder(RegionRenderCacheBuilder p_178512_1_) {
@@ -199,29 +185,60 @@ public class ChunkRenderDispatcher {
       return var4;
    }
 
-   public ListenableFuture<Object> uploadChunk(
-      final EnumWorldBlockLayer player, final WorldRenderer p_178503_2_, final RenderChunk chunkRenderer, final CompiledChunk compiledChunkIn
-   ) {
-      if (Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
-         if (OpenGlHelper.useVbo()) {
-            this.uploadVertexBuffer(p_178503_2_, chunkRenderer.getVertexBufferByLayer(player.ordinal()));
-         } else {
-            this.uploadDisplayList(p_178503_2_, ((ListedRenderChunk)chunkRenderer).getDisplayList(player, compiledChunkIn), chunkRenderer);
+   void uploadChunk(ChunkCompileTaskGenerator generator, CompiledChunk compiledChunk, FutureCallback<Void> callback) {
+      EnumSet<EnumWorldBlockLayer> layers = EnumSet.noneOf(EnumWorldBlockLayer.class);
+      if (generator.getType() == ChunkCompileTaskGenerator.Type.REBUILD_CHUNK) {
+         for (EnumWorldBlockLayer layer : RenderChunk.ENUM_WORLD_BLOCK_LAYERS) {
+            if (compiledChunk.isLayerStarted(layer)) {
+               layers.add(layer);
+            }
+         }
+      } else if (compiledChunk.getState() != null && !compiledChunk.isLayerEmpty(EnumWorldBlockLayer.TRANSLUCENT)) {
+         layers.add(EnumWorldBlockLayer.TRANSLUCENT);
+      }
+
+      if (layers.isEmpty()) {
+         callback.onSuccess(null);
+      } else if (Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
+         this.uploadChunkLayers(generator, compiledChunk, layers);
+         callback.onSuccess(null);
+      } else {
+         ListenableFutureTask<Void> task = ListenableFutureTask.create(() -> this.uploadChunkLayers(generator, compiledChunk, layers), null);
+         Futures.addCallback(task, callback);
+         generator.addFinishRunnable(() -> task.cancel(false));
+         synchronized (this.queueChunkUploads) {
+            if (!task.isCancelled()) {
+               this.queueChunkUploads.add(task);
+            }
+         }
+      }
+   }
+
+   private void uploadChunkLayers(ChunkCompileTaskGenerator generator, CompiledChunk compiledChunk, EnumSet<EnumWorldBlockLayer> layers) {
+      // Cancellation returns the builder to the pool, so it must wait for this upload.
+      generator.getLock().lock();
+      try {
+         if (generator.getStatus() != ChunkCompileTaskGenerator.Status.UPLOADING) {
+            return;
          }
 
-         p_178503_2_.setTranslation(0.0, 0.0, 0.0);
-         return Futures.immediateFuture((Object)null);
-      } else {
-         ListenableFutureTask<Object> listenablefuturetask = ListenableFutureTask.create(new Runnable() {
-            @Override
-            public void run() {
-               ChunkRenderDispatcher.this.uploadChunk(player, p_178503_2_, chunkRenderer, compiledChunkIn);
+         RenderChunk chunk = generator.getRenderChunk();
+         RegionRenderCacheBuilder builder = generator.getRegionRenderCacheBuilder();
+         boolean useVbo = OpenGlHelper.useVbo();
+         for (EnumWorldBlockLayer layer : layers) {
+            WorldRenderer renderer = builder.getWorldRendererByLayer(layer);
+            if (useVbo) {
+               this.uploadVertexBuffer(renderer, chunk.getVertexBufferByLayer(layer.ordinal()));
+            } else if (!compiledChunk.isLayerEmpty(layer)) {
+               int displayList = ((ListedRenderChunk)chunk).getDisplayList(layer, compiledChunk);
+               this.uploadDisplayList(renderer, displayList, chunk);
+            } else {
+               renderer.reset();
             }
-         }, (Object)null);
-         synchronized (this.queueChunkUploads) {
-            this.queueChunkUploads.add(listenablefuturetask);
-            return listenablefuturetask;
+            renderer.setTranslation(0.0, 0.0, 0.0);
          }
+      } finally {
+         generator.getLock().unlock();
       }
    }
 

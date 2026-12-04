@@ -20,7 +20,8 @@ public class GuiPerformanceSettingsOF extends GuiScreen {
       GameSettings.Options.RENDER_REGIONS,
       GameSettings.Options.LAZY_CHUNK_LOADING,
       GameSettings.Options.SMART_ANIMATIONS,
-      GameSettings.Options.FONT_BATCHING
+      GameSettings.Options.FONT_BATCHING,
+      GameSettings.Options.CHUNK_UPLOAD_BUDGET
    };
    private TooltipManager tooltipManager = new TooltipManager(this, new TooltipProviderOptions());
 

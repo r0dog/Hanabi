@@ -1958,8 +1958,12 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
    }
 
    public void updateChunks(long finishTimeNano) {
-      finishTimeNano = (long)((double)finishTimeNano + 1.0E8);
-      this.displayListEntitiesDirty = this.displayListEntitiesDirty | this.renderDispatcher.runChunkUploads(finishTimeNano);
+      this.updateChunks(finishTimeNano, false);
+   }
+
+   void updateChunks(long finishTimeNano, boolean limitUploadTime) {
+      long uploadDeadlineNano = limitUploadTime ? System.nanoTime() + 2_000_000L : finishTimeNano + 100_000_000L;
+      this.displayListEntitiesDirty = this.displayListEntitiesDirty | this.renderDispatcher.runChunkUploads(uploadDeadlineNano);
       if (this.chunksToUpdateForced.size() > 0) {
          Iterator itForced = this.chunksToUpdateForced.iterator();
 

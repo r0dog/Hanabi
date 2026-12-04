@@ -204,6 +204,7 @@ public class GameSettings {
    public boolean ofRenderRegions = false;
    public boolean ofSmartAnimations = false;
    public boolean ofFontBatching;
+   public boolean ofChunkUploadBudget;
    public float ofAoLevel = 1.0F;
    public int ofAaLevel = 0;
    public int ofAfLevel = 1;
@@ -1797,6 +1798,10 @@ public class GameSettings {
          this.ofFontBatching = !this.ofFontBatching;
       }
 
+      if (p_setOptionValueOF_1_ == GameSettings.Options.CHUNK_UPLOAD_BUDGET) {
+         this.ofChunkUploadBudget = !this.ofChunkUploadBudget;
+      }
+
       if (p_setOptionValueOF_1_ == GameSettings.Options.SMART_ANIMATIONS) {
          this.ofSmartAnimations = !this.ofSmartAnimations;
          this.mc.renderGlobal.loadRenderers();
@@ -2134,6 +2139,8 @@ public class GameSettings {
             return var2 + Lang.get("of.options.FONT_BATCHING.shaderFallback");
          }
          return var2 + (this.ofFontBatching ? Lang.getOn() : Lang.getOff());
+      } else if (p_getKeyBindingOF_1_ == GameSettings.Options.CHUNK_UPLOAD_BUDGET) {
+         return var2 + (this.ofChunkUploadBudget ? Lang.getOn() : Lang.getOff());
       } else if (p_getKeyBindingOF_1_ == GameSettings.Options.SMART_ANIMATIONS) {
          return this.ofSmartAnimations ? var2 + Lang.getOn() : var2 + Lang.getOff();
       } else if (p_getKeyBindingOF_1_ == GameSettings.Options.DYNAMIC_FOV) {
@@ -2458,6 +2465,10 @@ public class GameSettings {
                   this.ofFontBatching = Boolean.parseBoolean(as[1]);
                }
 
+               if (as[0].equals("ofChunkUploadBudget") && as.length >= 2) {
+                  this.ofChunkUploadBudget = Boolean.parseBoolean(as[1]);
+               }
+
                if (as[0].equals("ofSmartAnimations") && as.length >= 2) {
                   this.ofSmartAnimations = Boolean.valueOf(as[1]);
                }
@@ -2592,6 +2603,7 @@ public class GameSettings {
          printwriter.println("ofRenderRegions:" + this.ofRenderRegions);
          printwriter.println("ofSmartAnimations:" + this.ofSmartAnimations);
          printwriter.println("ofFontBatching:" + this.ofFontBatching);
+         printwriter.println("ofChunkUploadBudget:" + this.ofChunkUploadBudget);
          printwriter.println("ofDynamicFov:" + this.ofDynamicFov);
          printwriter.println("ofAlternateBlocks:" + this.ofAlternateBlocks);
          printwriter.println("ofDynamicLights:" + this.ofDynamicLights);
@@ -2655,6 +2667,7 @@ public class GameSettings {
       this.ofOcclusionFancy = false;
       this.ofSmartAnimations = false;
       this.ofFontBatching = false;
+      this.ofChunkUploadBudget = false;
       this.ofSmoothFps = false;
       Config.updateAvailableProcessors();
       this.ofSmoothWorld = Config.isSingleProcessor();
@@ -2910,7 +2923,8 @@ public class GameSettings {
       RENDER_REGIONS("of.options.RENDER_REGIONS", false, false),
       SHOW_GL_ERRORS("of.options.SHOW_GL_ERRORS", false, false),
       SMART_ANIMATIONS("of.options.SMART_ANIMATIONS", false, false),
-      FONT_BATCHING("of.options.FONT_BATCHING", false, false);
+      FONT_BATCHING("of.options.FONT_BATCHING", false, false),
+      CHUNK_UPLOAD_BUDGET("of.options.CHUNK_UPLOAD_BUDGET", false, false);
 
       private final boolean enumFloat;
       private final boolean enumBoolean;

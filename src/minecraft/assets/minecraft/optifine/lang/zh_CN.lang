@@ -785,3 +785,8 @@ of.options.FONT_BATCHING=字体批处理
 of.options.FONT_BATCHING.shaderFallback=光影回退
 of.options.FONT_BATCHING.tooltip.1=合并同一纹理页的相邻字形绘制。
 of.options.FONT_BATCHING.tooltip.2=启用光影时沿用原字体渲染路径。
+
+of.options.CHUNK_UPLOAD_BUDGET=区块上传限时
+of.options.CHUNK_UPLOAD_BUDGET.tooltip.1=将排队的区块上传分摊到多帧。
+of.options.CHUNK_UPLOAD_BUDGET.tooltip.2=每上传一个区块后检查 2 毫秒预算。
+of.options.CHUNK_UPLOAD_BUDGET.tooltip.3=快速移动时，区块可能更晚出现。

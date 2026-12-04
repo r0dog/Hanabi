@@ -1,17 +1,11 @@
 package net.minecraft.client.renderer.chunk;
 
-import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.FutureCallback;
-import com.google.common.util.concurrent.Futures;
-import com.google.common.util.concurrent.ListenableFuture;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.CancellationException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RegionRenderCacheBuilder;
 import net.minecraft.crash.CrashReport;
 import net.minecraft.entity.Entity;
-import net.minecraft.util.EnumWorldBlockLayer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -122,69 +116,40 @@ public class ChunkRenderWorker implements Runnable
                 generator.getLock().unlock();
             }
 
-            final CompiledChunk lvt_7_1_ = generator.getCompiledChunk();
-            ArrayList lvt_8_1_ = Lists.newArrayList();
-
-            if (chunkcompiletaskgenerator$type == ChunkCompileTaskGenerator.Type.REBUILD_CHUNK)
+            final CompiledChunk compiledChunk = generator.getCompiledChunk();
+            this.chunkRenderDispatcher.uploadChunk(generator, compiledChunk, new FutureCallback<Void>()
             {
-                for (EnumWorldBlockLayer enumworldblocklayer : EnumWorldBlockLayer.values())
+                @Override
+                public void onSuccess(Void unused)
                 {
-                    if (lvt_7_1_.isLayerStarted(enumworldblocklayer))
-                    {
-                        lvt_8_1_.add(this.chunkRenderDispatcher.uploadChunk(enumworldblocklayer, generator.getRegionRenderCacheBuilder().getWorldRendererByLayer(enumworldblocklayer), generator.getRenderChunk(), lvt_7_1_));
-                    }
-                }
-            }
-            else if (chunkcompiletaskgenerator$type == ChunkCompileTaskGenerator.Type.RESORT_TRANSPARENCY)
-            {
-                lvt_8_1_.add(this.chunkRenderDispatcher.uploadChunk(EnumWorldBlockLayer.TRANSLUCENT, generator.getRegionRenderCacheBuilder().getWorldRendererByLayer(EnumWorldBlockLayer.TRANSLUCENT), generator.getRenderChunk(), lvt_7_1_));
-            }
-
-            final ListenableFuture<List<Object>> listenablefuture = Futures.allAsList(lvt_8_1_);
-            generator.addFinishRunnable(new Runnable()
-            {
-                public void run()
-                {
-                    listenablefuture.cancel(false);
-                }
-            });
-            Futures.addCallback(listenablefuture, new FutureCallback<List<Object>>()
-            {
-                public void onSuccess(List<Object> p_onSuccess_1_)
-                {
-                    ChunkRenderWorker.this.freeRenderBuilder(generator);
                     generator.getLock().lock();
-                    label21:
+                    try
                     {
-                        try
+                        if (generator.getStatus() == ChunkCompileTaskGenerator.Status.UPLOADING)
                         {
-                            if (generator.getStatus() == ChunkCompileTaskGenerator.Status.UPLOADING)
-                            {
-                                generator.setStatus(ChunkCompileTaskGenerator.Status.DONE);
-                                break label21;
-                            }
-
-                            if (!generator.isFinished())
-                            {
-                                ChunkRenderWorker.LOGGER.warn("Chunk render task was " + generator.getStatus() + " when I expected it to be uploading; aborting task");
-                            }
+                            generator.getRenderChunk().setCompiledChunk(compiledChunk);
+                            generator.setStatus(ChunkCompileTaskGenerator.Status.DONE);
                         }
-                        finally
+                        else if (!generator.isFinished())
                         {
-                            generator.getLock().unlock();
+                            LOGGER.warn("Chunk render task was " + generator.getStatus() + " when I expected it to be uploading; aborting task");
                         }
-
-                        return;
                     }
-                    generator.getRenderChunk().setCompiledChunk(lvt_7_1_);
+                    finally
+                    {
+                        generator.getLock().unlock();
+                        ChunkRenderWorker.this.freeRenderBuilder(generator);
+                    }
                 }
-                public void onFailure(Throwable p_onFailure_1_)
+
+                @Override
+                public void onFailure(Throwable failure)
                 {
                     ChunkRenderWorker.this.freeRenderBuilder(generator);
 
-                    if (!(p_onFailure_1_ instanceof CancellationException) && !(p_onFailure_1_ instanceof InterruptedException))
+                    if (!(failure instanceof CancellationException) && !(failure instanceof InterruptedException))
                     {
-                        Minecraft.getMinecraft().crashed(CrashReport.makeCrashReport(p_onFailure_1_, "Rendering chunk"));
+                        Minecraft.getMinecraft().crashed(CrashReport.makeCrashReport(failure, "Rendering chunk"));
                     }
                 }
             });
