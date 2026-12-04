@@ -84,6 +84,10 @@ public final class Mouse {
 
     public static boolean isCreated() { return GameWindow.isCreated(); }
     public static boolean isInsideWindow() { return grabbed || inside; }
+    public static double windowX() { return x; }
+    public static double windowY() { return y; }
+    public static double eventWindowX() { return current == null ? x : current.windowX; }
+    public static double eventWindowY() { return current == null ? y : current.windowY; }
     public static boolean isButtonDown(int button) { return button >= 0 && button < down.length && down[button]; }
     public static int getX() { return (int) (x * GameWindow.getFramebufferWidth() / GameWindow.getWidth()); }
     public static int getY() { return GameWindow.getFramebufferHeight() - 1 - (int) (y * GameWindow.getFramebufferHeight() / GameWindow.getHeight()); }
@@ -112,6 +116,8 @@ public final class Mouse {
         private final boolean down;
         private final int scroll;
         private final boolean motion;
+        private final double windowX = Mouse.x;
+        private final double windowY = Mouse.y;
         private final int x = getX();
         private final int y = getY();
 

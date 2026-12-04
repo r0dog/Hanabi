@@ -1,0 +1,182 @@
+package cn.hanabi.config;
+
+import cn.hanabi.module.ClientModule;
+import cn.hanabi.module.Setting;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonIOException;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import java.awt.Point;
+import java.awt.geom.Point2D;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+/** Client-thread storage. Keep unknown keys so changing the installed modules is reversible. */
+public final class ConfigManager {
+    private static final Logger LOG = LogManager.getLogger("Hanabi");
+    private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
+    private final Path file;
+    private JsonObject root = new JsonObject();
+    private final JsonObject modules;
+    private boolean writable = true;
+    private boolean dirty;
+
+    public ConfigManager(Path file) {
+        this.file = file.toAbsolutePath();
+        try (Reader reader = Files.newBufferedReader(this.file, StandardCharsets.UTF_8)) {
+            JsonElement document = new JsonParser().parse(reader);
+            if (!document.isJsonObject())
+                throw new JsonParseException("Expected a config object");
+            JsonElement entries = document.getAsJsonObject().get("modules");
+            if (entries != null && !entries.isJsonObject())
+                throw new JsonParseException("Expected a modules object");
+            root = document.getAsJsonObject();
+        } catch (NoSuchFileException missing) {
+            // First launch. Registration below fills in the defaults.
+        } catch (JsonIOException failure) {
+            disableWrites(failure);
+        } catch (JsonParseException invalid) {
+            try {
+                Path backup = Files.createTempFile(this.file.getParent(), "config-invalid-", ".json");
+                Files.copy(this.file, backup, StandardCopyOption.REPLACE_EXISTING);
+                LOG.warn("Invalid Hanabi config. Original saved to " + backup, invalid);
+            } catch (IOException failure) {
+                disableWrites(failure);
+            }
+        } catch (IOException failure) {
+            disableWrites(failure);
+        }
+        modules = root.has("modules") ? root.getAsJsonObject("modules") : new JsonObject();
+        root.add("modules", modules);
+    }
+
+    private void disableWrites(Exception failure) {
+        writable = false;
+        LOG.warn("Could not read or back up " + file + ". Using in-memory settings for this session.", failure);
+    }
+
+    public boolean getEnabled(String id, boolean fallback) {
+        JsonElement value = modules.get(id);
+        if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
+            return value.getAsBoolean();
+        }
+        modules.addProperty(id, fallback);
+        dirty = true;
+        return fallback;
+    }
+
+    public void setEnabled(String id, boolean enabled) {
+        modules.addProperty(id, enabled);
+        dirty = true;
+        save();
+    }
+
+    public void bindSettings(ClientModule module) {
+        if (module.settings().isEmpty())
+            return;
+        JsonObject values = object(object(root, "settings"), module.id);
+        for (Setting<?> setting : module.settings()) {
+            setting.bind(values.get(setting.id), next -> {
+                if (!next.equals(values.get(setting.id))) {
+                    values.add(setting.id, next);
+                    dirty = true;
+                }
+            });
+        }
+    }
+
+    private static JsonObject object(JsonObject parent, String key) {
+        if (!parent.has(key) || !parent.get(key).isJsonObject())
+            parent.add(key, new JsonObject());
+        return parent.getAsJsonObject(key);
+    }
+
+    public Point getPanelPosition(String id) {
+        Point2D.Float point = panelPosition(id);
+        return point == null ? null : new Point(Math.round(point.x), Math.round(point.y));
+    }
+
+    public Point2D.Float panelPosition(String id) {
+        JsonElement layout = root.get("panels");
+        if (layout == null || !layout.isJsonObject())
+            return null;
+        JsonElement panel = layout.getAsJsonObject().get(id);
+        if (panel == null || !panel.isJsonObject())
+            return null;
+        JsonElement x = panel.getAsJsonObject().get("x");
+        JsonElement y = panel.getAsJsonObject().get("y");
+        if (!isNumber(x) || !isNumber(y))
+            return null;
+        float px = x.getAsFloat(), py = y.getAsFloat();
+        return Float.isFinite(px) && Float.isFinite(py) ? new Point2D.Float(px, py) : null;
+    }
+
+    private static boolean isNumber(JsonElement value) {
+        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
+    }
+
+    public void setPanelPosition(String id, float x, float y) {
+        if (!root.has("panels") || !root.get("panels").isJsonObject())
+            root.add("panels", new JsonObject());
+        JsonObject panel = new JsonObject();
+        panel.addProperty("x", x);
+        panel.addProperty("y", y);
+        root.getAsJsonObject("panels").add(id, panel);
+        dirty = true;
+        save();
+    }
+
+    public void resetPanels() {
+        if (root.remove("panels") != null) {
+            dirty = true;
+            save();
+        }
+    }
+
+    public boolean azureGui() {
+        JsonElement style = root.get("clickGui");
+        return style != null && style.isJsonPrimitive() && "azureware".equals(style.getAsString());
+    }
+
+    public void setAzureGui(boolean azure) {
+        root.addProperty("clickGui", azure ? "azureware" : "classic");
+        dirty = true;
+        save();
+    }
+
+    public void save() {
+        if (!dirty || !writable)
+            return;
+        try {
+            Files.createDirectories(file.getParent());
+            Path temp = Files.createTempFile(file.getParent(), "config-", ".tmp");
+            try {
+                try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
+                    JSON.toJson(root, writer);
+                }
+                try {
+                    Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException unsupported) {
+                    Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+                dirty = false;
+            } finally {
+                Files.deleteIfExists(temp);
+            }
+        } catch (IOException failure) {
+            LOG.warn("Could not save " + file, failure);
+        }
+    }
+}

@@ -185,10 +185,16 @@ public final class GameWindow {
         }
         long frameTime = 1_000_000_000L / fps;
         long now = System.nanoTime();
-        if (nextFrame > now && nextFrame - now < frameTime) {
-            LockSupport.parkNanos(nextFrame - now);
+        // A changed cap, a stalled frame or an early wakeup must not leave the deadline racing ahead.
+        long remaining = nextFrame - now;
+        if (remaining > frameTime || remaining < -frameTime) {
+            nextFrame = now;
         }
-        nextFrame = Math.max(nextFrame + frameTime, System.nanoTime());
+        while (nextFrame > now && !Thread.currentThread().isInterrupted()) {
+            LockSupport.parkNanos(nextFrame - now);
+            now = System.nanoTime();
+        }
+        nextFrame = Math.max(nextFrame + frameTime, now);
     }
 
     public static int getWidth() { return width; }

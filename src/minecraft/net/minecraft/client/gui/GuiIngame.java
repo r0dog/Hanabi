@@ -178,6 +178,8 @@ public class GuiIngame extends Gui {
 
       if (this.mc.gameSettings.showDebugInfo) {
          this.overlayDebug.renderDebugInfo(scaledresolution);
+      } else {
+         this.mc.getHanabi().modules().renderHud(this.mc);
       }
 
       if (this.recordPlayingUpFor > 0) {

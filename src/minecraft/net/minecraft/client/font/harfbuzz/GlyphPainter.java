@@ -6,6 +6,7 @@ import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.DoubleToIntFunction;
 import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.util.LongHashMap;
 import org.apache.commons.io.IOUtils;
@@ -30,6 +31,8 @@ abstract class GlyphPainter implements AutoCloseable {
     private int program, vbo;
     private int viewportUniform;
     private float red, green, blue, alpha;
+    private DoubleToIntFunction tint;
+    private float tintOrigin, tintWidth;
 
     static String shaderSource(String name) {
         try (InputStream stream = GlyphPainter.class.getResourceAsStream(name)) {
@@ -82,6 +85,11 @@ abstract class GlyphPainter implements AutoCloseable {
     abstract void resetAtlas();
 
     void draw(TextLayout layout, float x, float y, float size, int base, boolean shadow, int[] palette) {
+        draw(layout, x, y, size, base, shadow, palette, null, false);
+    }
+
+    void draw(TextLayout layout, float x, float y, float size, int base, boolean shadow, int[] palette,
+              DoubleToIntFunction colors, boolean glow) {
         if (layout.glyphs.isEmpty()) return;
         int previousProgram = glGetInteger(GL_CURRENT_PROGRAM);
         int previousBuffer = glGetInteger(GL_ARRAY_BUFFER_BINDING);
@@ -113,6 +121,16 @@ abstract class GlyphPainter implements AutoCloseable {
             int pixels = pixelSize(size, x, y, viewport, stack);
             bind();
             try {
+                tint = colors;
+                tintOrigin = x;
+                tintWidth = Math.max(1, layout.width * size);
+                if (glow) {
+                    for (int i = 0; i < 8; i++) {
+                        double angle = i * Math.PI / 4;
+                        paint(layout, x + (float)Math.cos(angle) * 1.35f, y + (float)Math.sin(angle) * 1.35f,
+                                size, pixels, 0x24ffffff, false, palette);
+                    }
+                }
                 if (shadow) {
                     int dark = (base & 0xfcfcfc) >> 2 | base & 0xff000000;
                     float offset = size / 9f;
@@ -121,6 +139,7 @@ abstract class GlyphPainter implements AutoCloseable {
                 paint(layout, x, y, size, pixels, base, false, palette);
                 flush();
             } finally {
+                tint = null;
                 vertices.clear();
                 unbind();
             }
@@ -215,8 +234,14 @@ abstract class GlyphPainter implements AutoCloseable {
     }
 
     private void vertex(float x, float y, float u, float v, float offset, float inv, float nx, float ny, float shear) {
-        vertices.put(x).put(y).put(u).put(v).put(offset).put(inv).put(nx).put(ny).put(shear)
-                .put(red).put(green).put(blue).put(alpha);
+        vertices.put(x).put(y).put(u).put(v).put(offset).put(inv).put(nx).put(ny).put(shear);
+        if (tint == null) {
+            vertices.put(red).put(green).put(blue).put(alpha);
+        } else {
+            int c = tint.applyAsInt((x - tintOrigin) / tintWidth);
+            vertices.put((c >> 16 & 255) / 255f).put((c >> 8 & 255) / 255f).put((c & 255) / 255f)
+                    .put(alpha * ((c >>> 24) / 255f));
+        }
     }
 
     private void flush() {

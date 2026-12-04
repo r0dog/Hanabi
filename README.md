@@ -41,4 +41,13 @@ Windows 和 Linux 客户端要求 OpenGL 3.3 或更高版本的兼容模式（Co
 
 字体批处理、光影回退和性能对比用法见 [渲染性能](docs/render-performance.md)。
 
-游戏界面默认使用原版字体。自定义界面可通过 `Minecraft.getHarfBuzzFontRenderer()` 同时绘制矢量文字。调用示例与资源包配置见 [HarfBuzz 字体系统](docs/harfbuzz-fonts.md)。
+## Hanabi 6.0
+
+点击主菜单中央的 Hanabi 图标或按右 Shift 打开 ClickGUI。主菜单按钮的文字在悬停时显示。菜单帧率遵循视频设置中的帧率上限和垂直同步。
+
+- **Classic** 使用 140 × 260 的分类面板。左键切换模块，右键模块或点击箭头打开 240 × 280 的设置窗口。拖动面板标题调整位置，点击顶部按钮重置布局。小窗口会等比缩放整套界面。
+- **AzureWare** 通过 Classic 左上角的 AzureWare 按钮切换。顶部标签筛选分类，卡片开关控制模块，点击模块标题进入完整设置。界面使用 Hanabi 1.5.1 归档中的原始背景、导航、开关、控件贴图和 Comfortaa 字体。[资源来源](https://github.com/liaic/Hanabi/tree/5a673a4347f4f84f93c9bda94802fc01cbd7c8a4/Jars)
+- **设置** 支持开关、带步长的滑块、模式、文本、颜色和物品选择。设置页的分组标题可折叠，Esc 返回上一级。帧率显示支持自定义标签、位置和渐变、彩虹或发光文字。物品计数支持按本地化名称或注册 ID 搜索，选择单个或多个物品及其变种。
+- **配置** 自动保存到游戏目录的 `Hanabi/config.json`。现有模块开关和面板位置可继续读取，新增设置放在 `settings` 下，界面风格保存在 `clickGui`。
+
+客户端入口在 `src/minecraft/cn/hanabi/Hanabi.java`。新模块继承 `ClientModule`，通过 `setting(分组, 设置, 显示条件)` 声明设置，再在客户端初始化时用 `ModuleManager.register` 注册。设置 ID 用于持久化，界面文字位于 `assets/hanabi/lang`。矢量字体配置见 [HarfBuzz 字体系统](docs/harfbuzz-fonts.md)。

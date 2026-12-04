@@ -10,13 +10,19 @@ import org.apache.logging.log4j.LogManager;
 /** Client-thread API for custom text. One handle remains valid across resource reloads. */
 public final class HarfBuzzFontRenderer implements IResourceManagerReloadListener, AutoCloseable {
     private final Minecraft client;
+    private final net.minecraft.util.ResourceLocation configuration;
     private final int[] palette = new int[32];
     private IResourceManager resources;
     private VectorFont current;
     private boolean requested;
 
     public HarfBuzzFontRenderer(Minecraft client) {
+        this(client, new net.minecraft.util.ResourceLocation("font/harfbuzz.properties"));
+    }
+
+    public HarfBuzzFontRenderer(Minecraft client, net.minecraft.util.ResourceLocation configuration) {
         this.client = client;
+        this.configuration = configuration;
     }
 
     @Override
@@ -28,7 +34,7 @@ public final class HarfBuzzFontRenderer implements IResourceManagerReloadListene
     private void reload() {
         VectorFont next = null;
         try {
-            next = VectorFont.load(resources);
+            next = VectorFont.load(resources, configuration);
             if (next != null) {
                 Language language = client.getLanguageManager().getCurrentLanguage();
                 if (language == null) next.setLanguage("und", false);
@@ -71,6 +77,11 @@ public final class HarfBuzzFontRenderer implements IResourceManagerReloadListene
     /** Accepts ARGB and returns the right edge of the text in GUI coordinates. */
     public float drawString(String text, float x, float y, float size, int argb, boolean shadow) {
         return font().draw(text, x, y, size, argb, shadow, palette);
+    }
+
+    /** Colors span the shaped run. All glyphs and optional glow share the streaming draw batch. */
+    public void drawTinted(String text, float x, float y, float size, java.util.function.DoubleToIntFunction tint, boolean glow) {
+        font().drawTinted(text, x, y, size, tint, glow, palette);
     }
 
     /** Offsets refer to the original UTF-16 string, including formatting codes. */

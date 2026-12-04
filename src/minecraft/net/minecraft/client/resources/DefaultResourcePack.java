@@ -15,7 +15,7 @@ import net.minecraft.client.resources.data.IMetadataSerializer;
 import net.minecraft.util.ResourceLocation;
 
 public class DefaultResourcePack implements IResourcePack {
-   public static final Set<String> defaultResourceDomains = ImmutableSet.of("minecraft", "realms");
+   public static final Set<String> defaultResourceDomains = ImmutableSet.of("minecraft", "realms", "hanabi");
    private final Map<String, File> mapAssets;
 
    public DefaultResourcePack(Map<String, File> p_i46346_1_) {

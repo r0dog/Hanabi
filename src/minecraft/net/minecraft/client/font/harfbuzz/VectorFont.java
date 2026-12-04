@@ -32,9 +32,9 @@ final class VectorFont implements AutoCloseable {
 
     private VectorFont() {}
 
-    public static VectorFont load(IResourceManager resources) throws IOException {
+    public static VectorFont load(IResourceManager resources, ResourceLocation configuration) throws IOException {
         Properties config = new Properties();
-        List<IResource> layers = resources.getAllResources(new ResourceLocation("font/harfbuzz.properties"));
+        List<IResource> layers = resources.getAllResources(configuration);
         try {
             for (IResource layer : layers) config.load(layer.getInputStream());
         } finally {
@@ -124,6 +124,11 @@ final class VectorFont implements AutoCloseable {
         TextLayout shaped = layout(text);
         painter.draw(shaped, x, y, em, argb, shadow, palette);
         return x + shaped.width * em;
+    }
+
+    void drawTinted(String text, float x, float y, float em, java.util.function.DoubleToIntFunction tint, boolean glow, int[] palette) {
+        checkSize(em);
+        if (text != null && !text.isEmpty()) painter.draw(layout(text), x, y, em, -1, false, palette, tint, glow);
     }
 
     int hit(String text, float x, float em, boolean caret) { return layout(text).hit(x / em, caret); }

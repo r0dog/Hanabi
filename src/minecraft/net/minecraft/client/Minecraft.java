@@ -1,5 +1,7 @@
 package net.minecraft.client;
 
+import cn.hanabi.Hanabi;
+import cn.hanabi.ui.ClickGui;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
@@ -238,6 +240,8 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     public FontRenderer fontRendererObj;
     public FontRenderer standardGalacticFontRenderer;
     private final HarfBuzzFontRenderer harfBuzzFontRenderer = new HarfBuzzFontRenderer(this);
+    private final HarfBuzzFontRenderer azureFont = new HarfBuzzFontRenderer(this, new ResourceLocation("hanabi:font/azure.properties"));
+    public HarfBuzzFontRenderer getAzureFont() { return azureFont; }
 
     /** The GuiScreen that's being displayed at the moment. */
     public GuiScreen currentScreen;
@@ -262,6 +266,9 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
     /** The game settings that currently hold effect. */
     public GameSettings gameSettings;
+    private Hanabi hanabi;
+
+    public Hanabi getHanabi() { return this.hanabi; }
 
     /** Mouse helper instance. */
     public MouseHelper mouseHelper;
@@ -475,6 +482,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         }
 
         logger.info("LWJGL Version: " + Platform.getVersion());
+        GameWindow.setTitle(Hanabi.TITLE);
         this.setWindowIcon();
         this.setInitialDisplayMode();
         this.createDisplay();
@@ -508,6 +516,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.mcResourceManager.registerReloadListener(this.fontRendererObj);
         this.mcResourceManager.registerReloadListener(this.standardGalacticFontRenderer);
         this.mcResourceManager.registerReloadListener(this.harfBuzzFontRenderer);
+        this.mcResourceManager.registerReloadListener(this.azureFont);
         this.mcResourceManager.registerReloadListener(new GrassColorReloadListener());
         this.mcResourceManager.registerReloadListener(new FoliageColorReloadListener());
         AchievementList.openInventory.setStatStringFormatter(new IStatStringFormat()
@@ -560,6 +569,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         this.effectRenderer = new EffectRenderer(this.theWorld, this.renderEngine);
         this.checkGLError("Post startup");
         this.ingameGUI = new GuiIngame(this);
+        this.hanabi = new Hanabi(this.mcDataDir.toPath());
 
         if (this.serverName != null)
         {
@@ -637,27 +647,15 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
         if (util$enumos != Util.EnumOS.OSX)
         {
-            InputStream inputstream = null;
-            InputStream inputstream1 = null;
-
-            try
+            try (InputStream small = this.mcDefaultResourcePack.getInputStream(new ResourceLocation("hanabi:icons/logo16.png"));
+                 InputStream medium = this.mcDefaultResourcePack.getInputStream(new ResourceLocation("hanabi:icons/logo32.png"));
+                 InputStream large = this.mcDefaultResourcePack.getInputStream(new ResourceLocation("hanabi:icons/logo128.png")))
             {
-                inputstream = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_16x16.png"));
-                inputstream1 = this.mcDefaultResourcePack.getInputStreamAssets(new ResourceLocation("icons/icon_32x32.png"));
-
-                if (inputstream != null && inputstream1 != null)
-                {
-                    GameWindow.setIcon(new ByteBuffer[] {this.readImageToBuffer(inputstream), this.readImageToBuffer(inputstream1)});
-                }
+                GameWindow.setIcon(new ByteBuffer[] {this.readImageToBuffer(small), this.readImageToBuffer(medium), this.readImageToBuffer(large)});
             }
             catch (IOException ioexception)
             {
                 logger.error((String)"Couldn\'t set icon", (Throwable)ioexception);
-            }
-            finally
-            {
-                IOUtils.closeQuietly(inputstream);
-                IOUtils.closeQuietly(inputstream1);
             }
         }
     }
@@ -968,6 +966,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
     {
         try
         {
+            if (this.hanabi != null) this.hanabi.shutdown();
             this.stream.shutdownStream();
             logger.info("Stopping!");
 
@@ -986,6 +985,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         {
             try {
                 this.harfBuzzFontRenderer.close();
+                this.azureFont.close();
             } finally {
                 GameWindow.destroy();
             }
@@ -1165,7 +1165,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
 
     public int getLimitFramerate()
     {
-        return this.theWorld == null && this.currentScreen != null ? 30 : this.gameSettings.limitFramerate;
+        return this.gameSettings.limitFramerate;
     }
 
     public boolean isFramerateLimitBelowMax()
@@ -1827,6 +1827,11 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                     }
                     else
                     {
+                        if (k == Hanabi.CLICK_GUI_KEY && !Keyboard.isRepeatEvent())
+                        {
+                            this.displayGuiScreen(new ClickGui(null));
+                            continue;
+                        }
                         if (this.gameSettings.keyBindChat.isPressed() && chatVisible && !Keyboard.isKeyDown(61))
                         {
                             this.displayGuiScreen(new GuiChat());

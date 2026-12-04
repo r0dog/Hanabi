@@ -1,16 +1,12 @@
 package net.minecraft.client.gui;
 
-import com.google.common.collect.Lists;
-import java.io.BufferedReader;
+import cn.hanabi.Hanabi;
+import cn.hanabi.ui.ClickGui;
+import cn.hanabi.ui.HanabiMainMenu;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.net.URI;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.List;
-import java.util.Random;
-import java.util.concurrent.atomic.AtomicInteger;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
@@ -18,7 +14,6 @@ import net.minecraft.client.renderer.WorldRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.resources.I18n;
-import net.minecraft.client.settings.GameSettings;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.MathHelper;
 import net.minecraft.util.ResourceLocation;
@@ -27,7 +22,6 @@ import net.minecraft.world.storage.ISaveFormat;
 import net.minecraft.world.storage.WorldInfo;
 import net.optifine.CustomPanorama;
 import net.optifine.CustomPanoramaProperties;
-import org.apache.commons.io.Charsets;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.GL11;
@@ -35,21 +29,13 @@ import org.lwjgl.opengl.GL;
 import net.minecraft.client.platform.glu.Project;
 
 public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
-   private static final AtomicInteger field_175373_f = new AtomicInteger(0);
    private static final Logger logger = LogManager.getLogger();
-   private static final Random RANDOM = new Random();
-   private float updateCounter;
    private String splashText;
-   private GuiButton buttonResetDemo;
    private int panoramaTimer;
-   private DynamicTexture viewportTexture;
-   private boolean field_175375_v = true;
    private final Object threadLock = new Object();
    private String openGLWarning1;
    private String openGLWarning2;
    private String openGLWarningLink;
-   private static final ResourceLocation splashTexts = new ResourceLocation("texts/splashes.txt");
-   private static final ResourceLocation minecraftTitleTextures = new ResourceLocation("textures/gui/title/minecraft.png");
    private static final ResourceLocation[] titlePanoramaPaths = new ResourceLocation[]{
       new ResourceLocation("textures/gui/title/background/panorama_0.png"),
       new ResourceLocation("textures/gui/title/background/panorama_1.png"),
@@ -66,44 +52,9 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    private int field_92020_v;
    private int field_92019_w;
    private ResourceLocation backgroundTexture;
-   private GuiButton modButton;
-   private GuiScreen modUpdateNotification;
 
    public GuiMainMenu() {
       this.openGLWarning2 = field_96138_a;
-      this.splashText = "missingno";
-      BufferedReader bufferedreader = null;
-
-      try {
-         List<String> list = Lists.newArrayList();
-         bufferedreader = new BufferedReader(
-            new InputStreamReader(Minecraft.getMinecraft().getResourceManager().getResource(splashTexts).getInputStream(), Charsets.UTF_8)
-         );
-
-         String s;
-         while ((s = bufferedreader.readLine()) != null) {
-            s = s.trim();
-            if (!s.isEmpty()) {
-               list.add(s);
-            }
-         }
-
-         if (!list.isEmpty()) {
-            do {
-               this.splashText = list.get(RANDOM.nextInt(list.size()));
-            } while (this.splashText.hashCode() == 125780783);
-         }
-      } catch (IOException var12) {
-      } finally {
-         if (bufferedreader != null) {
-            try {
-               bufferedreader.close();
-            } catch (IOException var111) {
-            }
-         }
-      }
-
-      this.updateCounter = RANDOM.nextFloat();
       this.openGLWarning1 = "";
       if (!GL.getCapabilities().OpenGL20 && !OpenGlHelper.areShadersSupported()) {
          this.openGLWarning1 = I18n.format("title.oldgl1");
@@ -124,12 +75,11 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    protected void keyTyped(char typedChar, int keyCode) throws IOException {
+      if (keyCode == Hanabi.CLICK_GUI_KEY) this.mc.displayGuiScreen(new ClickGui(this));
    }
 
    @Override
    public void initGui() {
-      this.viewportTexture = new DynamicTexture(256, 256);
-      this.backgroundTexture = this.mc.getTextureManager().getDynamicTextureLocation("background", this.viewportTexture);
       Calendar calendar = Calendar.getInstance();
       calendar.setTime(new Date());
       if (calendar.get(2) + 1 == 12 && calendar.get(5) == 24) {
@@ -140,17 +90,7 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
          this.splashText = "OOoooOOOoooo! Spooky!";
       }
 
-      int i = 24;
-      int j = this.height / 4 + 48;
-      if (this.mc.isDemo()) {
-         this.addDemoButtons(j, 24);
-      } else {
-         this.addSingleplayerMultiplayerButtons(j, 24);
-      }
-
-      this.buttonList.add(new GuiButton(0, this.width / 2 - 100, j + 72 + 12, 98, 20, I18n.format("menu.options")));
-      this.buttonList.add(new GuiButton(4, this.width / 2 + 2, j + 72 + 12, 98, 20, I18n.format("menu.quit")));
-      this.buttonList.add(new GuiButtonLanguage(5, this.width / 2 - 124, j + 72 + 12));
+      HanabiMainMenu.addButtons(this.mc, this.buttonList, this.width, this.height);
       synchronized (this.threadLock) {
          this.field_92023_s = this.fontRendererObj.getStringWidth(this.openGLWarning1);
          this.field_92024_r = this.fontRendererObj.getStringWidth(this.openGLWarning2);
@@ -165,31 +105,12 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    }
 
-   private void addSingleplayerMultiplayerButtons(int p_73969_1_, int p_73969_2_) {
-      this.buttonList.add(new GuiButton(1, this.width / 2 - 100, p_73969_1_, I18n.format("menu.singleplayer")));
-      this.buttonList.add(new GuiButton(2, this.width / 2 - 100, p_73969_1_ + p_73969_2_ * 1, I18n.format("menu.multiplayer")));
-
-   }
-
-   private void addDemoButtons(int p_73972_1_, int p_73972_2_) {
-      this.buttonList.add(new GuiButton(11, this.width / 2 - 100, p_73972_1_, I18n.format("menu.playdemo")));
-      this.buttonList
-         .add(this.buttonResetDemo = new GuiButton(12, this.width / 2 - 100, p_73972_1_ + p_73972_2_ * 1, I18n.format("menu.resetdemo")));
-      ISaveFormat isaveformat = this.mc.getSaveLoader();
-      WorldInfo worldinfo = isaveformat.getWorldInfo("Demo_World");
-      if (worldinfo == null) {
-         this.buttonResetDemo.enabled = false;
-      }
-   }
-
    @Override
    protected void actionPerformed(GuiButton button) throws IOException {
+      if (button.id == HanabiMainMenu.MODULES) this.mc.displayGuiScreen(new ClickGui(this));
+
       if (button.id == 0) {
          this.mc.displayGuiScreen(new GuiOptions(this, this.mc.gameSettings));
-      }
-
-      if (button.id == 5) {
-         this.mc.displayGuiScreen(new GuiLanguage(this, this.mc.gameSettings, this.mc.getLanguageManager()));
       }
 
       if (button.id == 1) {
@@ -422,65 +343,24 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-      GlStateManager.disableAlpha();
-      this.renderSkybox(mouseX, mouseY, partialTicks);
-      GlStateManager.enableAlpha();
-      Tessellator tessellator = Tessellator.getInstance();
-      WorldRenderer vertexbuffer = tessellator.getWorldRenderer();
-      int i = 274;
-      int j = this.width / 2 - i / 2;
-      int k = 30;
-      int overlay1Top = -2130706433;
-      int overlay1Bottom = 16777215;
-      int overlay2Top = 0;
-      int overlay2Bottom = Integer.MIN_VALUE;
-      CustomPanoramaProperties cpp = CustomPanorama.getCustomPanoramaProperties();
-      if (cpp != null) {
-         overlay1Top = cpp.getOverlay1Top();
-         overlay1Bottom = cpp.getOverlay1Bottom();
-         overlay2Top = cpp.getOverlay2Top();
-         overlay2Bottom = cpp.getOverlay2Bottom();
-      }
-
-      if (overlay1Top != 0 || overlay1Bottom != 0) {
-         this.drawGradientRect(0, 0, this.width, this.height, overlay1Top, overlay1Bottom);
-      }
-
-      if (overlay2Top != 0 || overlay2Bottom != 0) {
-         this.drawGradientRect(0, 0, this.width, this.height, overlay2Top, overlay2Bottom);
-      }
-
-      this.mc.getTextureManager().bindTexture(minecraftTitleTextures);
-      GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
-      if ((double)this.updateCounter < 1.0E-4) {
-         this.drawTexturedModalRect(j + 0, k + 0, 0, 0, 99, 44);
-         this.drawTexturedModalRect(j + 99, k + 0, 129, 0, 27, 44);
-         this.drawTexturedModalRect(j + 99 + 26, k + 0, 126, 0, 3, 44);
-         this.drawTexturedModalRect(j + 99 + 26 + 3, k + 0, 99, 0, 26, 44);
-         this.drawTexturedModalRect(j + 155, k + 0, 0, 45, 155, 44);
+      CustomPanoramaProperties panorama = CustomPanorama.getCustomPanoramaProperties();
+      if (panorama == null) {
+         HanabiMainMenu.drawBackground(this.mc, this.width, this.height);
       } else {
-         this.drawTexturedModalRect(j + 0, k + 0, 0, 0, 155, 44);
-         this.drawTexturedModalRect(j + 155, k + 0, 0, 45, 155, 44);
+         if (this.backgroundTexture == null) {
+            this.backgroundTexture = this.mc.getTextureManager().getDynamicTextureLocation("background", new DynamicTexture(256, 256));
+         }
+         GlStateManager.disableAlpha();
+         this.renderSkybox(mouseX, mouseY, partialTicks);
+         GlStateManager.enableAlpha();
+         this.drawGradientRect(0, 0, this.width, this.height, panorama.getOverlay1Top(), panorama.getOverlay1Bottom());
+         this.drawGradientRect(0, 0, this.width, this.height, panorama.getOverlay2Top(), panorama.getOverlay2Bottom());
       }
 
-      GlStateManager.pushMatrix();
-      GlStateManager.translate((float)(this.width / 2 + 90), 70.0F, 0.0F);
-      GlStateManager.rotate(-20.0F, 0.0F, 0.0F, 1.0F);
-      float f = 1.8F - MathHelper.abs(MathHelper.sin((float)(Minecraft.getSystemTime() % 1000L) / 1000.0F * (float) Math.PI * 2.0F) * 0.1F);
-      f = f * 100.0F / (float)(this.fontRendererObj.getStringWidth(this.splashText) + 32);
-      GlStateManager.scale(f, f, f);
-      this.drawCenteredString(this.fontRendererObj, this.splashText, 0, -8, -256);
-      GlStateManager.popMatrix();
-      String s = "Minecraft 1.8.9";
-      if (this.mc.isDemo()) {
-         s = s + " Demo";
+      HanabiMainMenu.drawBrand(this.mc, this.width, this.height);
+      if (this.splashText != null) {
+         this.drawCenteredString(this.fontRendererObj, this.splashText, this.width / 2, this.height / 4, -1);
       }
-
-      this.drawString(this.fontRendererObj, s, 2, this.height - 10, -1);
-
-
-      String s1 = "Copyright Mojang AB. Do not distribute!";
-      this.drawString(this.fontRendererObj, s1, this.width - this.fontRendererObj.getStringWidth(s1) - 2, this.height - 10, -1);
       if (this.openGLWarning1 != null && this.openGLWarning1.length() > 0) {
          drawRect(this.field_92022_t - 2, this.field_92021_u - 2, this.field_92020_v + 2, this.field_92019_w - 1, 1428160512);
          this.drawString(this.fontRendererObj, this.openGLWarning1, this.field_92022_t, this.field_92021_u, -1);
@@ -490,9 +370,13 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
       }
 
       super.drawScreen(mouseX, mouseY, partialTicks);
+   }
 
-      if (this.modUpdateNotification != null) {
-         this.modUpdateNotification.drawScreen(mouseX, mouseY, partialTicks);
+   @Override
+   public void onGuiClosed() {
+      if (this.backgroundTexture != null) {
+         this.mc.getTextureManager().deleteTexture(this.backgroundTexture);
+         this.backgroundTexture = null;
       }
    }
 
