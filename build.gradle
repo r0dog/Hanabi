@@ -182,7 +182,7 @@ def jbrHome = providers.gradleProperty('jbrHome')
     .getOrElse(localJbr.isDirectory() ? localJbr.path : System.getProperty('java.home'))
 def jbrJava = new File(jbrHome, os == 'windows' ? 'bin/java.exe' : 'bin/java')
 
-def configureClient = { JavaExec task ->
+def configureClient = { JavaExec task, boolean hotReload = false ->
     task.group = 'application'
     task.dependsOn prepareClientAssets, prepareClientNatives, prepareLogging
     task.classpath = sourceSets.main.runtimeClasspath
@@ -192,6 +192,19 @@ def configureClient = { JavaExec task ->
     task.maxHeapSize = '2g'
     task.jvmArgs "-Djava.library.path=${nativeDir.get().asFile.absolutePath}",
         "-Dlog4j.configurationFile=${logConfig.absolutePath}"
+    def collector = providers.gradleProperty('clientGc').orNull
+    if (collector == 'g1' || (collector == 'zgc' && hotReload)) {
+        task.jvmArgs '-XX:+UseG1GC'
+        if (hotReload && collector == 'zgc') {
+            task.doFirst {
+                logger.lifecycle('runClientHot uses G1 because enhanced class redefinition requires G1 or Serial GC.')
+            }
+        }
+    } else if (collector == 'zgc') {
+        task.jvmArgs '-XX:+UseZGC'
+    } else if (collector != null) {
+        throw new GradleException('clientGc must be g1 or zgc')
+    }
 }
 
 tasks.register('runClient', JavaExec) {
@@ -205,7 +218,7 @@ tasks.register('runClient', JavaExec) {
 
 tasks.register('runClientHot', JavaExec) {
     description = 'Run the Minecraft client with enhanced live class redefinition.'
-    configureClient(delegate)
+    configureClient(delegate, true)
     executable = jbrJava.absolutePath
     doFirst {
         jvmArgs '-XX:+AllowEnhancedClassRedefinition', '-XX:HotswapAgent=external',
@@ -216,7 +229,10 @@ tasks.register('runClientHot', JavaExec) {
 tasks.register('benchmarkChunks', JavaExec) {
     description = 'Measure frame time and chunk uploads in an isolated single-player world.'
     configureClient(delegate)
+    def benchmarkJar = tasks.named('jar', Jar)
+    dependsOn benchmarkJar
     mainClass = 'net.minecraft.client.main.Main'
+    jvmArgs '-Xlog:gc*:file=gc.log:uptimemillis,level,tags'
     timeout = java.time.Duration.ofMinutes(5)
     def clientJavaHome = providers.gradleProperty('clientJavaHome').orNull
     if (clientJavaHome != null) {
@@ -227,6 +243,9 @@ tasks.register('benchmarkChunks', JavaExec) {
         def benchmarkRoot = layout.buildDirectory.dir('benchmark/chunks').get().asFile
         Files.createDirectories(benchmarkRoot.toPath())
         def runDir = Files.createTempDirectory(benchmarkRoot.toPath(), 'run-').toFile()
+        def clientSnapshot = new File(runDir, 'benchmark-client.jar')
+        Files.copy(benchmarkJar.get().archiveFile.get().asFile.toPath(), clientSnapshot.toPath())
+        classpath = files(clientSnapshot) + configurations.runtimeClasspath
         workingDir = runDir
         args '--version', 'mcp-benchmark', '--accessToken', '0', '--assetsDir', new File(gameDir, 'assets').absolutePath,
             '--assetIndex', minecraft.assetIndex.id, '--username', 'Benchmark', '--userProperties', '{}'

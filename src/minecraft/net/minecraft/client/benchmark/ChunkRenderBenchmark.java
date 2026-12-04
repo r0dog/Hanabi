@@ -44,6 +44,8 @@ public final class ChunkRenderBenchmark {
     private final boolean flight;
     private final boolean useVbo = Boolean.parseBoolean(System.getProperty("mcp.chunkBenchmark.vbo", "true"));
     private final long startTime = System.nanoTime();
+    private long worldLoadStart;
+    private long worldLoadStartUptimeMs;
     private boolean joinedWorld;
     private int trialIndex;
     private int frame = -INITIAL_WARMUP_FRAMES;
@@ -113,6 +115,8 @@ public final class ChunkRenderBenchmark {
             throw new IllegalStateException("Chunk benchmark requires VBO and render region support");
         }
 
+        this.worldLoadStartUptimeMs = ManagementFactory.getRuntimeMXBean().getUptime();
+        this.worldLoadStart = System.nanoTime();
         this.minecraft.launchIntegratedServer("benchmark", "Chunk benchmark",
             new WorldSettings(SEED, WorldSettings.GameType.CREATIVE, true, false, WorldType.DEFAULT));
     }
@@ -128,6 +132,8 @@ public final class ChunkRenderBenchmark {
 
         if (!this.joinedWorld) {
             this.joinedWorld = true;
+            long worldLoadNanos = System.nanoTime() - this.worldLoadStart;
+            long worldReadyUptimeMs = ManagementFactory.getRuntimeMXBean().getUptime();
             if (Boolean.getBoolean("mcp.chunkBenchmark.shaders") && !Config.isShaders()) {
                 throw new IllegalStateException("The requested benchmark shader pack did not activate");
             }
@@ -144,6 +150,9 @@ public final class ChunkRenderBenchmark {
                 "VBO: " + OpenGlHelper.useVbo(),
                 "Seed: " + SEED,
                 "Camera: " + CAMERA,
+                "World load start (JVM uptime ms): " + this.worldLoadStartUptimeMs,
+                "World ready (JVM uptime ms): " + worldReadyUptimeMs,
+                "World load (ns): " + worldLoadNanos,
                 "Java: " + System.getProperty("java.version")
             ), StandardCharsets.UTF_8);
         }
@@ -173,7 +182,8 @@ public final class ChunkRenderBenchmark {
     }
 
     public static ChunkRenderBenchmark rendering() {
-        return active != null && active.minecraft.isCallingFromMinecraftThread() && active.frameInWorld ? active : null;
+        ChunkRenderBenchmark benchmark = active;
+        return benchmark != null && benchmark.minecraft.isCallingFromMinecraftThread() && benchmark.frameInWorld ? benchmark : null;
     }
 
     public boolean isSampling() {
