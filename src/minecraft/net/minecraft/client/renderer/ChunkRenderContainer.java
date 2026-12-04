@@ -1,7 +1,7 @@
 package net.minecraft.client.renderer;
 
-import com.google.common.collect.Lists;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
 import net.minecraft.client.renderer.chunk.RenderChunk;
 import net.minecraft.util.BlockPos;
@@ -12,14 +12,14 @@ public abstract class ChunkRenderContainer {
    private double viewEntityX;
    private double viewEntityY;
    private double viewEntityZ;
-   protected List<RenderChunk> renderChunks = Lists.newArrayListWithCapacity(17424);
+   protected List<RenderChunk> renderChunks = Collections.emptyList();
    protected boolean initialized;
    private BitSet animatedSpritesRendered;
    private final BitSet animatedSpritesCached = new BitSet();
 
    public void initialize(double viewEntityXIn, double viewEntityYIn, double viewEntityZIn) {
       this.initialized = true;
-      this.renderChunks.clear();
+      this.renderChunks = Collections.emptyList();
       this.viewEntityX = viewEntityXIn;
       this.viewEntityY = viewEntityYIn;
       this.viewEntityZ = viewEntityZIn;
@@ -46,12 +46,14 @@ public abstract class ChunkRenderContainer {
       );
    }
 
-   public void addRenderChunk(RenderChunk renderChunkIn, EnumWorldBlockLayer layer) {
-      this.renderChunks.add(renderChunkIn);
+   public void setRenderChunks(List<RenderChunk> chunks, EnumWorldBlockLayer layer) {
+      this.renderChunks = chunks;
       if (this.animatedSpritesRendered != null) {
-         BitSet animatedSprites = renderChunkIn.compiledChunk.getAnimatedSprites(layer);
-         if (animatedSprites != null) {
-            this.animatedSpritesRendered.or(animatedSprites);
+         for (RenderChunk chunk : chunks) {
+            BitSet animatedSprites = chunk.getCompiledChunk().getAnimatedSprites(layer);
+            if (animatedSprites != null) {
+               this.animatedSpritesRendered.or(animatedSprites);
+            }
          }
       }
    }

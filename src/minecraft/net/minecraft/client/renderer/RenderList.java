@@ -60,7 +60,6 @@ public class RenderList extends ChunkRenderContainer {
          }
 
          GlStateManager.resetColor();
-         this.renderChunks.clear();
       }
    }
 

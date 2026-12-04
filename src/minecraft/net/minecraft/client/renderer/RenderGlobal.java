@@ -189,6 +189,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
    private List<RenderGlobal.ContainerLocalRenderInformation> renderInfosShadow = new ArrayList(1024);
    private List<RenderGlobal.ContainerLocalRenderInformation> renderInfosEntitiesShadow = new ArrayList(1024);
    private List<RenderGlobal.ContainerLocalRenderInformation> renderInfosTileEntitiesShadow = new ArrayList(1024);
+   private final TerrainLayers mainTerrainLayers = new TerrainLayers();
+   private final TerrainLayers shadowTerrainLayers = new TerrainLayers();
    private int renderDistance = 0;
    private int renderDistanceSq = 0;
    private static final Set SET_ALL_FACINGS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(EnumFacing.VALUES)));
@@ -528,6 +530,8 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       this.chunksToUpdate.clear();
       this.chunksToUpdateForced.clear();
       this.chunksToResortTransparency.clear();
+      this.mainTerrainLayers.clear();
+      this.shadowTerrainLayers.clear();
       this.renderDispatcher.stopChunkUpdates();
    }
 
@@ -881,6 +885,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       RenderChunk renderChunkPlayer = this.viewFrustum
          .getRenderChunk(new BlockPos(viewEntity.posX, viewEntity.posY, viewEntity.posZ));
       if (Shaders.isShadowPass) {
+         this.shadowTerrainLayers.invalidate();
          this.renderInfos = this.renderInfosShadow;
          this.renderInfosEntities = this.renderInfosEntitiesShadow;
          this.renderInfosTileEntities = this.renderInfosTileEntitiesShadow;
@@ -913,6 +918,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
             }
          }
       } else {
+         this.mainTerrainLayers.invalidate();
          this.renderInfos = this.renderInfosNormal;
          this.renderInfosEntities = this.renderInfosEntitiesNormal;
          this.renderInfosTileEntities = this.renderInfosTileEntitiesNormal;
@@ -1153,6 +1159,17 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 
    public int renderBlockLayer(EnumWorldBlockLayer blockLayerIn, double partialTicks, int pass, Entity entityIn) {
       RenderHelper.disableStandardItemLighting();
+      this.mc.mcProfiler.startSection("filterempty");
+      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
+      long layerStart = benchmark != null ? System.nanoTime() : 0L;
+      TerrainLayers terrainLayers = Shaders.isShadowPass ? this.shadowTerrainLayers : this.mainTerrainLayers;
+      List<RenderChunk> chunks = terrainLayers.get(this.renderInfos, blockLayerIn);
+      this.renderContainer.setRenderChunks(chunks, blockLayerIn);
+      if (benchmark != null) {
+         benchmark.record(Metric.LAYER_LIST_NS, System.nanoTime() - layerStart);
+      }
+      this.mc.mcProfiler.endSection();
+
       if (blockLayerIn == EnumWorldBlockLayer.TRANSLUCENT && !Shaders.isShadowPass) {
          this.mc.mcProfiler.startSection("translucent_sort");
          double d0 = entityIn.posX - this.prevRenderSortX;
@@ -1162,52 +1179,25 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
             this.prevRenderSortX = entityIn.posX;
             this.prevRenderSortY = entityIn.posY;
             this.prevRenderSortZ = entityIn.posZ;
-            int k = 0;
             this.chunksToResortTransparency.clear();
-
-            for (RenderGlobal.ContainerLocalRenderInformation renderglobal$containerlocalrenderinformation : this.renderInfos) {
-               if (renderglobal$containerlocalrenderinformation.renderChunk.compiledChunk.isLayerStarted(blockLayerIn) && k++ < 15) {
-                  this.chunksToResortTransparency.add(renderglobal$containerlocalrenderinformation.renderChunk);
-               }
+            for (int i = chunks.size() - 1; i >= Math.max(0, chunks.size() - 15); i--) {
+               this.chunksToResortTransparency.add(chunks.get(i));
             }
          }
 
          this.mc.mcProfiler.endSection();
       }
 
-      this.mc.mcProfiler.startSection("filterempty");
-      ChunkRenderBenchmark benchmark = ChunkRenderBenchmark.sampling();
-      long layerStart = benchmark != null ? System.nanoTime() : 0L;
-      int l = 0;
-      boolean flag = blockLayerIn == EnumWorldBlockLayer.TRANSLUCENT;
-      int i1 = flag ? this.renderInfos.size() - 1 : 0;
-      int i = flag ? -1 : this.renderInfos.size();
-      int j1 = flag ? -1 : 1;
-
-      for (int j = i1; j != i; j += j1) {
-         RenderChunk renderchunk = this.renderInfos.get(j).renderChunk;
-         if (!renderchunk.getCompiledChunk().isLayerEmpty(blockLayerIn)) {
-            l++;
-            this.renderContainer.addRenderChunk(renderchunk, blockLayerIn);
-         }
-      }
-      if (benchmark != null) {
-         benchmark.record(Metric.LAYER_LIST_NS, System.nanoTime() - layerStart);
-      }
-
-      if (l == 0) {
-         this.mc.mcProfiler.endSection();
-         return l;
-      } else {
+      if (!chunks.isEmpty()) {
          if (Config.isFogOff() && this.mc.entityRenderer.fogStandard) {
             GlStateManager.disableFog();
          }
 
-         this.mc.mcProfiler.endStartSection("render_" + blockLayerIn);
+         this.mc.mcProfiler.startSection("render_" + blockLayerIn);
          this.renderBlockLayer(blockLayerIn);
          this.mc.mcProfiler.endSection();
-         return l;
       }
+      return chunks.size();
    }
 
    private void renderBlockLayer(EnumWorldBlockLayer blockLayerIn) {
@@ -2930,6 +2920,45 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
       synchronized (this.setTileEntities) {
          this.setTileEntities.removeAll(tileEntitiesToRemove);
          this.setTileEntities.addAll(tileEntitiesToAdd);
+      }
+   }
+
+   private static final class TerrainLayers {
+      private final List<List<RenderChunk>> layers = new ArrayList<>();
+      private boolean valid;
+
+      private TerrainLayers() {
+         for (EnumWorldBlockLayer layer : RenderChunk.ENUM_WORLD_BLOCK_LAYERS) {
+            this.layers.add(new ArrayList<>());
+         }
+      }
+
+      private List<RenderChunk> get(List<ContainerLocalRenderInformation> visible, EnumWorldBlockLayer layer) {
+         if (!this.valid) {
+            this.clear();
+            for (ContainerLocalRenderInformation info : visible) {
+               RenderChunk chunk = info.renderChunk;
+               int mask = chunk.getCompiledChunk().getLayerMask();
+               while (mask != 0) {
+                  this.layers.get(Integer.numberOfTrailingZeros(mask)).add(chunk);
+                  mask &= mask - 1;
+               }
+            }
+            Collections.reverse(this.layers.get(EnumWorldBlockLayer.TRANSLUCENT.ordinal()));
+            this.valid = true;
+         }
+         return this.layers.get(layer.ordinal());
+      }
+
+      private void invalidate() {
+         this.valid = false;
+      }
+
+      private void clear() {
+         this.invalidate();
+         for (List<RenderChunk> layer : this.layers) {
+            layer.clear();
+         }
       }
    }
 

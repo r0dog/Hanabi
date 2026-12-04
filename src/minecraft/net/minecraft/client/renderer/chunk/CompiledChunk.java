@@ -30,25 +30,27 @@ public class CompiledChunk {
          throw new UnsupportedOperationException();
       }
    };
-   private final boolean[] layersUsed = new boolean[RenderChunk.ENUM_WORLD_BLOCK_LAYERS.length];
    private final boolean[] layersStarted = new boolean[RenderChunk.ENUM_WORLD_BLOCK_LAYERS.length];
-   private boolean empty = true;
+   private int layerMask;
    private final List<TileEntity> tileEntities = Lists.newArrayList();
    private SetVisibility setVisibility = new SetVisibility();
    private WorldRenderer.State state;
    private BitSet[] animatedSprites = new BitSet[RenderChunk.ENUM_WORLD_BLOCK_LAYERS.length];
 
    public boolean isEmpty() {
-      return this.empty;
+      return this.layerMask == 0;
    }
 
    protected void setLayerUsed(EnumWorldBlockLayer layer) {
-      this.empty = false;
-      this.layersUsed[layer.ordinal()] = true;
+      this.layerMask |= 1 << layer.ordinal();
    }
 
    public boolean isLayerEmpty(EnumWorldBlockLayer layer) {
-      return !this.layersUsed[layer.ordinal()];
+      return (this.layerMask & (1 << layer.ordinal())) == 0;
+   }
+
+   public int getLayerMask() {
+      return this.layerMask;
    }
 
    public void setLayerStarted(EnumWorldBlockLayer layer) {

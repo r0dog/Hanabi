@@ -55,7 +55,6 @@ public class VboRenderList extends ChunkRenderContainer {
 
          OpenGlHelper.glBindBuffer(OpenGlHelper.GL_ARRAY_BUFFER, 0);
          GlStateManager.resetColor();
-         this.renderChunks.clear();
       }
    }
 

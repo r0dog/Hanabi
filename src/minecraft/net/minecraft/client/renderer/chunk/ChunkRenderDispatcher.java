@@ -263,7 +263,8 @@ public class ChunkRenderDispatcher {
          layers.add(EnumWorldBlockLayer.TRANSLUCENT);
       }
 
-      if (layers.isEmpty()) {
+      // Publishing a transition from drawable to empty must happen on the render thread.
+      if (layers.isEmpty() && generator.getRenderChunk().getCompiledChunk().isEmpty()) {
          callback.onSuccess(null);
       } else if (Minecraft.getMinecraft().isCallingFromMinecraftThread()) {
          this.uploadChunkLayers(generator, compiledChunk, layers);
