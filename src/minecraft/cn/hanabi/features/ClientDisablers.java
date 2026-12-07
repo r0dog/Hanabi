@@ -80,6 +80,8 @@ public final class ClientDisablers extends FeatureGroup {
     private static int foodSlot(EntityPlayerSP p) {
         for (int i = 0; i < 9; i++) {
             ItemStack stack = p.inventory.getStackInSlot(i);
+            if (i == Minecraft.getMinecraft().getHanabi().features().inventory.appleSlot()
+                    && stack != null && stack.getItem() == net.minecraft.init.Items.golden_apple) continue;
             if (stack != null && stack.stackSize > 0 && stack.getItem() instanceof ItemFood
                 && p.canEat(false))
                 return i;

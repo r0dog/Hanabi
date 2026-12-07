@@ -21,16 +21,16 @@ public class ConfigManagerTest {
     @Test
     public void togglesAndLayoutSurviveReopeningWithoutLosingUnknownModules() throws Exception {
         Path file = temp.newFile().toPath();
-        Files.write(file, "{\"modules\":{\"other\":true,\"fps\":\"bad value\"}}".getBytes(StandardCharsets.UTF_8));
+        Files.write(file, "{\"modules\":{\"other\":true,\"chat\":\"bad value\"}}".getBytes(StandardCharsets.UTF_8));
         ConfigManager config = new ConfigManager(file);
         ModuleManager modules = new ModuleManager(config);
-        ClientModule fps = modules.register(new ClientModule("fps", ClientModule.Category.RENDER, false));
-        assertFalse(fps.isEnabled());
-        modules.setEnabled("fps", true);
+        ClientModule chat = modules.register(new ClientModule("chat", ClientModule.Category.RENDER, false));
+        assertFalse(chat.isEnabled());
+        modules.setEnabled("chat", true);
         config.setPanelPosition("RENDER", 41, 57);
 
         ConfigManager reopened = new ConfigManager(file);
-        assertTrue(reopened.getEnabled("fps", false));
+        assertTrue(reopened.getEnabled("chat", false));
         assertTrue(reopened.getEnabled("other", false));
         assertEquals(new Point(41, 57), reopened.getPanelPosition("RENDER"));
         reopened.resetPanels();

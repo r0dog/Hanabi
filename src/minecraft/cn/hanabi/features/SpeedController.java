@@ -1,6 +1,5 @@
 package cn.hanabi.features;
 
-import cn.hanabi.module.Setting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 
@@ -9,13 +8,11 @@ final class SpeedController {
     private static final double BASE_HOP_SPEED = .2873; // Blocks per tick.
     private static final double AIR_RETENTION = .97;
     private final Feature speed;
-    private final Setting.Slider jumpHeight, moveSpeed, strafeSpeed;
+    private final LocalRules rules;
 
-    SpeedController(Feature speed, Setting.Slider jumpHeight, Setting.Slider moveSpeed, Setting.Slider strafeSpeed) {
-        this.speed = speed;
-        this.jumpHeight = jumpHeight;
-        this.moveSpeed = moveSpeed;
-        this.strafeSpeed = strafeSpeed;
+    SpeedController(LocalRules rules) {
+        this.rules = rules;
+        this.speed = rules.speed;
     }
 
     /** Legit mode silently turns the body 45 degrees so the unified movement fix feeds diagonal input. */
@@ -40,10 +37,21 @@ final class SpeedController {
             return false;
 
         double forwardMotion, strafeMotion, jump;
-        if (mode.equals("custom")) {
-            forwardMotion = forward * moveSpeed.get() / 100d;
-            strafeMotion = strafe * strafeSpeed.get() / 100d;
-            jump = jumpHeight.get() / 100d;
+        boolean groundDrive = mode.equals("ground_drive");
+        boolean momentum = mode.equals("momentum_hop");
+        if ((groundDrive || momentum) && (!playable(Minecraft.getMinecraft(), p) || p.isSneaking())) return false;
+        if (groundDrive && !p.onGround) return false;
+        double length = Math.max(1, Math.hypot(forward, strafe));
+        if (momentum || groundDrive) {
+            double target = rules.cruise.get() / 100d;
+            forwardMotion = target * forward / length;
+            strafeMotion = target * strafe / length;
+            jump = groundDrive ? p.motionY : rules.jumpHeight.get() / 100d;
+        } else if (mode.equals("custom")) {
+            double divisor = rules.normalizeInput.get() ? length : 1;
+            forwardMotion = forward * rules.moveSpeed.get() / (100d * divisor);
+            strafeMotion = strafe * rules.strafeSpeed.get() / (100d * divisor);
+            jump = rules.jumpHeight.get() / 100d;
         } else {
             double takeoff;
             switch (mode) {
@@ -52,14 +60,14 @@ final class SpeedController {
                 case "bhop_high": takeoff = .45; break;
                 default: return false;
             }
-            double length = Math.hypot(forward, strafe);
-            double input = Math.min(1, length);
+            double inputLength = Math.hypot(forward, strafe);
+            double input = Math.min(1, inputLength);
             double horizontal = takeoff * input;
             if (!p.onGround) {
                 double carried = Math.hypot(p.motionX, p.motionZ) * AIR_RETENTION;
                 horizontal = Math.min(horizontal, Math.max(BASE_HOP_SPEED * input, carried));
             }
-            double scale = horizontal / length;
+            double scale = horizontal / inputLength;
             forwardMotion = forward * scale;
             strafeMotion = strafe * scale;
             jump = .42;
@@ -69,8 +77,18 @@ final class SpeedController {
             p.motionY = jump;
         double radians = Math.toRadians(p.rotationYaw);
         double cos = Math.cos(radians), sin = Math.sin(radians);
-        p.motionX = strafeMotion * cos - forwardMotion * sin;
-        p.motionZ = forwardMotion * cos + strafeMotion * sin;
+        double dx = strafeMotion * cos - forwardMotion * sin - p.motionX;
+        double dz = forwardMotion * cos + strafeMotion * sin - p.motionZ;
+        double blend = 1;
+        if (groundDrive || momentum) {
+            double step = rules.acceleration.get() / 100d;
+            if (!p.onGround) step *= rules.airSteering.get() / 100d;
+            blend = Math.min(1, step / Math.max(1e-8, Math.hypot(dx, dz)));
+        } else if (mode.equals("custom") && !p.onGround) {
+            blend = rules.airSteering.get() / 100d;
+        }
+        p.motionX += dx * blend;
+        p.motionZ += dz * blend;
         p.moveEntity(p.motionX, p.motionY, p.motionZ);
         p.motionY = (p.motionY - .08) * .98;
         return true;

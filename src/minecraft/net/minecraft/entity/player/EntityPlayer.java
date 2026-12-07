@@ -1335,7 +1335,7 @@ public abstract class EntityPlayer extends EntityLivingBase
                 if (f > 0.0F || f1 > 0.0F)
                 {
                     cn.hanabi.features.LocalRules rules = cn.hanabi.features.LocalRules.forPlayer(this);
-                    boolean flag = ((rules != null && rules.criticals.isEnabled() && (!rules.criticals.using("sprint_only") || this.isSprinting())) || (this.fallDistance > 0.0F && !this.onGround)) && !this.isOnLadder() && !this.isInWater() && !this.isPotionActive(Potion.blindness) && this.ridingEntity == null && targetEntity instanceof EntityLivingBase;
+                    boolean flag = ((rules != null && rules.criticals.isEnabled() && (rules.criticals.using("always") || (rules.criticals.using("sprint_only") && this.isSprinting()))) || (this.fallDistance > 0.0F && !this.onGround)) && !this.isOnLadder() && !this.isInWater() && !this.isPotionActive(Potion.blindness) && this.ridingEntity == null && targetEntity instanceof EntityLivingBase;
 
                     if (flag && f > 0.0F)
                     {

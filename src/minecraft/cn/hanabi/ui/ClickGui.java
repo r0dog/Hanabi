@@ -132,6 +132,12 @@ public final class ClickGui extends GuiScreen {
                 space.end();
             }
         }
+        if (editor == null && !combo.isOpen()) {
+            String label = ModernClickGui.tr("edit");
+            int w = hudEditorWidth();
+            UiShape.box(4, height-18, w, 14, 3, 0xd3222429, 0, 0);
+            ControlStyle.CLASSIC.label(mc, label, 9, height-11, 8, 0xffedf4ff, false);
+        }
         mc.getHanabi().notifications.drawFeedback(mc, width, height);
     }
     private void drawClassic(int mx, int my, boolean glass) {
@@ -148,6 +154,10 @@ public final class ClickGui extends GuiScreen {
         ControlStyle.CLASSIC.label(mc, reset, left + 22, centerY, 10, -1, false);
         HanabiUi.centered(mc, Hanabi.TITLE, space.w / 2f, space.h - 20, 15, -1, false);
     }
+    private int hudEditorWidth() {
+        return (int)Math.ceil(ControlStyle.CLASSIC.width(mc, ModernClickGui.tr("edit"), 8)) + 10;
+    }
+
     private int resetWidth(String label) {
         return 29 + (int)Math.ceil(ControlStyle.CLASSIC.width(mc, label, 10));
     }
@@ -162,6 +172,11 @@ public final class ClickGui extends GuiScreen {
     protected void mouseClicked(int guiX, int guiY, int button) {
         if (keybind.listening()) {
             keybind.mouse(button, mc);
+            return;
+        }
+        if (button == 0 && editor == null && !combo.isOpen() && guiX >= 4 && guiX < 4+hudEditorWidth()
+                && guiY >= height-18 && guiY < height-4) {
+            mc.getHanabi().clickGui().interfaceScreen(mc).openEditor(this);
             return;
         }
         float fx = space.x(Mouse.eventWindowX()), fy = space.y(Mouse.eventWindowY());

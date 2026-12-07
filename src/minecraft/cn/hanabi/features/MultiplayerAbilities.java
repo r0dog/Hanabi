@@ -38,11 +38,12 @@ public final class MultiplayerAbilities extends FeatureGroup {
         boolean playing = mc.currentScreen == null && player.isEntityAlive() && !player.isSpectator()
             && !mc.getHanabi().features().display.freecam.isEnabled();
         boolean canTakeOff = playing && rules.flight.isEnabled() && player.capabilities.allowFlying;
-        if (!rules.flight.isEnabled() && startedFlight && player.capabilities.isFlying && !player.isSpectator()) {
+        boolean permissionMode = rules.flight.isEnabled() && (rules.flight.using("auto_takeoff") || rules.flight.using("jump_takeoff"));
+        if (!permissionMode && startedFlight && player.capabilities.isFlying && !player.isSpectator()) {
             player.capabilities.isFlying = false;
             player.sendPlayerAbilities();
         }
-        if (!rules.flight.isEnabled() || !player.capabilities.allowFlying || !player.capabilities.isFlying)
+        if (!permissionMode || !player.capabilities.allowFlying || !player.capabilities.isFlying)
             startedFlight = false;
         if (canTakeOff && !player.capabilities.isFlying
             && ((rules.flight.using("auto_takeoff") && !wasAllowed)
@@ -55,21 +56,22 @@ public final class MultiplayerAbilities extends FeatureGroup {
         }
         if (playing)
             wasAllowed = canTakeOff && rules.flight.using("auto_takeoff");
+        boolean flying = mc.getHanabi().features().flightOwnsMotion(player);
         if (turnedDown
-            && (handledFall || !playing || !rules.noFall.isEnabled() || player.onGround || player.isInWater()))
+            && (flying || handledFall || !playing || !rules.noFall.isEnabled() || player.onGround || player.isInWater()))
             restorePitch(mc);
-        if (player.onGround || player.isInWater() || player.motionY >= 0)
+        if (flying || player.onGround || player.isInWater() || player.motionY >= 0)
             handledFall = false;
         if (!playing || (player.isUsingItem() && !mc.getHanabi().features().actions.holdingBlock(mc)))
             return false;
         boolean awaitingRescue = rules.noFall.isEnabled() && player.fallDistance >= 2
             && mc.getHanabi().features().actions.awaitingVoidRescue(player);
-        if (!awaitingRescue && rules.packetNoFall(player)) {
+        if (!flying && !awaitingRescue && rules.packetNoFall(player)) {
             mc.getNetHandler().sendPacketNoEvent(new net.minecraft.network.play.client.C03PacketPlayer(true));
             player.fallDistance = 0;
             return false;
         }
-        if (!awaitingRescue && rules.motionNoFall(player)) {
+        if (!flying && !awaitingRescue && rules.motionNoFall(player)) {
             mc.getNetHandler().sendPacketNoEvent(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
                 player.posX, player.posY, player.posZ, true));
             player.fallDistance = 0;
@@ -85,7 +87,7 @@ public final class MultiplayerAbilities extends FeatureGroup {
                 hint(mc, "need_pearl");
             return true;
         }
-        boolean protect = !awaitingRescue && rules.noFall.isEnabled() && !player.capabilities.isFlying && !handledFall
+        boolean protect = !flying && !awaitingRescue && rules.noFall.isEnabled() && !player.capabilities.isFlying && !handledFall
             && !player.onGround && player.motionY < 0 && !player.isInWater()
             && player.fallDistance >= fallDistance.get() && !rules.cancelFallDamage(player);
         if (!protect) {
@@ -124,6 +126,8 @@ public final class MultiplayerAbilities extends FeatureGroup {
         } else {
             mc.getHanabi().features().viewRotation.holdPitch(player, 90f, ActionRotation.Task.NOFALL);
         }
+        if (!mc.getHanabi().features().viewRotation.readyForAction(player))
+            return true;
         MovingObjectPosition hit = player.rayTrace(reach, 1);
         if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
             || hit.sideHit != EnumFacing.UP || !ground.getBlockPos().equals(hit.getBlockPos()))

@@ -474,6 +474,16 @@ public class GuiIngame extends Gui {
          return;
       }
 
+      if (this.mc.getHanabi().features().display.scoreboard.isEnabled()) {
+         cn.hanabi.ui.ModernClickGui gui = this.mc.getHanabi().clickGui().interfaceScreen(this.mc);
+         gui.sidebar(objective, collection);
+         Rectangle card = gui.customBoardSize(scaledRes.getScaledWidth()-6, scaledRes.getScaledHeight()-6);
+         card.x = scaledRes.getScaledWidth()-card.width-3;
+         card.y = Math.max(3, scaledRes.getScaledHeight()/2-card.height*2/3);
+         this.renderHudPanels(scaledRes, card);
+         gui.drawCustomBoard(card);
+         return;
+      }
       int i = this.getFontRenderer().getStringWidth(objective.getDisplayName());
 
       for (Score score : collection) {

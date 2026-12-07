@@ -24,10 +24,15 @@ import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
 
 public final class WorldOverlays extends FeatureGroup {
-    public final Feature esp = add("esp", RENDER).modes("box", "box", "footprint").tint(0xcc67e4a8);
-    public final Feature players = add("playeresp", RENDER).modes("box", "box", "footprint").tint(0xff60bfff);
+    public final Feature esp = add("esp", RENDER).modes("box", "box", "footprint", "corner_frame", "vitals").tint(0xcc67e4a8);
+    public final Feature players = add("playeresp", RENDER).modes("box", "box", "footprint", "corner_frame", "vitals").tint(0xff60bfff);
+    public final Feature targetEsp = add("targetesp", RENDER).modes("sigma_ring", "box", "sigma_ring", "nurik", "orrery", "seismic").tint(0xff74dcff);
+    private final EntityIndicators.BoxStyle espBox = new EntityIndicators.BoxStyle(esp, 0x3467e4a8, false);
+    private final EntityIndicators.BoxStyle playerBox = new EntityIndicators.BoxStyle(players, 0x3460bfff, false);
+    private final EntityIndicators.BoxStyle targetBox = new EntityIndicators.BoxStyle(targetEsp, 0x4074dcff, true);
     public final Feature items = add("itemesp", RENDER).modes("box", "box", "footprint").tint(0xfff4ce69);
     public final Feature names = add("nametags", RENDER).modes("health", "health", "distance_label", "both");
+    final cn.hanabi.module.Setting.Mode nameStyle = names.choice("name_style", "classic_tag", "classic_tag", "dual_gauge", "health_glass", "team_badge");
     public final Feature tracers =
         add("tracers", RENDER).modes("center", "center", "feet", "head").tint(0x9979dfff);
     public final Feature chests = add("chestesp", WORLD).modes("box", "box", "footprint").tint(0xffe9ae68);
@@ -53,7 +58,10 @@ public final class WorldOverlays extends FeatureGroup {
     private final cn.hanabi.module.Setting.Option espStands = esp.toggle("show_armor_stands", false);
     private final Deque<Vec3> path = new ArrayDeque<>();
     private final List<BlockPos> markedBlocks = new ArrayList<>(), shelters = new ArrayList<>();
-    private boolean scanning;
+    private Iterator<BlockPos> scan;
+    private BlockPos scanOrigin;
+    private final List<BlockPos> nextBlocks = new ArrayList<>(), nextShelters = new ArrayList<>();
+    private int scanBlocks, scanHoles, nextScanTick;
     private String worldKey;
     private List<BlockPos> saved = new ArrayList<>();
 
@@ -62,7 +70,8 @@ public final class WorldOverlays extends FeatureGroup {
         path.clear();
         markedBlocks.clear();
         shelters.clear();
-        scanning = false;
+        scan = null;
+        nextBlocks.clear(); nextShelters.clear(); nextScanTick = 0;
         worldKey = null;
         saved.clear();
     }
@@ -89,29 +98,32 @@ public final class WorldOverlays extends FeatureGroup {
                 path.removeFirst();
         } else
             path.clear();
-        boolean needed = blocks.isEnabled() || holes.isEnabled();
-        if (needed && (!scanning || p.ticksExisted % 12 == 0)) {
-            markedBlocks.clear();
-            shelters.clear();
-            BlockPos origin = new BlockPos(p);
-            int b = blocks.isEnabled() ? blockRadius.get().intValue() : 0;
-            int h = holes.isEnabled() ? holeRadius.get().intValue() : 0;
-            int radius = Math.max(b, h);
-            for (BlockPos pos :
-                BlockPos.getAllInBox(origin.add(-radius, -4, -radius), origin.add(radius, 4, radius))) {
-                int horizontal =
-                    Math.max(Math.abs(pos.getX() - origin.getX()), Math.abs(pos.getZ() - origin.getZ()));
-                if (!mc.theWorld.isBlockLoaded(pos))
-                    continue;
-                if (blocks.isEnabled() && horizontal <= b) {
-                    if (blocks.matchesBlock(mc.theWorld.getBlockState(pos)))
-                        markedBlocks.add(pos);
-                }
-                if (holes.isEnabled() && horizontal <= h && shelter(mc.theWorld, pos))
-                    shelters.add(pos);
-            }
+        int b = blocks.isEnabled() ? blockRadius.get().intValue() : 0;
+        int h = holes.isEnabled() ? holeRadius.get().intValue() : 0;
+        if (b == 0 && h == 0) {
+            scan = null; nextScanTick = 0; return;
         }
-        scanning = needed;
+        if (b != scanBlocks || h != scanHoles || (scan == null && p.ticksExisted >= nextScanTick)) {
+            scanBlocks = b; scanHoles = h;
+            scanOrigin = new BlockPos(p);
+            int r = Math.max(b, h);
+            scan = BlockPos.getAllInBox(scanOrigin.add(-r,-4,-r), scanOrigin.add(r,4,r)).iterator();
+            nextBlocks.clear(); nextShelters.clear();
+            nextScanTick = p.ticksExisted + 12;
+        }
+        if (scan == null) return;
+        for (int i = 0; i < 900 && scan.hasNext(); i++) {
+            BlockPos pos = scan.next();
+            if (!mc.theWorld.isBlockLoaded(pos)) continue;
+            int distance = Math.max(Math.abs(pos.getX()-scanOrigin.getX()), Math.abs(pos.getZ()-scanOrigin.getZ()));
+            if (b > 0 && distance <= b && blocks.matchesBlock(mc.theWorld.getBlockState(pos))) nextBlocks.add(pos);
+            if (h > 0 && distance <= h && shelter(mc.theWorld,pos)) nextShelters.add(pos);
+        }
+        if (!scan.hasNext()) {
+            markedBlocks.clear(); markedBlocks.addAll(nextBlocks);
+            shelters.clear(); shelters.addAll(nextShelters);
+            scan = null;
+        }
     }
 
     private void updateWaypoints(Minecraft mc) {
@@ -140,11 +152,11 @@ public final class WorldOverlays extends FeatureGroup {
         else projectedNames.clear();
         if (!(esp.isEnabled() || players.isEnabled() || items.isEnabled() || tracers.isEnabled()
                 || chests.isEnabled() || blocks.isEnabled() || holes.isEnabled() || trail.isEnabled()
-                || waypoint.isEnabled() || trajectory.isEnabled()))
+                || waypoint.isEnabled() || trajectory.isEnabled() || targetEsp.isEnabled()))
             return;
         RenderManager camera = mc.getRenderManager();
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT
-            | GL11.GL_LINE_BIT | GL11.GL_CURRENT_BIT);
+            | GL11.GL_LINE_BIT | GL11.GL_POINT_BIT | GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT);
         GL11.glPushMatrix();
         try {
             GL11.glTranslated(-camera.viewerPosX, -camera.viewerPosY, -camera.viewerPosZ);
@@ -157,6 +169,9 @@ public final class WorldOverlays extends FeatureGroup {
             GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glEnable(GL11.GL_LINE_SMOOTH);
             GL11.glLineWidth(1.5f);
+            GL11.glDisable(GL11.GL_CULL_FACE);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glShadeModel(GL11.GL_SMOOTH);
             if (esp.isEnabled() || players.isEnabled() || items.isEnabled() || tracers.isEnabled()) {
                 Vec3 start = mc.getRenderViewEntity().getPositionEyes(partial).add(
                     mc.getHanabi().features().viewRotation.active()
@@ -175,10 +190,13 @@ public final class WorldOverlays extends FeatureGroup {
                     Vec3 pos = new Vec3(entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partial,
                         entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partial,
                         entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partial);
-                    if (mark != null && mark.isEnabled() && (!(entity instanceof EntityArmorStand) || espStands.get()))
-                        box(entity.getEntityBoundingBox().offset(
-                                pos.xCoord - entity.posX, pos.yCoord - entity.posY, pos.zCoord - entity.posZ),
-                            mark);
+                    if (mark != null && mark.isEnabled() && (!(entity instanceof EntityArmorStand) || espStands.get())) {
+                        AxisAlignedBB bounds = entity.getEntityBoundingBox().offset(
+                            pos.xCoord - entity.posX, pos.yCoord - entity.posY, pos.zCoord - entity.posZ);
+                        if (mark == items || mark.using("footprint")) box(bounds, mark);
+                        else EntityIndicators.entity(mark, mark == players ? playerBox : espBox, bounds,
+                            (EntityLivingBase)entity, camera.playerViewY);
+                    }
                     if (tracers.isEnabled() && entity instanceof EntityLivingBase
                         && mc.thePlayer.getDistanceSqToEntity(entity) <= traceRadius.get() * traceRadius.get()) {
                         tint(tracers);
@@ -220,6 +238,11 @@ public final class WorldOverlays extends FeatureGroup {
                     box(mark, waypoint);
             if (trajectory.isEnabled())
                 drawTrajectory(mc, partial);
+            if (targetEsp.isEnabled()) {
+                EntityLivingBase target = mc.getHanabi().features().actions.combatTarget();
+                if (target != null && target.worldObj == mc.theWorld && !target.isDead)
+                    EntityIndicators.target(targetEsp, targetBox, target, partial, camera);
+            }
         } finally {
             GL11.glPopMatrix();
             GL11.glPopAttrib();

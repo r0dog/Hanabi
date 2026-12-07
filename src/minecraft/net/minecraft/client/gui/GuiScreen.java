@@ -174,6 +174,10 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
             }
         }
 
+        if (this instanceof net.minecraft.client.gui.inventory.GuiInventory && isShiftKeyDown()) {
+            String reason = mc.getHanabi().features().inventory.cleanupHint(mc.thePlayer, stack);
+            if (reason != null) list.add(EnumChatFormatting.AQUA + net.minecraft.client.resources.I18n.format("hanabi.cleanup." + reason));
+        }
         this.drawHoveringText(list, x, y);
     }
 

@@ -871,6 +871,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
         if (guiScreenIn != null && this.hanabi != null) this.hanabi.events().game.screenOpening.post(this);
         if (this.hanabi != null && this.currentScreen != guiScreenIn &&
                 (this.currentScreen instanceof GuiMainMenu || this.currentScreen instanceof ClickGui ||
+                 this.currentScreen instanceof cn.hanabi.ui.ModernClickGui || guiScreenIn instanceof cn.hanabi.ui.ModernClickGui ||
                  guiScreenIn instanceof ClickGui || (guiScreenIn instanceof GuiMainMenu && this.currentScreen != null)))
             UiTransition.screen(this);
         if (this.currentScreen != null)
@@ -1474,6 +1475,40 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                 && this.rightClickMouse();
     }
 
+    /** Shared block interaction for manual clicks and a verified action ray. Empty hands can open containers. */
+    public boolean clickBlockFace(MovingObjectPosition hit) {
+        if (this.currentScreen != null || this.thePlayer == null || this.playerController.getIsHittingBlock()) return false;
+        ItemStack itemstack = this.thePlayer.inventory.getCurrentItem();
+        boolean activated = false;
+        BlockPos blockpos = hit.getBlockPos();
+
+        if (this.theWorld.getBlockState(blockpos).getBlock().getMaterial() != Material.air)
+        {
+            int i = itemstack != null ? itemstack.stackSize : 0;
+
+            if (this.playerController.onPlayerRightClick(this.thePlayer, this.theWorld, itemstack, blockpos, hit.sideHit, hit.hitVec))
+            {
+                activated = true;
+                this.thePlayer.swingItem();
+            }
+
+            if (itemstack == null)
+            {
+                return activated;
+            }
+
+            if (itemstack.stackSize == 0)
+            {
+                this.thePlayer.inventory.mainInventory[this.thePlayer.inventory.currentItem] = null;
+            }
+            else if (itemstack.stackSize != i || this.playerController.isInCreativeMode())
+            {
+                this.entityRenderer.itemRenderer.resetEquippedProgress();
+            }
+        }
+        return activated;
+    }
+
     @SuppressWarnings("incomplete-switch")
     private boolean rightClickMouse()
     {
@@ -1507,32 +1542,9 @@ public class Minecraft implements IThreadListener, IPlayerUsage
                         break;
 
                     case BLOCK:
-                        BlockPos blockpos = this.objectMouseOver.getBlockPos();
-
-                        if (this.theWorld.getBlockState(blockpos).getBlock().getMaterial() != Material.air)
-                        {
-                            int i = itemstack != null ? itemstack.stackSize : 0;
-
-                            if (this.playerController.onPlayerRightClick(this.thePlayer, this.theWorld, itemstack, blockpos, this.objectMouseOver.sideHit, this.objectMouseOver.hitVec))
-                            {
-                                flag = false;
-                                this.thePlayer.swingItem();
-                            }
-
-                            if (itemstack == null)
-                            {
-                                return !flag;
-                            }
-
-                            if (itemstack.stackSize == 0)
-                            {
-                                this.thePlayer.inventory.mainInventory[this.thePlayer.inventory.currentItem] = null;
-                            }
-                            else if (itemstack.stackSize != i || this.playerController.isInCreativeMode())
-                            {
-                                this.entityRenderer.itemRenderer.resetEquippedProgress();
-                            }
-                        }
+                        flag = !this.clickBlockFace(this.objectMouseOver);
+                        if (itemstack == null) return !flag;
+                        break;
                 }
             }
 

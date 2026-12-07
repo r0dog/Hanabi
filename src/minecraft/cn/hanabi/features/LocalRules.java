@@ -9,6 +9,7 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.client.C02PacketUseEntity;
 import net.minecraft.server.integrated.IntegratedServer;
 import net.minecraft.util.*;
 
@@ -19,20 +20,34 @@ public final class LocalRules extends FeatureGroup {
                                           "jump_takeoff");
     final Setting.Slider zoomSpeed =
         flight.sliderWhen("zoom_speed", 50, 400, 150, () -> flight.using("zoomfly"));
+    public final Feature correctionGuard = add("correctionguard", MOVEMENT);
     public final Feature speed = add("speed", MOVEMENT)
                                      .modes("adaptive", "adaptive", "potion", "bhop_low",
-                                         "bhop_mid", "bhop_high", "custom", "legit")
-                                     .range("percent", 105, 220, 135);
-    final Setting.Slider jumpHeight = speed.sliderWhen("jump_height", 20, 80, 42, () -> speed.using("custom"));
+                                         "bhop_mid", "bhop_high", "custom", "legit", "ground_drive", "momentum_hop")
+                                     .rangeWhen("percent", 105, 220, 135, "adaptive");
+    final Setting.Option flagRecord = speed.toggle("flag_record", true);
+    final Setting.Slider jumpHeight = speed.sliderWhen("jump_height", 20, 80, 42, () -> speed.using("custom") || speed.using("momentum_hop"));
     final Setting.Slider moveSpeed = speed.sliderWhen("move_speed", 20, 150, 70, () -> speed.using("custom"));
     final Setting.Slider strafeSpeed = speed.sliderWhen("strafe_speed", 0, 150, 70, () -> speed.using("custom"));
+    final Setting.Slider cruise = speed.sliderWhen("cruise_speed", 10, 100, 36, this::acceleratedSpeed);
+    final Setting.Slider acceleration = speed.sliderWhen("ground_acceleration", 1, 50, 8, this::acceleratedSpeed);
+    final Setting.Slider airSteering = speed.sliderWhen("air_steering", 0, 100, 100,
+        () -> speed.using("custom") || speed.using("momentum_hop"));
+    final Setting.Option normalizeInput = speed.optionWhen("normalize_diagonal", false, () -> speed.using("custom"));
+
+    private boolean acceleratedSpeed() {
+        return speed.using("ground_drive") || speed.using("momentum_hop");
+    }
+
     public final Feature noSlow = add("noslow", MOVEMENT).modes("all_items", "all_items", "food_only", "bow_only");
     public final Feature noFall =
         add("nofall", PLAYER).modes("adaptive", "adaptive", "water_bucket", "warn", "packet", "motion");
     public final Feature velocity = add("velocity", COMBAT).range("percent", 0, 100, 50);
-    public final Feature criticals = add("criticals", COMBAT).modes("always", "always", "sprint_only");
-    public final Feature step = add("step", MOVEMENT).modes("vanilla", "vanilla", "hypixel")
-        .rangeWhen("height", 1, 3, 1, "vanilla");
+    public final Feature criticals = add("criticals", COMBAT)
+        .modes("always", "always", "sprint_only", "edit_packet", "jump_practice", "crit_window");
+    public final Feature step = add("step", MOVEMENT).modes("vanilla", "vanilla", "packet", "hypixel", "aac");
+    final Setting.Slider stepHeight = step.sliderWhen("height", 1, 3, 1,
+        () -> step.using("vanilla") || step.using("packet") || step.using("aac"));
     public final Feature longJump = add("longjump", MOVEMENT).range("percent", 20, 150, 45);
     public final Feature phase = add("phase", MOVEMENT).modes("always", "always", "sneak_key");
     public final Feature timer = add("timer", WORLD).range("percent", 25, 200, 125);
@@ -114,6 +129,43 @@ public final class LocalRules extends FeatureGroup {
             && player.fallDistance > 2.0f && !player.onGround && !player.capabilities.isFlying;
     }
 
+    public boolean critPracticeTarget(Minecraft mc) {
+        EntityPlayerSP p = mc.thePlayer;
+        return criticals.isEnabled() && mc.currentScreen == null && p != null && p.isEntityAlive()
+            && !p.capabilities.isFlying && !p.isSpectator() && !p.isRiding() && !p.isOnLadder() && !p.isInWater()
+            && !p.isPotionActive(net.minecraft.potion.Potion.blindness) && !mc.getHanabi().features().flightOwnsMotion(p)
+            && mc.objectMouseOver != null && mc.objectMouseOver.entityHit instanceof net.minecraft.entity.EntityLivingBase;
+    }
+
+    /**
+     * Remix's packet critique sequence. The four offsets are sent as airborne positions before the attack so the
+     * server sees a fall without moving or braking the local player.
+     */
+    public static double[] criticalPacketOffsets() {
+        return new double[] {0.0625, 0.0, 1.0E-4, 0.0};
+    }
+
+    /** Called from the outgoing-packet channel, before the attack reaches the server. */
+    public void onPacketSend(cn.hanabi.event.GameEvents.PacketOut event) {
+        if (!(event.packet instanceof C02PacketUseEntity)
+            || ((C02PacketUseEntity)event.packet).getAction() != C02PacketUseEntity.Action.ATTACK)
+            return;
+        Minecraft mc = Minecraft.getMinecraft();
+        EntityPlayerSP player = mc == null ? null : mc.thePlayer;
+        if (!criticals.isEnabled() || !criticals.using("edit_packet") || player == null || !player.onGround)
+            return;
+        if (!player.isEntityAlive() || player.isSpectator() || player.isRiding() || player.isOnLadder()
+            || player.isInWater() || player.isInLava() || player.capabilities.isFlying
+            || player.isPotionActive(net.minecraft.potion.Potion.blindness)
+            || (mc.getHanabi() != null && mc.getHanabi().features().flightOwnsMotion(player)))
+            return;
+        for (double offset : criticalPacketOffsets()) {
+            player.sendQueue.sendPacketNoEvent(
+                new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
+                    player.posX, player.getEntityBoundingBox().minY + offset, player.posZ, false));
+        }
+    }
+
     public boolean motionHighJump(EntityPlayerSP player) {
         return highJump.isEnabled() && usingHighJumpMotion();
     }
@@ -127,11 +179,29 @@ public final class LocalRules extends FeatureGroup {
     }
 
     public static boolean updateFlightPermission(EntityPlayerMP p, boolean granted) {
+        LocalRules rules = forPlayer(p);
+        if (rules == null || p.isSpectator() || p.theItemInWorldManager.isCreative()) return false;
+        boolean requested = rules.flight.isEnabled() && (rules.flight.using("vanilla")
+            || rules.flight.using("auto_takeoff") || rules.flight.using("jump_takeoff"));
+        if (requested && !p.capabilities.allowFlying) {
+            p.capabilities.allowFlying = true;
+            p.sendPlayerAbilities();
+            return true;
+        }
+        if (!requested && granted) {
+            p.capabilities.allowFlying = p.capabilities.isFlying = false;
+            p.sendPlayerAbilities();
+            return false;
+        }
         return granted;
     }
 
     public static void saveFlightPermission(
         EntityPlayerMP p, net.minecraft.nbt.NBTTagCompound data, boolean granted) {
+        if (!granted) return;
+        net.minecraft.nbt.NBTTagCompound abilities = data.getCompoundTag("abilities");
+        abilities.setBoolean("mayfly", false);
+        abilities.setBoolean("flying", false);
     }
 
     public boolean cancelFallDamage(Entity player) {
@@ -172,7 +242,39 @@ public final class LocalRules extends FeatureGroup {
 
     public static double step(Entity entity, double normal) {
         LocalRules rules = forLocalControl(entity);
-        return rules != null && rules.step.isEnabled() && rules.step.using("vanilla") ? Math.max(normal, rules.step.value()) : normal;
+        return rules != null && rules.step.isEnabled()
+                && (rules.step.using("vanilla") || rules.step.using("packet") || rules.step.using("aac"))
+            ? rules.stepHeight.get() : normal;
+    }
+
+    /** A rising packet ladder for a real vanilla step. The final packet already matches the post-step ground. */
+    public static double[] stepPacketOffsets(double realHeight, double height) {
+        double top = Math.max(.618, realHeight);
+        if (height <= 1.015) {
+            return new double[] {top * .42, top * .75, top};
+        }
+        return new double[] {.42, .7532, 1.001336, 1.060836, 1.091236};
+    }
+
+    /** AAC-style trigger packet plus ordinary step packets; the final airborne packet has no matching ground packet. */
+    public static double[] aacStepOffsets(double realHeight, double height) {
+        double top = Math.max(.618, realHeight);
+        return new double[] {top * .42, top * .75, top};
+    }
+
+    public static void stepPacket(EntityPlayerSP player, double realHeight, double height) {
+        LocalRules rules = forLocalControl(player);
+        if (rules == null || !rules.step.isEnabled() || (!rules.step.using("packet") && !rules.step.using("aac"))
+            || player.capabilities.isFlying || player.isRiding() || player.isInWater() || player.isInLava()
+            || player.isOnLadder() || player.isSpectator())
+            return;
+        double[] offsets = rules.step.using("aac")
+            ? aacStepOffsets(realHeight, height) : stepPacketOffsets(realHeight, height);
+        for (double offset : offsets) {
+            player.sendQueue.sendPacketNoEvent(
+                new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
+                    player.posX, player.posY - realHeight + offset, player.posZ, false));
+        }
     }
 
     boolean stepJump(EntityPlayerSP player, MovementInput input) {
@@ -194,8 +296,8 @@ public final class LocalRules extends FeatureGroup {
     public static float jumpYaw(Entity entity) {
         if (entity instanceof EntityPlayerSP) {
             Features features = Features.current();
-            if (features != null && features.viewRotation.steeringMovement((EntityPlayerSP)entity))
-                return features.display.yaw(entity.rotationYaw);
+            if (features != null)
+                return features.actions.jumpYaw(Minecraft.getMinecraft(), (EntityPlayerSP)entity);
         }
         return entity.rotationYaw;
     }

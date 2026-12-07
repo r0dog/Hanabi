@@ -500,7 +500,10 @@ public class PlayerControllerMP
     {
         if (playerIn == mc.thePlayer && !playerIn.isSpectator() && targetEntity instanceof net.minecraft.entity.EntityLivingBase
             && !(targetEntity instanceof net.minecraft.entity.item.EntityArmorStand) && targetEntity.isEntityAlive())
+        {
             mc.thePlayer.recordMeleeAttack();
+            mc.getHanabi().features().display.hits.attack(mc, (net.minecraft.entity.EntityLivingBase) targetEntity);
+        }
         this.syncCurrentPlayItem();
         this.netClientHandler.addToSendQueue(new C02PacketUseEntity(targetEntity, C02PacketUseEntity.Action.ATTACK));
 

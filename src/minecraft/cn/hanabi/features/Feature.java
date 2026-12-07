@@ -71,6 +71,10 @@ public final class Feature extends ClientModule {
         return this;
     }
 
+    ColorSetting tintWhen(String id, int initial, java.util.function.BooleanSupplier visible) {
+        return setting("general", new ColorSetting(id, initial), visible);
+    }
+
     Feature text(String name, String initial) {
         text = textControl(name, initial);
         return this;

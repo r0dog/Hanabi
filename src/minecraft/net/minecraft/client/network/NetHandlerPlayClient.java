@@ -719,9 +719,10 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
             f += entityplayer.rotationYaw;
         }
 
+        this.gameController.getHanabi().features().positionCorrected(this.gameController, packetIn, d0, d1, d2, this.doneLoadingTerrain);
         this.gameController.getHanabi().events().game.beforePositionCorrection.post(this.gameController);
         entityplayer.setPositionAndRotation(d0, d1, d2, f, f1);
-        this.netManager.sendPacket(new C03PacketPlayer.C06PacketPlayerPosLook(entityplayer.posX, entityplayer.getEntityBoundingBox().minY, entityplayer.posZ, entityplayer.rotationYaw, entityplayer.rotationPitch, false));
+        this.sendPacketNoEvent(new C03PacketPlayer.C06PacketPlayerPosLook(entityplayer.posX, entityplayer.getEntityBoundingBox().minY, entityplayer.posZ, entityplayer.rotationYaw, entityplayer.rotationPitch, false));
 
         if (!this.doneLoadingTerrain)
         {
@@ -745,6 +746,10 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
         for (S22PacketMultiBlockChange.BlockUpdateData s22packetmultiblockchange$blockupdatedata : packetIn.getChangedBlocks())
         {
             this.clientWorldController.invalidateRegionAndSetBlock(s22packetmultiblockchange$blockupdatedata.getPos(), s22packetmultiblockchange$blockupdatedata.getBlockState());
+            if (this.gameController.getHanabi() != null)
+                this.gameController.getHanabi().features().recordBlockChange(this.gameController,
+                    s22packetmultiblockchange$blockupdatedata.getPos(),
+                    s22packetmultiblockchange$blockupdatedata.getBlockState());
         }
     }
 
@@ -784,6 +789,9 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
     {
         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.gameController);
         this.clientWorldController.invalidateRegionAndSetBlock(packetIn.getBlockPosition(), packetIn.getBlockState());
+        if (this.gameController.getHanabi() != null)
+            this.gameController.getHanabi().features().recordBlockChange(
+                this.gameController, packetIn.getBlockPosition(), packetIn.getBlockState());
     }
 
     /**
@@ -831,6 +839,8 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
     /** Sends a packet without publishing it to the packet-send listeners. */
     public void sendPacketNoEvent(Packet p_147297_1_)
     {
+        if (this.gameController.getHanabi() != null)
+            this.gameController.getHanabi().features().recordPacketOut(p_147297_1_);
         this.netManager.sendPacket(p_147297_1_);
     }
 
@@ -868,7 +878,7 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
     {
         PacketThreadUtil.checkThreadAndEnqueue(packetIn, this, this.gameController);
         this.gameController.getHanabi().events().game.serverMessage.post(new GameEvents.ServerMessage(
-            this.gameController, packetIn.getChatComponent().getUnformattedText()));
+            this.gameController, packetIn.getChatComponent(), packetIn.getType()));
 
         if (packetIn.getType() == 2)
         {

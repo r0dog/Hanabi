@@ -18,12 +18,13 @@ public final class ModernClickGui extends GuiScreen {
         BRAND("brand",UiIcon.GAUGE,0,0), LIST("list",UiIcon.PANELS,1,0),
         BOARD("board",UiIcon.GLOBE,1,.47f), STATUS("status",UiIcon.ACTIVITY,0,1),
         TARGET("target",UiIcon.USER,.63f,.57f), RADAR("radar",UiIcon.GLOBE,.015f,.19f),
-        WAYPOINT("waypoint",UiIcon.GLOBE,.13f,.09f);
+        WAYPOINT("waypoint",UiIcon.GLOBE,.13f,.09f), COUNTER("counter",UiIcon.PANELS,0,.16f);
         String moduleId() {
             switch(this) {
                 case TARGET: return "targethud";
                 case RADAR: return "radar";
                 case WAYPOINT: return "waypoints";
+                case COUNTER: return "item_counter";
                 default: return null;
             }
         }
@@ -73,6 +74,7 @@ public final class ModernClickGui extends GuiScreen {
     final DecimalFormat decimal=new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.ROOT));
     final Properties prefs=new Properties();
     final Path prefsFile;
+    final CustomHud custom;
     private GuiScreen parent;
     private int reservedTop;
     private int listAnchorHeight;
@@ -86,6 +88,11 @@ public final class ModernClickGui extends GuiScreen {
         mc.displayGuiScreen(this);
     }
 
+    void openEditor(GuiScreen previous) {
+        open(previous);
+        editing = true;
+    }
+
     public void sidebar(net.minecraft.scoreboard.ScoreObjective objective, Collection<net.minecraft.scoreboard.Score> scores) {
         boardNames.clear();
         boardScores.clear();
@@ -97,6 +104,44 @@ public final class ModernClickGui extends GuiScreen {
         }
         Collections.reverse(boardNames);
         Collections.reverse(boardScores);
+    }
+
+    public Rectangle customBoardSize(int maxW, int maxH) {
+        boolean showScores = mc.getHanabi().features().display.boardScores.get();
+        int w = boardTextWidth(boardTitle) + 16;
+        for (int i=0;i<boardNames.size();i++) w = Math.max(w, 16 + boardTextWidth(boardNames.get(i))
+                + (showScores ? 8 + boardTextWidth(boardScores.get(i)) : 0));
+        return new Rectangle(0,0,Math.min(w,maxW),Math.min(maxH,16+11*boardNames.size()));
+    }
+
+    private int boardTextWidth(String text) {
+        return mc.getHanabi().features().display.boardFont.get() ? (int)Math.ceil(HanabiUi.width(mc,text,9)) : mc.fontRendererObj.getStringWidth(text);
+    }
+
+    private void boardLine(String value,int x,int y,int limit,int color) {
+        if (mc.getHanabi().features().display.boardFont.get()) HanabiUi.text(mc,HanabiUi.fit(mc,value,9,limit),x,y,9,color,true);
+        else mc.fontRendererObj.drawStringWithShadow(mc.fontRendererObj.trimStringToWidth(value,limit),x,y,color);
+    }
+
+    public void drawCustomBoard(Rectangle b) {
+        cn.hanabi.features.DisplayFeatures display = mc.getHanabi().features().display;
+        int fill=display.scoreboard.argb(), x=b.x+7, y=b.y;
+        if (display.scoreboard.using("glass_board")) {
+            UiShape.box(b.x,y,b.width,b.height,4,fill,0x448baabb,.65f);
+            flat(x,y+13,b.width-14,1,0x557facc1);
+        } else if (display.scoreboard.using("ribbon_board")) {
+            UiShape.box(b.x,y,b.width,14,2,fill,0,0);
+            flat(b.x,y+14,2,b.height-14,0xff8caec5);
+            flat(b.x+2,y+14,b.width-2,b.height-14,HanabiUi.alpha(fill,.65f));
+        }
+        boardLine(boardTitle,x,y+3,b.width-14,-1);
+        for (int i=0;i<boardNames.size() && 16+(i+1)*11<=b.height;i++) {
+            String score=boardScores.get(i);
+            int scoreWidth=display.boardScores.get()?boardTextWidth(score)+8:0;
+            int lineY=y+16+i*11;
+            boardLine(boardNames.get(i),x,lineY,Math.max(0,b.width-14-scoreWidth),0xffe6ebf3);
+            if (scoreWidth>0) boardLine(score,b.x+b.width-scoreWidth+1,lineY,scoreWidth,0xffb7c7d5);
+        }
     }
 
     public void renderOverlay(int w, int h, int top) {
@@ -116,11 +161,16 @@ public final class ModernClickGui extends GuiScreen {
     int sliderX,sliderWidth;
     Rectangle popup=new Rectangle(),choice=new Rectangle();
     String tooltip;
-    int tipX,tipY;
+    int tipX,tipY,shownTipX,shownTipY;
+    String shownTip;
+    Animation tipFade = new Animation(0);
+    private long tipSince;
+    private final Animation railSelection = new Animation(3);
     public ModernClickGui(Minecraft client){
         mc = client;
         prefsFile = client.mcDataDir.toPath().resolve(cn.hanabi.Hanabi.NAME).resolve("appearance.properties");
         try(InputStream in=Files.newInputStream(prefsFile)){prefs.load(in);}catch(NoSuchFileException ignored){}catch(IOException | IllegalArgumentException e){org.apache.logging.log4j.LogManager.getLogger("Hanabi").warn("Could not read appearance settings",e);}
+        custom = new CustomHud(mc, prefsFile.getParent().resolve("hud-images").toAbsolutePath(), prefs);
         windowWidth=savedInt("window.width",DEFAULT_W);windowHeight=savedInt("window.height",DEFAULT_H);
         wx=savedInt("window.x",-1);wy=savedInt("window.y",-1);
         try{material=BackdropMaterial.Finish.valueOf(prefs.getProperty("material","FROSTED"));}catch(IllegalArgumentException ignored){}
@@ -135,6 +185,7 @@ public final class ModernClickGui extends GuiScreen {
     float normalized(String key,float fallback){try{float v=Float.parseFloat(prefs.getProperty(key));return Float.isFinite(v)?Math.max(0,Math.min(1,v)):fallback;}catch(RuntimeException e){return fallback;}}
     boolean flag(String key,boolean fallback){return Boolean.parseBoolean(prefs.getProperty(key,Boolean.toString(fallback)));}
     void save(){
+        custom.store(prefs);
         prefs.setProperty("window.width",""+windowWidth);prefs.setProperty("window.height",""+windowHeight);
         prefs.setProperty("window.x",""+wx);prefs.setProperty("window.y",""+wy);
         prefs.setProperty("material",material.name());prefs.setProperty("light",""+light);prefs.setProperty("stacked",""+stacked);prefs.setProperty("coords",""+coords);prefs.setProperty("speed",""+speed);prefs.setProperty("fps",""+showFps);
@@ -153,33 +204,48 @@ public final class ModernClickGui extends GuiScreen {
         if(search==null) { search=new EditField(mc,"",80); group(3); }
     }
     void group(int i){
+        expandedFamily = "";
+        if (i != category && space != null && mc.currentScreen == this)
+            UiTransition.region(mc,space,wx+RAIL,wy,windowWidth-RAIL,windowHeight);
         category=i;
         search.replace("");
         search.focus(false);
         filterModules();
     }
+    private String expandedFamily = "";
+    private final Animation selectedRow = new Animation(0);
+    private long settingsChanged;
+
+    private void transitionSettings() {
+        if (space == null || editing || mc.currentScreen != this || !mc.getHanabi().animate()) return;
+        int left = wx + RAIL + listWidth();
+        UiTransition.region(mc, space, left, wy + 1, wx + windowWidth - left, windowHeight - 25);
+        settingsChanged = System.nanoTime();
+    }
+
     void filterModules() {
         controls.reset();
         String query = search.text().trim().toLowerCase(Locale.ROOT);
         modules.clear();
-        for (ClientModule entry : mc.getHanabi().modules().all()) {
-            if (query.isEmpty() ? entry.category == GROUPS[category]
-                    : (entry.id+" "+title(entry)).toLowerCase(Locale.ROOT).contains(query)) modules.add(entry);
-        }
-        if (query.isEmpty() && category==3) {
-            List<String> order=Arrays.asList("hud","fps","scoreboard","notifications","animations","click_gui");
-            modules.sort(Comparator.comparingInt(m->{int n=order.indexOf(m.id);return n<0?100:n;}));
-        }
+        if (query.isEmpty()) modules.addAll(ModuleFamilies.category(mc.getHanabi().modules(), GROUPS[category], expandedFamily));
+        else for (ClientModule entry : mc.getHanabi().modules().all())
+            if ((entry.id+" "+title(entry)).toLowerCase(Locale.ROOT).contains(query)) modules.add(entry);
         if (!modules.contains(module)) module=modules.isEmpty()?null:modules.get(0);
         listScroll.reset();
         settingsScroll.reset();
         dropdown=false;
     }
     void selectModule(ClientModule entry) {
+        if (entry != module) transitionSettings();
+        if (search.text().trim().isEmpty() && ModuleFamilies.expandable(entry)) {
+            expandedFamily = entry.id.equals(expandedFamily) ? "" : entry.id;
+            filterModules();
+        }
         controls.reset();
         module=entry;
         settingsScroll.reset();
         dropdown=false;
+        zones.clear(); actions.clear();
     }
     int clamp(int x,int lo,int hi){return Math.max(lo,Math.min(Math.max(lo,hi),x));}
     int col(int dark,int day){return light?day:dark;}
@@ -245,7 +311,7 @@ public final class ModernClickGui extends GuiScreen {
         }
     }
     UiIcon moduleIcon(ClientModule m){
-        switch(m.id){case "hud":return UiIcon.PANELS;case "fps":return UiIcon.GAUGE;case "scoreboard":return UiIcon.SLIDERS;case "notifications":return UiIcon.ACTIVITY;case "animations":return UiIcon.FOOTPRINTS;case "click_gui":return UiIcon.PALETTE;default:return CATEGORIES[m.category.ordinal()];}
+        switch(m.id){case "hud":return UiIcon.PANELS;case "scoreboard":return UiIcon.SLIDERS;case "notifications":return UiIcon.ACTIVITY;case "animations":return UiIcon.FOOTPRINTS;case "click_gui":return UiIcon.PALETTE;default:return CATEGORIES[m.category.ordinal()];}
     }
     void panel(){
         int W=windowWidth,H=windowHeight,LIST=listWidth();
@@ -257,8 +323,10 @@ public final class ModernClickGui extends GuiScreen {
         UiShape.box(x,y,W,H,RADIUS,0,col(0x508b97a7,0x62959fad),.55f);
         if(categoriesY()>3){ModernSymbol.MARK.draw(mc,x+5,y+7,10,ink());flat(x+5,y+21,10,.6f,line());}
         flat(l,y,.55f,H,line());flat(p,y,.55f,H,line());
+        float railY=y+categoriesY()+railSelection.toward(mc,category,45)*14;
+        box(x+3,railY,14,13,highlight());
         for(int i=0;i<GROUPS.length;i++){int yy=y+categoriesY()+i*14;final int index=i;
-            if(i==category||over(x+2,yy,16,13))box(x+3,yy,14,13,i==category?highlight():well());
+            if(i!=category && over(x+2,yy,16,13))box(x+3,yy,14,13,well());
             icon(CATEGORIES[i],x+6,yy+2,9,i==category?accent():muted());hit(x+1,yy,18,14,()->group(index));hint(I18n.format(GROUPS[i].translationKey),x+1,yy,18,13);}
         int ty=y+H-16;(light?ModernSymbol.MOON:ModernSymbol.SUN).draw(mc,x+5,ty+2,10,muted());hit(x+1,ty-1,18,17,()->{light=!light;save();});hint(light?tr("dark"):tr("light"),x+1,ty-1,18,16);
         searchBox.setBounds(l+4,y+4,LIST-8,15);
@@ -271,14 +339,22 @@ public final class ModernClickGui extends GuiScreen {
         beginClip(l+1,listTop,LIST-2,listHeight);
         try {
             if(modules.isEmpty()) fit(tr("no_results"),l+8,listTop+8,8,LIST-14,muted());
+            int selectedIndex = modules.indexOf(module);
+            if (selectedIndex >= 0) {
+                float rowY = listTop + selectedRow.toward(mc, selectedIndex, 38) * ROW - scroll;
+                box(l+4,rowY,LIST-8,14,highlight());
+            }
             for(int j=Math.max(0,scroll/ROW);j<modules.size();j++){
                 int yy=listTop+j*ROW-scroll;
                 if(yy>=listTop+listHeight) break;
                 ClientModule entry=modules.get(j);
-                if(entry==module||over(l+3,yy,LIST-6,ROW))box(l+4,yy,LIST-8,14,entry==module?highlight():well());
-                moduleGlyph(entry,l+7,yy+3,8,entry.isEnabled()?accent():muted());
+                if(entry!=module && over(l+3,yy,LIST-6,ROW))box(l+4,yy,LIST-8,14,well());
+                int indent = ModuleFamilies.child(entry) && search.text().trim().isEmpty() ? 5 : 0;
+                if (ModuleFamilies.expandable(entry) && search.text().trim().isEmpty())
+                    UiIcon.CHEVRON.draw(mc,l+7,yy+3,8,muted(),entry.id.equals(expandedFamily)?90:0);
+                else moduleGlyph(entry,l+7+indent,yy+3,8,entry.isEnabled()?accent():muted());
                 boolean launcher=entry instanceof ClickGuiModule;
-                fit(title(entry),l+18,yy+7,7.8f,LIST-(launcher?23:41),entry==module?ink():muted());
+                fit(title(entry),l+18+indent,yy+7,7.8f,LIST-(launcher?23:41)-indent,entry==module?ink():muted());
                 hit(l+3,yy,LIST-6,ROW,()->selectModule(entry));
                 if(!launcher){
                     activeRow="module."+entry.id;
@@ -316,7 +392,7 @@ public final class ModernClickGui extends GuiScreen {
         } finally { endClip(); }
         flat(sx,y+H-24,right-sx,.6f,line());
         int by=y+H-19;
-        if (mc.getHanabi().hud.modernStyle()) button(sx,by,73,tr("edit"),UiIcon.PANELS,()->{editing=true;selected=null;dropdown=materialsOpen=false;});
+        button(sx,by,73,tr("edit"),UiIcon.PANELS,()->{editing=true;selected=null;dropdown=materialsOpen=false;});
         int mw=Math.min(51,right-sx-77);
         if(mw>=35){
             materialsButton.setBounds(right-mw,by,mw,14);
@@ -472,6 +548,10 @@ public final class ModernClickGui extends GuiScreen {
             boardWidth=Math.max(boardWidth,tw(boardNames.get(i),8)+tw(boardScores.get(i),8)+20);
         boardWidth=Math.min(boardWidth,width-8);
         boardHeight=emptyBoard ? (editing ? 16 : 0) : Math.min(height-8,16+11*boardNames.size());
+        if (!emptyBoard && mc.getHanabi().features().display.scoreboard.isEnabled()) {
+            Rectangle size=customBoardSize(width-8,height-8);
+            boardWidth=size.width; boardHeight=size.height;
+        }
         position(board,boardWidth,boardHeight);
         drawModuleList(list, board);
         if (editing && mc.thePlayer != null) {
@@ -481,7 +561,7 @@ public final class ModernClickGui extends GuiScreen {
         for(Item it:items.values()){
             if (it.part.moduleId()!=null) {
                 if (editing) {
-                    if(mc.thePlayer==null){
+                    if(mc.thePlayer==null || it.part==Part.COUNTER && !mc.getHanabi().modules().get("item_counter").isEnabled()){
                         position(it,it.part==Part.RADAR?50:92,it.part==Part.RADAR?50:16);
                         box(it.bounds.x,it.bounds.y,it.bounds.width,it.bounds.height,0x60000000);
                         hudText(it,tr(it.part.title),it.bounds.x+4,it.bounds.y+8,HUD_WHITE);
@@ -494,6 +574,7 @@ public final class ModernClickGui extends GuiScreen {
             Rectangle b=it.bounds;
             if(it.enabled && b.height>0)mc.getHanabi().hud.reserveLowerCorner(b.x,b.y,b.width,b.height);
         }
+        custom.draw(width, height, editing);
     }
 
     private void drawModuleList(Item list, Item board) {
@@ -546,6 +627,9 @@ public final class ModernClickGui extends GuiScreen {
         }
         Rectangle b=it.bounds;
         if((!it.enabled&&!editing) || b.height<=0)return;
+        if (it.part==Part.BOARD && !boardNames.isEmpty() && mc.getHanabi().features().display.scoreboard.isEnabled()) {
+            drawCustomBoard(b); outline(it); return;
+        }
         box(b.x,b.y,b.width,b.height,Math.round(it.opacity*2.55f)<<24);
         int x=b.x+6,y=b.y+7;
         if(it.part==Part.BOARD){
@@ -569,15 +653,16 @@ public final class ModernClickGui extends GuiScreen {
             UiShape.box(b.x-1,b.y-1,b.width+2,b.height+2,RADIUS,0,it==selected?0xffacd8f5:0xffdadde0,.8f);
     }
     void editor(){
-        int tx=(width-109)/2;box(tx,5,109,17,surface());icon(UiIcon.PANELS,tx+5,9,9,accent());text(tr("editor"),tx+18,13.5f,8,ink());
+        int tx=(width-212)/2;box(tx,5,212,17,surface());icon(UiIcon.PANELS,tx+5,9,9,accent());text(tr("editor"),tx+18,13.5f,8,ink());
         button(tx+70,7,36,tr("done"),UiIcon.CHECK,()->{editing=false;dropdown=false;selected=null;save();mc.displayGuiScreen(parent);});
+        custom.toolbar(this, tx+110);
         if(selected==null||moved)return;
         Item it=selected;Rectangle b=it.bounds;
         int w=119,h=it.part==Part.STATUS?117:it.part==Part.BRAND?83:67;
         int cw=width,ch=height;int x=clamp(b.x,3,cw-w-3),y=b.y+b.height+4;
         if(y+h>ch-3)y=b.y-h-4;
         if(y<3){x=b.x+b.width+w+4<=cw?b.x+b.width+4:clamp(b.x-w-4,3,cw-w-3);y=clamp(b.y,3,ch-h-3);}
-        if(x<tx+109 && x+w>tx && y<24)y=clamp(24,3,ch-h-3);
+        if(x<tx+212 && x+w>tx && y<24)y=clamp(24,3,ch-h-3);
         popup.setBounds(x,y,w,h);materialPanel(x,y,w,h);UiShape.box(x,y,w,h,RADIUS,0,line(),.7f);
         icon(it.part.icon,x+6,y+5,9,accent());text(tr(it.part.title),x+20,y+9,9,ink());
         flat(x+6,y+18,w-12,.6f,line());
@@ -604,7 +689,7 @@ public final class ModernClickGui extends GuiScreen {
         int by=y+h-16;button(x+5,by,77,tr("reset"),UiIcon.RESET,()->{it.u=it.part.initialX;it.v=it.part.initialY;save();});
     }
     @Override public void drawScreen(int x,int y,float t){
-        if (!mc.getHanabi().clickGui().modern()) { mc.displayGuiScreen(new ClickGui(parent)); return; }
+        if (!editing && !mc.getHanabi().clickGui().modern()) { mc.displayGuiScreen(new ClickGui(parent)); return; }
         if(mc.theWorld==null) drawDefaultBackground();
         mx=x;my=y;tooltip=null;zones.clear();actions.clear();popup.setBounds(0,0,0,0);
         if (movingWindow()) {
@@ -617,7 +702,8 @@ public final class ModernClickGui extends GuiScreen {
                 placeWindow(x,y);
             }
         }
-        if(editing || (mc.thePlayer!=null && mc.getHanabi().hud.isEnabled() && mc.getHanabi().hud.modernStyle())) drawHud();
+        if (mc.getHanabi().hud.modernStyle() && (editing || (mc.thePlayer!=null && mc.getHanabi().hud.isEnabled()))) drawHud();
+        else if (editing) custom.draw(width, height, true);
         cursor(editing||dropdown||controls.modal()?0:resizeEdges!=0?resizeEdges:edgesAt(mx,my));
         materialCaptured=material!=BackdropMaterial.Finish.SOLID && (!editing || (selected!=null && !moved)) && backdrop.capture();
         if(editing)editor();else{
@@ -625,10 +711,43 @@ public final class ModernClickGui extends GuiScreen {
             int gx=wx+windowWidth-4,gy=wy+windowHeight-4;
             flat(gx,gy,1,1,muted());flat(gx-2,gy,1,1,muted());flat(gx,gy-2,1,1,muted());
         }
-        if(controls.modal())controls.overlay();else if(materialsOpen)materialChoices();else if(dropdown)drawChoices();
-        else if(tooltip!=null){int w=tw(tooltip,7.5f)+8;box(tipX,tipY,w,13,surface());text(tooltip,tipX+4,tipY+6.5f,7.5f,ink());}
+        if(editing && custom.modal())custom.dialog(this,space);else if(controls.modal())controls.overlay();else if(materialsOpen)materialChoices();else if(dropdown)drawChoices();
+        else drawTooltip();
+    }
+    private void drawTooltip() {
+        if (tooltip != null && !tooltip.equals(shownTip)) {
+            shownTip=tooltip; tipSince=System.nanoTime(); tipFade=new Animation(0);
+        }
+        if (tooltip != null) {shownTipX=tipX; shownTipY=tipY;}
+        if (shownTip==null) return;
+        boolean ready=tooltip!=null && (!mc.getHanabi().animate() || System.nanoTime()-tipSince>100_000_000L);
+        float alpha=tipFade.toward(mc,ready?1:0,36);
+        if (alpha<.02f) {if(tooltip==null)shownTip=null;return;}
+        int w=Math.min(width-4,tw(shownTip,7.5f)+8), x=clamp(shownTipX,2,width-w-2);
+        float y=clamp(shownTipY,2,height-17)+(1-alpha)*3;
+        UiShape.box(x,y,w,13,3,HanabiUi.alpha(surface(),alpha),HanabiUi.alpha(line(),alpha),.6f);
+        text(shownTip,x+4,y+6.5f,7.5f,HanabiUi.alpha(ink(),alpha));
     }
     @Override protected void mouseClicked(int x,int y,int key){
+        boolean details = !editing && module != null && x >= wx+RAIL+listWidth() && x < wx+windowWidth
+                && y >= wy && y < wy+windowHeight-24;
+        if (details && mc.getHanabi().animate() && System.nanoTime()-settingsChanged < mc.getHanabi().animations().halfLife(85)*1_000_000L) return;
+        ClientModule before = module;
+        java.util.BitSet previous = !editing && before != null ? visibleSettings(before) : null;
+        clickControls(x,y,key);
+        if (before == module && previous != null && !previous.equals(visibleSettings(before))) {
+            transitionSettings(); zones.clear(); actions.clear();
+        }
+    }
+
+    private static java.util.BitSet visibleSettings(ClientModule target) {
+        java.util.BitSet mask = new java.util.BitSet();
+        int i = 0;
+        for (Setting<?> setting : target.settings()) mask.set(i++, setting.visible());
+        return mask;
+    }
+
+    private void clickControls(int x,int y,int key){
         mx=x;my=y;if(editing || !searchBox.contains(x,y))search.focus(false);if(controls.click(x,y,key))return;
         if(key!=0)return;
         if(materialsOpen){
@@ -640,13 +759,16 @@ public final class ModernClickGui extends GuiScreen {
         resizeEdges=editing?0:edgesAt(x,y);
         if(resizeEdges!=0){downX=x;downY=y;dragOrigin.setBounds(wx,wy,windowWidth,windowHeight);return;}
         for(int i=zones.size()-1;i>=0;i--)if(zones.get(i).contains(x,y)){actions.get(i).run();return;}
-        if(!editing||popup.contains(x,y))return;
+        if(!editing||custom.modal()||popup.contains(x,y))return;
+        if(custom.select(x,y)){selected=null;dragging=null;return;}
+        if (!mc.getHanabi().hud.modernStyle()) return;
         Item[] all=items.values().toArray(new Item[0]);selected=null;
         for(int i=all.length-1;i>=0;i--)if(all[i].bounds.contains(x,y)){dragging=selected=all[i];downX=x;downY=y;dx=x-selected.bounds.x;dy=y-selected.bounds.y;moved=false;break;}
     }
     @Override protected void mouseClickMove(int x,int y,int key,long time){
         if(key!=0)return;
 
+        if(editing && custom.drag(x,y,width,height))return;
         if(controls.drag(x,y))return;
         if(slider!=null){slide(x);return;}
         if(dragging==null)return;
@@ -658,6 +780,7 @@ public final class ModernClickGui extends GuiScreen {
     }
     @Override protected void mouseReleased(int x,int y,int key){
         if(key!=0)return;
+        if(custom.release())save();
         controls.release();
         placeWindow(x,y);
         if(slider!=null||moved||movingWindow())save();
@@ -666,14 +789,20 @@ public final class ModernClickGui extends GuiScreen {
     @Override public void handleMouseInput()throws IOException{super.handleMouseInput();double wheel=-Mouse.getEventDWheel()/120.0;if(wheel==0 || controls.wheel(wheel) ||editing||dropdown||materialsOpen)return;
         if(over(wx+RAIL,wy+18,listWidth(),windowHeight-18))listScroll.wheel(wheel,32);
         else if(over(wx+RAIL+listWidth(),wy+18,windowWidth-RAIL-listWidth(),windowHeight-18))settingsScroll.wheel(wheel,32);}
-    @Override protected void keyTyped(char ch,int key){if(controls.key(ch,key))return;
+    @Override protected void keyTyped(char ch,int key){if(editing && custom.key(this,ch,key))return;
+        if(controls.key(ch,key))return;
         if(!editing && !dropdown && !materialsOpen){
             if(key==33 && isCtrlKeyDown()){search.focus(true);return;}
             if(search.focused()){
                 if(key==1 || key==28){search.focus(false);if(key==1){search.replace("");filterModules();}return;}
                 String before=search.text();
                 search.key(ch,key);
-                if(!before.equals(search.text()))filterModules();
+                if(!before.equals(search.text())) {
+                    ClientModule previous = module;
+                    filterModules();
+                    if (module != previous) transitionSettings();
+                    zones.clear(); actions.clear();
+                }
                 return;
             }
         }
@@ -685,7 +814,7 @@ public final class ModernClickGui extends GuiScreen {
             selected.v=Math.max(0,Math.min(1,selected.v+(key==200?-step:key==208?step:0)/(float)Math.max(1,height-h-2*edge)));
             save();return;
         }
-        if(key!=1 && !mc.getHanabi().clickGui().keybind.matches(key))return;if(materialsOpen)materialsOpen=false;else if(dropdown)dropdown=false;else if(editing){editing=false;selected=null;save();}else mc.displayGuiScreen(parent);}
-    @Override public void onGuiClosed(){parent=null;if(search!=null)search.focus(false);controls.reset();editing=dropdown=materialsOpen=false;selected=dragging=slider=null;backdrop.close();cursor(0);for(int i=1;i<cursorHandles.length;i++){if(cursorHandles[i]!=0)glfwDestroyCursor(cursorHandles[i]);cursorHandles[i]=0;}resizeEdges=0;windowDrag=false;save();}
+        if(key!=1 && !mc.getHanabi().clickGui().keybind.matches(key))return;if(materialsOpen)materialsOpen=false;else if(dropdown)dropdown=false;else if(editing){editing=false;selected=null;custom.clearSelection();save();if (!mc.getHanabi().clickGui().modern()) mc.displayGuiScreen(parent);}else mc.displayGuiScreen(parent);}
+    @Override public void onGuiClosed(){shownTip=null;custom.clearSelection();parent=null;if(search!=null)search.focus(false);controls.reset();editing=dropdown=materialsOpen=false;selected=dragging=slider=null;backdrop.close();cursor(0);for(int i=1;i<cursorHandles.length;i++){if(cursorHandles[i]!=0)glfwDestroyCursor(cursorHandles[i]);cursorHandles[i]=0;}resizeEdges=0;windowDrag=false;save();}
     @Override public boolean doesGuiPauseGame(){return false;}
 }

@@ -22,8 +22,10 @@ public final class ProjectedNames {
 
     private static final class Label {
         final String text;
+        final EntityLivingBase entity;
         final float x, y, depth;
-        Label(String text, float x, float y, float depth) {
+        Label(EntityLivingBase entity, String text, float x, float y, float depth) {
+            this.entity = entity;
             this.text = text; this.x = x; this.y = y; this.depth = depth;
         }
     }
@@ -67,7 +69,7 @@ public final class ProjectedNames {
                 float u=(viewport.get(0)+(nx+1)*.5f*viewport.get(2))/mc.displayWidth;
                 float v=1-(viewport.get(1)+(ny+1)*.5f*viewport.get(3))/mc.displayHeight;
                 String text=e.getDisplayName().getFormattedText()+"§r  "+overlays.nameSuffix((EntityLivingBase)e,mc.thePlayer.getDistanceSqToEntity(e));
-                labels.add(new Label(text,u,v,nz));
+                labels.add(new Label((EntityLivingBase)e,text,u,v,nz));
             }
         }
         labels.sort(Comparator.comparingDouble((Label l)->l.depth).reversed());
@@ -84,7 +86,27 @@ public final class ProjectedNames {
                 int width=mc.fontRendererObj.getStringWidth(label.text);
                 int x=Math.round(label.x*res.getScaledWidth()-width*.5f);
                 int y=Math.round(label.y*res.getScaledHeight())-mc.fontRendererObj.FONT_HEIGHT;
-                Gui.drawRect(x-3,y-2,x+width+3,y+mc.fontRendererObj.FONT_HEIGHT,0x62000000);
+                String style = mc.getHanabi().features().overlays.nameStyle.get();
+                int bottom = y + mc.fontRendererObj.FONT_HEIGHT;
+                float hp = Math.max(0, Math.min(1,label.entity.getHealth()/Math.max(1,label.entity.getMaxHealth())));
+                float armor = Math.min(1,label.entity.getTotalArmorValue()/20f);
+                int tint = java.awt.Color.HSBtoRGB(hp*.32f,.68f,.95f) & 0xffffff;
+                if (style.equals("dual_gauge")) {
+                    Gui.drawRect(x-3,y-2,x+width+3,bottom+5,0xd21a2028);
+                    Gui.drawRect(x,bottom,x+Math.round(width*hp),bottom+2,0xff000000|tint);
+                    Gui.drawRect(x,bottom+3,x+Math.round(width*armor),bottom+4,0xff8ccaf1);
+                } else if (style.equals("health_glass")) {
+                    Gui.drawRect(x-3,y-3,x+width+3,bottom+2,0xc5161a22);
+                    Gui.drawRect(x-3,y-3,x-3+Math.round((width+6)*hp),bottom+2,0x68000000|tint);
+                    Gui.drawRect(x-3,bottom+1,x-3+Math.round((width+6)*armor),bottom+2,0xffbfdbff);
+                } else if (style.equals("team_badge")) {
+                    Gui.drawRect(x-5,y-2,x+width+3,bottom+3,0xd6141820);
+                    Gui.drawRect(x-5,y-2,x-3,bottom+3,0xff000000|tint);
+                    for (int i=0;i<10;i++) {
+                        int left = x+i*width/10;
+                        Gui.drawRect(left,bottom,left+Math.max(1,width/10-1),bottom+2,i<Math.ceil(armor*10)?0xffb2c8ed:0xff454c59);
+                    }
+                } else Gui.drawRect(x-3,y-2,x+width+3,bottom,0x62000000);
                 mc.fontRendererObj.drawStringWithShadow(label.text,x,y,-1);
             }
         } finally { GL11.glPopAttrib(); }

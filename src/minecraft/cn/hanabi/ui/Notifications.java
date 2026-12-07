@@ -10,11 +10,30 @@ import net.minecraft.entity.boss.BossStatus;
 
 /** Each priority owns its display time, so frequent switch feedback cannot displace a health warning. */
 public final class Notifications extends ClientModule {
+    private final Setting.Option skyResults = setting(new Setting.Option("sky_results", true));
+    private final Setting.Option bedStatus = setting(new Setting.Option("bed_status", true));
+    private final MatchFeedback matches = new MatchFeedback();
+
+    public void matchMessage(Minecraft mc, net.minecraft.util.IChatComponent component, byte type) {
+        if (isEnabled()) matches.message(mc, component, type, skyResults.get(), bedStatus.get());
+    }
+
+    @Override protected void renderHud(Minecraft mc) {
+        matches.draw(mc, skyResults.get(), bedStatus.get());
+    }
     private final Setting.Option warnings = setting(new Setting.Option("health_alerts", true));
     private final Setting.Option locations = setting(new Setting.Option("world_notices", true));
     private final Setting.Option switches = setting(new Setting.Option("switch_notices", true));
     private final Banner warning = new Banner(4400), location = new Banner(3000), feedback = new Banner(1650);
+    private final Banner replay = new Banner(3000);
+    private String actionTitle, actionDetail;
     private WorldClient world;
+
+    public void action(String title, String detail) {
+        if (!isEnabled()) return;
+        actionTitle=title; actionDetail=detail;
+        replay.show(Minecraft.getSystemTime());
+    }
     private boolean lowHealth, switchedOn;
     private ClientModule switched;
     private String dimension;
@@ -53,7 +72,7 @@ public final class Notifications extends ClientModule {
 
     @Override
     protected void onDisable() {
-        warning.end = location.end = feedback.end = 0;
+        replay.end = warning.end = location.end = feedback.end = 0;
         lowHealth = false;
     }
 
@@ -65,10 +84,12 @@ public final class Notifications extends ClientModule {
     }
 
     public void tick(Minecraft mc) {
+        matches.sync(mc);
         WorldClient current = mc.thePlayer == null ? null : mc.theWorld;
         long now = Minecraft.getSystemTime();
         if (world != current) {
             world = current;
+            if (current == null) replay.end = 0;
             warning.end = location.end = feedback.end = 0;
             lowHealth = false;
             if (world != null && isEnabled() && locations.get()) {
@@ -98,14 +119,17 @@ public final class Notifications extends ClientModule {
         long now = Minecraft.getSystemTime();
         float alert = warning.opacity(now), context = location.opacity(now);
         if (alert > .025f && warnings.get()) drawWarning(mc, w, h, top, alert);
-        if (context <= .025f || !locations.get()) return top;
+        float replayOpacity = replay.opacity(now);
+        boolean replaying = replayOpacity > .025f;
+        if (replaying) context = replayOpacity;
+        else if (context <= .025f || !locations.get()) return top;
         int y = Math.max(6, top);
         // Compact sidebars (e.g. a full vanilla scoreboard) can leave room for just one line.
         int height = rightLimit - y >= (mc.getHanabi().hud.isEnabled() ? 46 : 28) ? 28 : 15;
         if (rightLimit - y < height) return top;
         int maxWidth = Math.max(36, (int) (w * .30f) - 7);
-        String name = HanabiUi.fit(mc, dimension, 10, maxWidth - 26);
-        String caption = HanabiUi.fit(mc, I18n.format("hanabi.notice.world"), 8, maxWidth - 26);
+        String name = HanabiUi.fit(mc, replaying ? I18n.format(actionTitle) : dimension, 10, maxWidth - 26);
+        String caption = HanabiUi.fit(mc, replaying ? actionDetail : I18n.format("hanabi.notice.world"), 8, maxWidth - 26);
         float width = 26 + Math.max(HanabiUi.width(mc, name, 10), height == 28 ? HanabiUi.width(mc, caption, 8) : 0);
         float x = w - 7 - width + (1 - context) * 12;
         float cardY = y - (1 - context) * (height + 4);

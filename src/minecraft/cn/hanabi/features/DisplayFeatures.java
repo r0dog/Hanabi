@@ -19,7 +19,7 @@ public final class DisplayFeatures extends FeatureGroup {
     public final Feature xray = add("xray", WORLD).items("minecraft:diamond_ore");
     public final Feature nameProtect = add("nameprotect", RENDER).text("alias", "Player");
     private final cn.hanabi.ui.TargetHud targetPanel = new cn.hanabi.ui.TargetHud();
-    public final Feature targetHud = add("targethud", RENDER).modes("panel", "panel", "text_only");
+    public final Feature targetHud = add("targethud", RENDER).modes("panel", "panel", "text_only", "prism_hud", "dial_hud", "armory_hud");
     public final Feature noRender = add("norender", RENDER);
     public final Feature crosshair = add("crosshair", RENDER)
                                          .modes("cross", "cross", "dot", "cross_dot")
@@ -29,7 +29,9 @@ public final class DisplayFeatures extends FeatureGroup {
     public final Feature blockAnimation = add("blockanimation", RENDER)
         .modes("classic_17", "classic_17", "exhibition", "tap", "slide", "wack", "zeroday");
     public final Feature cape = add("cape", RENDER).tint(0xff40acff);
-    public final Feature scoreboard = add("scoreboard", RENDER).range("rows", 1, 15, 6);
+    public final Feature scoreboard = add("scoreboard", RENDER).modes("glass_board", "glass_board", "ribbon_board", "plain_board").range("rows", 1, 15, 6).tint(0xba18202c);
+    public final cn.hanabi.module.Setting.Option boardScores = scoreboard.toggle("show_scores", false);
+    public final cn.hanabi.module.Setting.Option boardFont = scoreboard.toggle("board_font", true);
     public final Feature ambience = add("ambience", RENDER).tint(0x8875a9ff);
     public final Feature blockOverlay = add("blockoverlay", RENDER).tint(0xdd41ccff);
     public final Feature noFov = add("nofov", RENDER).range("fov_motion", 0, 100, 0);
@@ -40,8 +42,9 @@ public final class DisplayFeatures extends FeatureGroup {
     public final Feature zoom = add("zoom", RENDER).range("magnification", 2, 12, 4);
     public final Feature camera = add("camera", RENDER).range("distance", 1, 12, 6);
     public final Feature motionBlur = add("motionblur", RENDER).range("persistence", 5, 98, 95);
-    public final Feature damageParticles =
-        add("damageparticles", RENDER).modes("critical", "critical", "magic", "heart");
+    public final Feature hitMarker = add("hitmarker", RENDER)
+        .modes("hit_cross", "hit_cross", "damage_number", "hit_caption", "critical", "magic", "heart");
+    public final HitMarkers hits = new HitMarkers(hitMarker);
     public final Feature weather =
         add("weather", WORLD).modes("custom", "custom", "clear", "rainy").rangeWhen("rain", 0, 100, 0, "custom");
     public final Feature hitColor = add("hitcolor", RENDER).tint(0x85ff5733);
@@ -58,7 +61,6 @@ public final class DisplayFeatures extends FeatureGroup {
     public final cn.hanabi.module.Setting.Option pumpkin = noRender.toggle("pumpkin", true);
     public final cn.hanabi.module.Setting.Option portal = noRender.toggle("portal", true);
     private final cn.hanabi.module.Setting.Slider sensitivity = freeLook.slider("sensitivity", 10, 200, 100);
-    private final cn.hanabi.module.Setting.Slider particleRange = damageParticles.slider("radius", 4, 64, 32);
     private final cn.hanabi.module.Setting.Slider capeInterval = cape.slider("interval_ticks", 1, 12, 2);
 
     public String blockAnimationMode() {
@@ -104,6 +106,7 @@ public final class DisplayFeatures extends FeatureGroup {
     }
 
     void reset(Minecraft mc) {
+        hits.clear();
         targetPanel.clear();
         if (cameraEntity != null && mc.getRenderViewEntity() == cameraEntity)
             mc.setRenderViewEntity(mc.thePlayer);
@@ -176,16 +179,7 @@ public final class DisplayFeatures extends FeatureGroup {
                 mc.thePlayer.posY + 1, mc.thePlayer.posZ - .35 * Math.cos(a),
                 Math.max(.001, ((color >> 16) & 255) / 255d), ((color >> 8) & 255) / 255d, (color & 255) / 255d);
         }
-        if (damageParticles.isEnabled()) {
-            for (Entity entity : mc.theWorld.loadedEntityList) {
-                if (entity instanceof EntityLivingBase && ((EntityLivingBase) entity).hurtTime == 9
-                    && mc.thePlayer.getDistanceSqToEntity(entity) < particleRange.get() * particleRange.get())
-                    mc.effectRenderer.emitParticleAtEntity(entity,
-                        damageParticles.using("magic")       ? EnumParticleTypes.CRIT_MAGIC
-                            : damageParticles.using("heart") ? EnumParticleTypes.HEART
-                                                             : EnumParticleTypes.CRIT);
-            }
-        }
+        hits.tick(mc);
     }
 
     private static int key(net.minecraft.client.settings.KeyBinding binding) {
@@ -270,22 +264,31 @@ public final class DisplayFeatures extends FeatureGroup {
     }
 
     public void previewTarget(Minecraft mc) {
-        targetPanel.draw(mc,new ScaledResolution(mc),mc.thePlayer,targetHud.using("text_only"));
+        targetPanel.draw(mc,new ScaledResolution(mc),mc.thePlayer,targetHud.mode.get());
     }
 
     public void hud(Minecraft mc) {
         if (cn.hanabi.ui.ModernClickGui.editingHud(mc)) return;
         ScaledResolution res = new ScaledResolution(mc);
+        hits.draw(mc, res);
+        LocalRules rules = mc.getHanabi().features().rules;
+        if (rules.criticals.using("crit_window") && rules.critPracticeTarget(mc)) {
+            boolean ready = !mc.thePlayer.onGround && mc.thePlayer.fallDistance > 0;
+            String label = net.minecraft.client.resources.I18n.format(ready ? "hanabi.crit.ready" : "hanabi.crit.wait");
+            mc.fontRendererObj.drawStringWithShadow(label,(res.getScaledWidth()-mc.fontRendererObj.getStringWidth(label))/2f,
+                res.getScaledHeight()/2+10,ready ? 0xff8ce4ba : 0xffb0b6c0);
+        }
         EntityLivingBase target = mc.getHanabi().features().actions.combatTarget();
         if (target == null && mc.objectMouseOver != null
             && mc.objectMouseOver.entityHit instanceof EntityLivingBase)
             target = (EntityLivingBase) mc.objectMouseOver.entityHit;
-        if (!targetHud.isEnabled() || target == null || target.worldObj != mc.theWorld
-                || target instanceof net.minecraft.entity.item.EntityArmorStand || target == mc.thePlayer || target.isDead) {
+        if (!targetHud.isEnabled()) {
             targetPanel.clear();
             return;
         }
-        targetPanel.draw(mc,res,target,targetHud.using("text_only"));
+        if (target != null && (target.worldObj != mc.theWorld || target instanceof net.minecraft.entity.item.EntityArmorStand
+                || target == mc.thePlayer || target.isDead)) target=null;
+        targetPanel.draw(mc,res,target,targetHud.mode.get());
 
     }
 }

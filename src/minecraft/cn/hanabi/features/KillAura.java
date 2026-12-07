@@ -18,15 +18,22 @@ final class KillAura {
     private final Feature module;
     private final Setting.Mode policy, aimPoint, cadence;
     private final Setting.Slider range, fov, turn, switchDelay, rate;
-    private final Setting.Option players, creatures, swordOnly, waitForDamage, skipTeam, autoBlock, throughWalls;
+    private final Setting.Option players, creatures, swordOnly, waitForDamage, skipTeam, autoBlock, continuousBlock, throughWalls;
     private ItemStack blockingSword;
     private EntityPlayerSP blocker;
+    private final Setting.Option inInventory;
+
+    boolean allowsScreen(Minecraft mc) {
+        return mc.currentScreen == null || inInventory.get() && mc.currentScreen instanceof net.minecraft.client.gui.inventory.GuiInventory
+                && mc.thePlayer != null && mc.thePlayer.openContainer == mc.thePlayer.inventoryContainer;
+    }
     private EntityLivingBase locked;
     private double nextAttack;
     private int nextSwitch;
 
     KillAura(Feature module) {
         this.module = module;
+        inInventory = module.toggle("attack_in_inventory", false);
         policy = module.choice("target_policy", "lock_target", "lock_target", "rescan", "cycle_targets");
         switchDelay = module.sliderWhen("switch_ticks", 1, 60, 12, () -> policy.get().equals("cycle_targets"));
         cadence = module.choice("attack_timing", "per_second", "per_second", "ticks");
@@ -42,11 +49,12 @@ final class KillAura {
         throughWalls = module.toggle("through_walls", true);
         swordOnly = module.toggle("sword_only", false);
         autoBlock = module.toggle("auto_block", false);
+        continuousBlock = module.optionWhen("continuous_block", true, autoBlock::get);
         waitForDamage = module.toggle("wait_hurt", false);
         module.groupSettings(
             "targeting", module.mode, policy, switchDelay, players, creatures, skipTeam, throughWalls, fov, range);
         module.groupSettings("aiming", aimPoint, turn);
-        module.groupSettings("attacks", cadence, module.amount, rate, swordOnly, waitForDamage, autoBlock);
+        module.groupSettings("attacks", cadence, module.amount, rate, swordOnly, waitForDamage, autoBlock, continuousBlock);
     }
 
     void reset() {
@@ -56,6 +64,12 @@ final class KillAura {
         blocker = null;
         blockingSword = null;
     }
+    boolean renderBlock(Minecraft mc, ItemStack rendered) {
+        return module.isEnabled() && autoBlock.get() && continuousBlock.get() && locked != null && locked.isEntityAlive()
+            && allowsScreen(mc) && mc.thePlayer != null && mc.thePlayer.isEntityAlive() && locked.worldObj == mc.theWorld
+            && rendered != null && rendered == mc.thePlayer.getHeldItem() && rendered.getItem() instanceof ItemSword;
+    }
+
     boolean holdingBlock(Minecraft mc) {
         return blocker != null && blocker == mc.thePlayer && blocker.getItemInUse() == blockingSword
             && blocker.getHeldItem() == blockingSword && blocker.isBlocking();
@@ -76,7 +90,7 @@ final class KillAura {
 
     void checkBlock(Minecraft mc) {
         if (blocker != null
-            && (!holdingBlock(mc) || !module.isEnabled() || !autoBlock.get() || mc.currentScreen != null
+            && (!holdingBlock(mc) || !module.isEnabled() || !autoBlock.get() || !allowsScreen(mc)
                 || mc.gameSettings.keyBindUseItem.isKeyDown()))
             releaseBlock(mc);
     }
@@ -144,13 +158,17 @@ final class KillAura {
             nextSwitch = p.ticksExisted + switchDelay.get().intValue();
         locked = best == null ? null : best.entity;
         if (best == null) {
+            rotation.discardPending(ActionRotation.Task.KILLAURA);
             loseTarget(mc);
             return null;
         }
-        rotation.face(p, best.point, turn.get().floatValue(), ActionRotation.Task.KILLAURA);
+        Feature rotationSettings = mc.getHanabi().features().actions.rotation;
+        float turnLimit = turn.get().floatValue();
+        if (rotationSettings.isEnabled()) turnLimit = Math.min(turnLimit, rotationSettings.value());
+        rotation.face(p, best.point, turnLimit, ActionRotation.Task.KILLAURA);
         EntityLivingBase target = locked;
-        rotation.afterMovement(() -> {
-            if (!module.isEnabled() || !target.isEntityAlive() || (p.isUsingItem() && !holdingBlock(mc)))
+        rotation.afterMovement(ActionRotation.Task.KILLAURA, () -> {
+            if (!module.isEnabled() || !allowsScreen(mc) || !target.isEntityAlive() || (p.isUsingItem() && !holdingBlock(mc)))
                 return;
             boolean attacked = p.ticksExisted >= nextAttack
                 && (!waitForDamage.get() || target.hurtResistantTime <= target.maxHurtResistantTime / 2)

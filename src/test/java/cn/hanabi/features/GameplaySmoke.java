@@ -151,7 +151,9 @@ public final class GameplaySmoke {
             mc.getHanabi().clickGui().open(mc, null);
             return null;
         });
-        until(() -> mc.currentScreen instanceof cn.hanabi.ui.ClickGui, "ClickGUI entry");
+        until(() -> mc.getHanabi().clickGui().modern()
+                ? mc.currentScreen == mc.getHanabi().clickGui().interfaceScreen(mc)
+                : mc.currentScreen instanceof cn.hanabi.ui.ClickGui, "ClickGUI entry");
         Files.write(Paths.get("verified"), Arrays.asList("PASS"));
         System.out.println("HANABI_GAMEPLAY_SMOKE_PASS");
     }

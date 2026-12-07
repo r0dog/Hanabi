@@ -720,6 +720,8 @@ public abstract class Entity implements ICommandSender
             this.setEntityBoundingBox(this.getEntityBoundingBox().offset(0.0D, 0.0D, z));
 
             double maxStep = cn.hanabi.features.LocalRules.step(this, this.stepHeight);
+            double beforeStepY = this.posY;
+            boolean stepPacket = maxStep > .618 && flag1 && (d3 != x || d5 != z);
             if (maxStep > 0.0F && flag1 && (d3 != x || d5 != z))
             {
                 double d11 = x;
@@ -817,6 +819,11 @@ public abstract class Entity implements ICommandSender
             this.worldObj.theProfiler.endSection();
             this.worldObj.theProfiler.startSection("rest");
             this.resetPositionToBB();
+            if (stepPacket && this instanceof net.minecraft.client.entity.EntityPlayerSP
+                    && this.posY - beforeStepY > .618) {
+                cn.hanabi.features.LocalRules.stepPacket(
+                    (net.minecraft.client.entity.EntityPlayerSP)this, this.posY - beforeStepY, maxStep);
+            }
             this.isCollidedHorizontally = d3 != x || d5 != z;
             this.isCollidedVertically = d4 != y;
             this.onGround = this.isCollidedVertically && d4 < 0.0D;

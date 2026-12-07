@@ -61,26 +61,26 @@ public class HudOverlayTest {
     @Test public void listsAndParameterChoicesPersistIndependentlyOfModuleState() {
         Path path = dir.getRoot().toPath();
         Hanabi client = new Hanabi(path);
-        client.modules().setEnabled("fps", true);
+        client.modules().setEnabled("text_shadows", true);
         ModuleSelection blocked = (ModuleSelection)setting(client.hud, "blacklist");
-        blocked.toggle("fps");
-        assertFalse(client.hud.listed(client.fps));
+        blocked.toggle("text_shadows");
+        assertFalse(client.hud.listed(client.shadows));
         ((Setting.Mode)setting(client.hud, "list_filter")).set("whitelist");
-        ((ModuleSelection)setting(client.hud, "whitelist")).toggle("fps");
-        assertTrue(client.hud.listed(client.fps));
+        ((ModuleSelection)setting(client.hud, "whitelist")).toggle("text_shadows");
+        assertTrue(client.hud.listed(client.shadows));
         ((Setting.Option)setting(client.hud, "hide_render")).set(true);
-        assertFalse(client.hud.listed(client.fps));
-        ((Setting.Mode)setting(client.fps, "hud_detail")).set("position");
-        ((Setting.Mode)setting(client.fps, "position")).set("right");
+        assertFalse(client.hud.listed(client.shadows));
+        ((Setting.Mode)setting(client.shadows, "hud_detail")).set("shadow_mode");
+        ((Setting.Mode)setting(client.shadows, "shadow_mode")).set("outline");
         client.shutdown();
 
         Hanabi loaded = new Hanabi(path);
-        assertTrue(loaded.fps.isEnabled());
-        assertFalse(loaded.hud.listed(loaded.fps));
-        assertEquals("right", loaded.fps.hudDetail().get());
+        assertTrue(loaded.shadows.isEnabled());
+        assertFalse(loaded.hud.listed(loaded.shadows));
+        assertEquals("outline", loaded.shadows.hudDetail().get());
         ((Setting.Option)setting(loaded.hud, "hide_render")).set(false);
-        assertTrue(loaded.hud.listed(loaded.fps));
+        assertTrue(loaded.hud.listed(loaded.shadows));
         ((Setting.Mode)setting(loaded.hud, "list_filter")).set("blacklist");
-        assertFalse(loaded.hud.listed(loaded.fps));
+        assertFalse(loaded.hud.listed(loaded.shadows));
     }
 }

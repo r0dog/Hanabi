@@ -56,7 +56,7 @@ public final class UiTransition {
         float t = (System.nanoTime() - started) / (1_000_000f * mc.getHanabi().animations().halfLife(180));
         if (t >= 1 || !mc.getHanabi().animate() || width != mc.displayWidth || height != mc.displayHeight) {
             started = 0;
-            if (!(mc.currentScreen instanceof ClickGui)) close();
+            if (!(mc.currentScreen instanceof ClickGui) && !(mc.currentScreen instanceof ModernClickGui)) close();
             return;
         }
         int program = glGetInteger(GL_CURRENT_PROGRAM);

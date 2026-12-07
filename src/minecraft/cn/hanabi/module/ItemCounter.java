@@ -24,7 +24,9 @@ public final class ItemCounter extends ClientModule {
             if (stack != null && selected.contains(ItemSetting.key(stack)))
                 total += stack.stackSize;
         }
-        mc.fontRendererObj.drawStringWithShadow(
-                net.minecraft.client.resources.I18n.format("hanabi.count", total), 5, 42, 0xffffffff);
+        String text = net.minecraft.client.resources.I18n.format("hanabi.count", total);
+        java.awt.Rectangle bounds = cn.hanabi.ui.ModernClickGui.anchor(mc, cn.hanabi.ui.ModernClickGui.Part.COUNTER,
+                5, 42, mc.fontRendererObj.getStringWidth(text), mc.fontRendererObj.FONT_HEIGHT);
+        mc.fontRendererObj.drawStringWithShadow(text, bounds.x, bounds.y, 0xffffffff);
     }
 }

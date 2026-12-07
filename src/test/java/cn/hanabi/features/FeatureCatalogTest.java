@@ -110,13 +110,64 @@ public class FeatureCatalogTest {
     public void configuredRulesSurviveRestart() {
         Path path = temp.getRoot().toPath();
         Hanabi first = new Hanabi(path);
-        first.features().rules.step.amount.set(2);
+        first.features().rules.stepHeight.set(2);
         first.modules().setEnabled("step", true);
         first.shutdown();
         Hanabi second = new Hanabi(path);
         assertTrue(second.features().rules.step.isEnabled());
-        assertEquals(2, second.features().rules.step.value());
+        assertEquals(2, second.features().rules.stepHeight.get(), .001);
         assertFalse(second.features().rules.flight.isEnabled());
+    }
+
+    @Test
+    public void packetCombatAndStepModesExposeTheirOffsets() {
+        assertArrayEquals(new double[] {0.0625, 0.0, 1.0E-4, 0.0},
+            LocalRules.criticalPacketOffsets(), 0);
+        assertArrayEquals(new double[] {.42, .7532, 1.001336, 1.060836, 1.091236},
+            LocalRules.stepPacketOffsets(1.25, 1.25), 1e-9);
+        assertArrayEquals(new double[] {.9 * .42, .9 * .75, .9},
+            LocalRules.stepPacketOffsets(.9, 1), 1e-9);
+        assertArrayEquals(new double[] {1.015 * .42, 1.015 * .75, 1.015},
+            LocalRules.stepPacketOffsets(1.015, 1), 1e-9);
+        assertArrayEquals(new double[] {1.25 * .42, 1.25 * .75, 1.25},
+            LocalRules.aacStepOffsets(1.25, 1.25), 1e-9);
+    }
+
+    @Test
+    public void rotationSyncWaitsForThePreviousMovementPacket() {
+        assertTrue(ActionRotation.sameRotation(90, 20, 90.9f, 20.9f));
+        assertTrue(ActionRotation.sameRotation(-180, 0, 180, 0));
+        assertTrue(ActionRotation.sameRotation(0, 0, -359.5f, 0));
+        assertFalse(ActionRotation.sameRotation(90, 20, 92, 20));
+        assertFalse(ActionRotation.sameRotation(90, 20, 90, 24));
+
+        ActionRotation.PacketState state = new ActionRotation.PacketState();
+        assertFalse(state.rotationReady(7, 91, 21));
+        state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C06PacketPlayerPosLook(
+            1, 64, 2, 90, 20, true), 7);
+        assertFalse(state.rotationReady(7, 90.5f, 20.5f));
+        assertTrue(state.rotationReady(8, 90, 20));
+        assertFalse(state.rotationReady(8, 92, 20));
+
+        state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
+            1, 64, 2, false), 9);
+        assertTrue(state.rotationReady(10, 90, 20));
+        assertFalse(state.jumpReady(10, 90, 20, true));
+        assertTrue(state.jumpReady(10, 90, 20, false));
+
+        state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
+            1, 64, 2, true), 11);
+        assertTrue(state.jumpReady(12, 90, 20, true));
+        assertFalse(state.jumpReady(13, 90, 20, true));
+        assertEquals(7, state.rotationTick());
+
+        state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C06PacketPlayerPosLook(
+            1, 64, 2, 90, 20, true), 12);
+        assertTrue(state.jumpReady(13, 90, 20, true));
+        assertFalse(state.jumpReady(13, 90, 20, false));
+
+        state.reset();
+        assertFalse(state.rotationReady(13, 90, 20));
     }
 
     @Test

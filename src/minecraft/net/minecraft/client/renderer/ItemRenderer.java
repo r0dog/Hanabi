@@ -347,7 +347,7 @@ public class ItemRenderer {
          if (this.itemToRender != null && !customItemDrawn) {
             if (this.itemToRender.getItem() instanceof ItemMap) {
                this.renderItemMap(abstractclientplayer, f2, f, f1);
-            } else if (abstractclientplayer.getItemInUseCount() > 0) {
+            } else if (abstractclientplayer.getItemInUseCount() > 0 || this.mc.getHanabi().features().actions.renderBlock(this.mc,this.itemToRender)) {
                EnumAction enumaction = this.itemToRender.getItemUseAction();
                switch (enumaction) {
                   case NONE:

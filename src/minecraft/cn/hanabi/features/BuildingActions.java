@@ -12,7 +12,7 @@ import net.minecraft.item.*;
 import net.minecraft.util.*;
 
 public final class BuildingActions extends FeatureGroup {
-    public final Feature scaffold = add("scaffold", WORLD).modes("lead", "lead", "underfoot", "extend", "telly");
+    public final Feature scaffold = add("scaffold", WORLD).modes("lead", "lead", "underfoot", "extend", "telly", "wide_bridge");
     public final Feature breaker =
         add("breaker", WORLD).modes("scan", "scan", "crosshair_target").items("minecraft:bed");
     public final Feature surround = add("surround", WORLD).modes("ring", "ring", "double_ring");
@@ -50,8 +50,30 @@ public final class BuildingActions extends FeatureGroup {
         return bridge.input(mc, input, sprintIntent);
     }
 
-    void cancelJump() {
-        bridge.cancelJump();
+    boolean wantsSprint() {
+        return bridge.wantsSprint();
+    }
+
+    boolean launchingTelly() {
+        return bridge.launchingTelly();
+    }
+
+    boolean recordsPlacements() {
+        return bridge.recordsPlacements();
+    }
+
+    void syncPathActions(boolean enabled) {
+        bridge.syncPathActions(enabled);
+    }
+
+    void interruptBridge(Minecraft mc) {
+        bridge.interrupt(mc);
+    }
+
+    public void disableBridge() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc != null && mc.thePlayer != null) bridge.interrupt(mc);
+        bridge.reset();
     }
 
     void reset() {
@@ -120,6 +142,12 @@ public final class BuildingActions extends FeatureGroup {
         if (mining != null && !wanted(mc, mining)) {
             mc.playerController.resetBlockRemoving();
             mining = null;
+        }
+        if (mining == null && breaker.isEnabled() && mc.objectMouseOver != null
+                && mc.objectMouseOver.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) {
+            BlockPos pointed = mc.objectMouseOver.getBlockPos();
+            if (breaker.matchesBlock(mc.theWorld.getBlockState(pointed)) && wanted(mc, pointed) && hit(mc, pointed) != null)
+                mining = pointed;
         }
         if (mining == null) {
             double best = Double.MAX_VALUE;

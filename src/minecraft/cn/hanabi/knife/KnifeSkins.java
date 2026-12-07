@@ -291,7 +291,8 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
         }
         tickIdleInspect(mc, GameWindow.isActive());
         previousGuard = guard;
-        float desiredGuard = owner.isBlocking() && !(autoClip && autoGuard) ? 1 : 0;
+        boolean continuousGuard = mc.getHanabi().features().actions.renderBlock(mc, owner.getHeldItem());
+        float desiredGuard = continuousGuard || (owner.isBlocking() && !(autoClip && autoGuard)) ? 1 : 0;
         guard += Math.max(-.25f, Math.min(.25f, desiredGuard - guard));
         if (hitTarget != null && owner.ticksExisted > hitDeadline) hitTarget = null;
         if (!mc.getHanabi().features().actions.aura.isEnabled()) pendingAutoHits.clear();

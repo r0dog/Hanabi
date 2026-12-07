@@ -24,6 +24,7 @@ import net.minecraft.util.MovingObjectPosition;
 /** Uses the same shift-click as the chest GUI, in bounded batches, waiting for settlement before continuing. */
 public final class ChestStealer {
     private final Feature feature;
+    private final InventoryActions inventoryRules;
     private final ItemSetting selection;
     private final Setting.Option reverse, closeFinished, onlyChests, includeTools;
     private final Setting.Slider openingDelay, batchSize;
@@ -46,7 +47,8 @@ public final class ChestStealer {
         }
     }
 
-    ChestStealer(Feature feature) {
+    ChestStealer(Feature feature, InventoryActions inventoryRules) {
+        this.inventoryRules = inventoryRules;
         this.feature = feature;
         selection = feature.itemsWhen("minecraft:diamond", () -> feature.using("allow_list") || feature.using("deny_list")).items;
         reverse = feature.toggle("reverse_slots", false);
@@ -167,6 +169,7 @@ public final class ChestStealer {
 
     private boolean accepted(ItemStack stack, ContainerChest chest, InventoryPlayer inventory) {
         if (feature.using("all_items")) return true;
+        if (feature.using("inventory_rules")) return inventoryRules.wantChestStack(stack, inventory, chest.getLowerChestInventory());
         if (feature.using("useful_items")) return useful(stack, chest, inventory);
         return selection.get().contains(ItemSetting.key(stack)) == feature.using("allow_list");
     }

@@ -52,10 +52,9 @@ final class AzurePage {
     AzurePage(Minecraft mc, KeybindControl keybind, ModeCombo combo) {
         this.mc = mc;
         for (ClientModule.Category category : TABS) categories.put(category, new ArrayList<>());
-        for (ClientModule module : mc.getHanabi().modules().all()) {
-            List<AzureCard> cards = categories.get(module.category);
-            if (cards != null) cards.add(new AzureCard(mc, module, keybind, combo));
-        }
+        for (ClientModule.Category category : TABS)
+            for (ClientModule module : ModuleFamilies.category(mc.getHanabi().modules(), category, null))
+                categories.get(category).add(new AzureCard(mc, module, keybind, combo));
     }
 
     private List<AzureCard> cards() { return categories.get(TABS[tab]); }

@@ -20,7 +20,7 @@ public final class VoidRescue {
     }
 
     public void tick(EntityPlayerMP player) {
-        if (LocalRules.forPlayer(player) == null || !Features.current().actions.voidGuard.isEnabled() || !Features.current().actions.voidGuard.using("guard_rescue")
+        if (LocalRules.forPlayer(player) == null || Features.current().flatFlight() || !Features.current().actions.voidGuard.isEnabled() || !Features.current().actions.voidGuard.using("guard_rescue")
             || player.isSpectator() || player.capabilities.isFlying || player.isRiding() || !player.isEntityAlive()
             || player.dimension != dimension) {
             ground = null;

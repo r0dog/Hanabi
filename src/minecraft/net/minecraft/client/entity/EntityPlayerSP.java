@@ -182,7 +182,7 @@ public class EntityPlayerSP extends AbstractClientPlayer
         cn.hanabi.features.PlayerActions actions = this.mc.getHanabi().features().actions;
         boolean track = actions.voidGuard.isEnabled() && actions.voidGuard.using("void_brake")
             && !this.capabilities.isFlying && !this.isRiding() && !this.isInWater() && !this.isInLava()
-            && !this.isOnLadder() && !this.mc.getHanabi().features().rules.flight.isEnabled();
+            && !this.isOnLadder() && !this.mc.getHanabi().features().flightOwnsMotion(this);
         if (!track || this.onGround || y > 0) this.voidBrakeDescent = 0;
         double before = this.getEntityBoundingBox().minY;
         double dy = actions.voidFallMotion(this, y);

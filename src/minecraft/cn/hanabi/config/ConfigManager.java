@@ -62,6 +62,23 @@ public final class ConfigManager {
         modules = root.has("modules") ? root.getAsJsonObject("modules") : new JsonObject();
         root.add("modules", modules);
         JsonObject settings = object(root, "settings");
+        migrateSupplies(settings);
+        if (settings.has("inventorymove") && settings.get("inventorymove").isJsonObject()) {
+            JsonObject movement = settings.getAsJsonObject("inventorymove");
+            if (!movement.has("movement_screens")) {
+                movement.addProperty("movement_screens", "all_screens");
+                dirty = true;
+            }
+        }
+        for (JsonObject section : new JsonObject[]{modules, settings}) {
+            JsonElement previous = section.remove("damageparticles");
+            if (previous != null) {
+                if (!section.has("hitmarker")) section.add("hitmarker", previous);
+                dirty = true;
+            }
+        }
+        if (modules.remove("fps") != null) dirty = true;
+        if (settings.remove("fps") != null) dirty = true;
         JsonObject ui = object(settings, "click_gui");
         if (settings.has("animations") && settings.get("animations").isJsonObject()) {
             JsonObject previous = settings.getAsJsonObject("animations");
@@ -89,6 +106,40 @@ public final class ConfigManager {
         if (legacyStyle != null) {
             if (!ui.has("mode") && legacyStyle.isJsonPrimitive())
                 ui.add("mode", legacyStyle);
+            dirty = true;
+        }
+    }
+
+    private void migrateSupplies(JsonObject settings) {
+        JsonObject merged = object(settings, "autouse");
+        boolean wasEnabled = getEnabled("autouse", false);
+        boolean migrated = false, active = wasEnabled;
+        String[][] rules = {
+            {"autoeat", "use_food", "mode", "food_choice", "hunger", "hunger"},
+            {"autopot", "use_potions", "mode", "potion_choice", "health", "potion_health", "splash_at_feet", "splash_at_feet"},
+            {"autosoup", "use_soup", "mode", "soup_trigger", "health", "soup_health", "hunger", "soup_hunger"},
+            {"autoheal", "use_healing_apple", "health", "apple_health"}
+        };
+        for (String[] rule : rules) {
+            JsonElement old = settings.remove(rule[0]);
+            JsonElement state = modules.remove(rule[0]);
+            if (old == null && state == null) continue;
+            migrated = true;
+            boolean enabled = state != null && state.isJsonPrimitive() && state.getAsBoolean();
+            active |= enabled;
+            if (!merged.has(rule[1])) merged.addProperty(rule[1], enabled);
+            if (old == null || !old.isJsonObject()) continue;
+            JsonObject previous = old.getAsJsonObject();
+            for (int i = 2; i < rule.length; i += 2) {
+                if (previous.has(rule[i]) && !merged.has(rule[i+1])) merged.add(rule[i+1], previous.get(rule[i]));
+            }
+            JsonElement binding = merged.get("keybind");
+            if ((binding == null || !binding.isJsonPrimitive() || "NONE".equals(binding.getAsString())) && previous.has("keybind"))
+                merged.add("keybind", previous.get("keybind"));
+        }
+        if (migrated) {
+            if (!merged.has("use_selected")) merged.addProperty("use_selected", wasEnabled || !active);
+            modules.addProperty("autouse", active);
             dirty = true;
         }
     }

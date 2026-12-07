@@ -73,6 +73,11 @@ public class C02PacketUseEntity implements Packet<INetHandlerPlayServer>
         return worldIn.getEntityByID(this.entityId);
     }
 
+    public int getEntityId()
+    {
+        return this.entityId;
+    }
+
     public C02PacketUseEntity.Action getAction()
     {
         return this.action;

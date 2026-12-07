@@ -6,7 +6,13 @@
 
 手动左键攻击和右键放置由 `Minecraft.runTick()` 在输入阶段处理。之后，世界实体更新触发本地玩家的步行更新，由 `onUpdateWalkingPlayer()` 将 `C03` 系列移动包交给网络层。这里比较的是同一个客户端 tick 内正常步行路径的调用及入队顺序。 [输入阶段](../src/minecraft/net/minecraft/client/Minecraft.java#L2028-L2055) · [世界实体更新](../src/minecraft/net/minecraft/client/Minecraft.java#L2094) · [移动包入队](../src/minecraft/net/minecraft/client/entity/EntityPlayerSP.java#L240-L254)
 
-两个模块都通过 `ActionRotation.afterMovement()` 登记交互。**该交互在 `beforeWalkingUpdate` 事件中执行（`EntityPlayerSP.onUpdateWalkingPlayer()` 之前），因此与手动输入处于同一阶段，排在本次 `C03` 移动包之前。** [步行更新事件](../src/minecraft/net/minecraft/client/entity/EntityPlayerSP.java#L184-L186) · [监听器注册](../src/minecraft/cn/hanabi/Hanabi.java#L71) · [交互回调](../src/minecraft/cn/hanabi/features/ActionRotation.java#L81-L111)
+两个模块都通过 `ActionRotation.afterMovement()` 登记交互。**该交互在 `beforeWalkingUpdate` 事件中执行（`EntityPlayerSP.onUpdateWalkingPlayer()` 之前），因此与手动输入处于同一阶段，排在本次 `C03` 移动包之前。** [步行更新事件](../src/minecraft/net/minecraft/client/entity/EntityPlayerSP.java#L184-L186) · [监听器注册](../src/minecraft/cn/hanabi/Hanabi.java#L69-L71) · [交互回调](../src/minecraft/cn/hanabi/features/ActionRotation.java#L214-L256)
+
+`RotationComponent` 的 `sync_before_action` 默认开启。开启时，动作只认**实际通过出站包管线且未被 Disabler 取消的 `C03` 系列包**：包内 `getRotating()` 为真时才记录 yaw/pitch，纯移动包只更新 `onGround` 和移动 tick。若动作同时改变了本地角度，本次 `beforeWalkingUpdate` 不会执行，等下一 tick 的移动包携带一致角度后再执行；因此包顺序是“携带转向的 `C03`/`C05` → 下一 tick `C0A`/`C02`/`C08` → 下一 tick 移动包”。关闭时会恢复原来的同 tick 行为，即“本地设角 → 当前 tick 交互包 → 当前 tick 移动包”。这项等待只影响需要服务端认可转向的动作，不会阻止普通的手动点击。
+
+这条门也覆盖 AutoClicker：AimAssist 本 tick 改角后，自动点击不会直接注入按键，而是排到同一动作队列。包被 Disabler 取消时，`packets` 状态不会更新，动作继续留在队列中；freecam 没有正常步行包时也不会误放行。
+
+ChestAura 也已并入同一队列：瞄准时登记 `afterMovement()`，由 `beforeWalkingUpdate` 在条件满足后点击，不再使用 `afterWalkingUpdate` 旁路。这样“等待同步”的点击和放置/攻击一样，始终排在当前 tick 移动包之前。
 
 > 修复前，`afterMovement()` 登记的交互由 `afterWalkingUpdate` 的 `movementSent()` 触发，排在移动包之后。GrimAC 的 `Post` 会记录移动包之后收到的交互包并在可靠 tick 条件下报告，这正是偏差来源。现已改为在 `beforeWalkingUpdate` 执行，与 vanilla 输入阶段一致。
 

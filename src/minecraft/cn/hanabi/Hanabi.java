@@ -8,7 +8,6 @@ import cn.hanabi.event.RenderEvents;
 import cn.hanabi.features.ActionRotation;
 import cn.hanabi.knife.KnifeSkins;
 import cn.hanabi.command.ClientCommands;
-import cn.hanabi.module.FpsDisplay;
 import cn.hanabi.module.ChatSettings;
 import cn.hanabi.module.TextShadows;
 import cn.hanabi.module.ClickGuiModule;
@@ -39,7 +38,6 @@ public final class Hanabi {
     private final ClickGuiModule clickGui = new ClickGuiModule();
     public final HudOverlay hud = new HudOverlay();
     public final Notifications notifications = new Notifications();
-    public final FpsDisplay fps = new FpsDisplay();
     public final ChatSettings chat = new ChatSettings();
     public final TextShadows shadows = new TextShadows();
 
@@ -56,7 +54,6 @@ public final class Hanabi {
         knives = new KnifeSkins(config, externalKnives, weaponSkinSettings);
         modules = new ModuleManager(config, this::moduleChanged);
         commands = new ClientCommands(modules, config);
-        modules.register(fps);
         modules.register(new ItemCounter());
         modules.register(animations);
         modules.register(clickGui);
@@ -65,7 +62,7 @@ public final class Hanabi {
         modules.register(chat);
         modules.register(shadows);
         modules.register(weaponSkinSettings);
-        features = new cn.hanabi.features.Features(modules);
+        features = new cn.hanabi.features.Features(modules, gameDir);
         events.afterInput.subscribe(notifications::tick);
         events.afterInput.subscribe(features::tick);
         events.afterInput.subscribe(knives::tick);
@@ -81,6 +78,7 @@ public final class Hanabi {
 
     private void moduleChanged(ClientModule module) {
         if (module == features.rules.flight && !module.isEnabled()) features.flightDisabled();
+        if (module == features.building.scaffold && !module.isEnabled()) features.building.disableBridge();
         notifications.moduleChanged(module);
     }
 
@@ -150,7 +148,8 @@ public final class Hanabi {
     private void registerGameEvents() {
         events.game.screenOpening.subscribe(client -> features.viewRotation.release());
         events.game.beforePositionCorrection.subscribe(client -> features.viewRotation.release());
-        events.game.serverMessage.subscribe(event -> features.actions.serverMessage(event.client, event.text));
+        events.game.serverMessage.subscribe(event -> features.actions.serverMessage(event.client, event.component, event.type));
+        events.game.serverMessage.subscribe(event -> notifications.matchMessage(event.client, event.component, event.type));
         events.game.entityHurt.subscribe(knives::hurt);
         events.game.deathScreenTick.subscribe(event -> features.actions.deathScreen(event.client, event.elapsed));
         events.game.reconnectDelay.subscribe(event -> {
@@ -165,8 +164,16 @@ public final class Hanabi {
                 new ChatComponentText("[" + NAME + "] ").appendSibling(reply)));
         });
         events.game.moduleMenuRequested.subscribe(event -> clickGui.open(event.client, event.parent));
-        events.game.packetSend.subscribe(event -> features.disabler.onPacketSend(event));
-        events.game.packetReceive.subscribe(event -> features.disabler.onPacketReceive(event));
+        events.game.packetSend.subscribe(event -> {
+            features.disabler.onPacketSend(event);
+            if (!event.isCancelled()) features.rules.onPacketSend(event);
+            if (!event.isCancelled()) features.viewRotation.onPacketSent(event.packet);
+            if (!event.isCancelled()) features.recordPacketOut(event.packet);
+        });
+        events.game.packetReceive.subscribe(event -> {
+            features.recordPacketIn(net.minecraft.client.Minecraft.getMinecraft(), event.packet);
+            features.disabler.onPacketReceive(event);
+        });
     }
 
     private void registerRenderEvents() {

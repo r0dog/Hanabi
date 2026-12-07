@@ -57,7 +57,7 @@ public final class HudOverlay extends ClientModule {
 
     private final Rectangle listBounds = new Rectangle();
     private final List<Row> rows = new ArrayList<>();
-    private int catalogSize = -1, labelLimit, rightBottom, rightLimit;
+    private int catalogSize = -1, labelLimit, rightBottom;
     private int screenWidth, screenHeight;
     private float lowerLeft, lowerTop, lowerBottom;
     private long translations, previousFrame;
@@ -89,10 +89,6 @@ public final class HudOverlay extends ClientModule {
         return count <= slots ? count : Math.max(0, slots - 1);
     }
 
-    public int rightFpsY(int margin) {
-        int y = Math.max(margin, rightBottom);
-        return y + 12 <= rightLimit ? y : -1;
-    }
     public int brandRight() { return 38; }
 
     public void reserveLowerCorner(float x, float y, float width, float height) {
@@ -127,13 +123,13 @@ public final class HudOverlay extends ClientModule {
             return;
         }
         if (modernStyle()) {
-            rightLimit = panels.bottomLimit;
             mc.getHanabi().clickGui().interfaceScreen(mc).renderOverlay(screenWidth, screenHeight, rightBottom);
             return;
         }
         int w = res.getScaledWidth(), h = res.getScaledHeight();
         HanabiUi.image(mc, LOGO, 6, 4, 32, 32, 0, 0, 128, 128, 128, 128);
         if (stats.get()) drawStats(mc, h);
+        if (!ModernClickGui.editingHud(mc)) mc.getHanabi().clickGui().interfaceScreen(mc).custom.draw(w, h, false);
 
         int enabled = measureList(mc, w, listBounds);
         int edge = listMargin();
@@ -215,7 +211,7 @@ public final class HudOverlay extends ClientModule {
     }
 
     private void placeSidebar(RenderEvents.HudPanels panels, int contentBottom, boolean folded) {
-        rightLimit = panels.placeSidebar(contentBottom, folded);
+        panels.placeSidebar(contentBottom, folded);
         if (panels.sidebar != null)
             reserveLowerCorner(panels.sidebar.x, panels.sidebar.y, panels.sidebar.width, panels.sidebar.height);
     }

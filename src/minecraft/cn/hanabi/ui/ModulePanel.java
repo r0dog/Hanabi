@@ -23,9 +23,7 @@ final class ModulePanel extends Gui {
 
     ModulePanel(ClientModule.Category category, ModuleManager modules) {
         this.category = category;
-        for (ClientModule module : modules.all())
-            if (module.category == category)
-                all.add(module);
+        all.addAll(ModuleFamilies.category(modules, category, null));
     }
 
     static String label(ClientModule module) {
@@ -104,7 +102,7 @@ final class ModulePanel extends Gui {
                 HanabiUi.icon(mc, 6, -4, -4, 8);
                 GlStateManager.popMatrix();
             }
-            ControlStyle.CLASSIC.label(mc, label(mod), 25, line + 6, 10, ink, false);
+            ControlStyle.CLASSIC.label(mc, label(mod), ModuleFamilies.child(mod) ? 33 : 25, line + 6, 10, ink, false);
             if (!mod.settings().isEmpty())
                 UiIcon.CHEVRON.draw(mc, 109, line + 1, 10, ink);
         }

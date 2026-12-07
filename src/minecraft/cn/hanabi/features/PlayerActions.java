@@ -50,15 +50,22 @@ public final class PlayerActions extends FeatureGroup {
     public final Feature jump = add("autojump", MOVEMENT).modes("moving", "moving", "obstacle");
     public final Feature bow = add("autobow", COMBAT).range("draw_ticks", 4, 20, 20);
     public final Feature autoFriend = add("autofriend", PLAYER).modes("team", "team", "team_or_named");
-    public final Feature queue = add("autoqueue", PLAYER).text("command", "/playagain");
+    public final Feature queue = add("autoqueue", PLAYER).modes("end_text", "end_text", "auto_replay").text("command", "/playagain");
     public final Feature invMove = add("inventorymove", MOVEMENT);
+    private final cn.hanabi.module.Setting.Mode inventoryScreens = invMove.choice("movement_screens", "bag_chest", "bag_chest", "all_screens");
     private final cn.hanabi.module.Setting.Slider orbitRadius = strafe.distance("orbit_radius", 0, 5, 3);
     private final cn.hanabi.module.Setting.Option requireSpeed = strafe.toggle("require_speed", false);
     private EntityLivingBase orbitTarget;
     private boolean reverseOrbit;
-    private int lastOrbitKey;
+    private int lastOrbitKey, stalledTicks;
+    private boolean attemptedOrbit;
+    private double orbitX, orbitZ;
     private final cn.hanabi.module.Setting.Mode movementFix =
         rotation.choice("movement_fix", "always", "always", "ground_only", "off");
+    private final cn.hanabi.module.Setting.Option rotationSync =
+        rotation.toggle("sync_before_action", true);
+    private final cn.hanabi.module.Setting.Option pathActionsSync =
+        rotation.toggle("sync_path_actions", true);
     private final cn.hanabi.module.Setting.Slider minAge =
         antiBot.sliderWhen("minimum_age", 1, 100, 20, () -> antiBot.using("age_and_tab"));
     private final KillAura combat = new KillAura(aura);
@@ -75,10 +82,21 @@ public final class PlayerActions extends FeatureGroup {
     EntityLivingBase combatTarget() {
         return aura.isEnabled() && auraTarget != null && auraTarget.isEntityAlive() ? auraTarget : null;
     }
+    void configureRotationSync(ActionRotation viewRotation) {
+        viewRotation.syncWith(rotationSync);
+    }
+
+    boolean pathActionsSynchronized() {
+        return pathActionsSync.get();
+    }
     private int lastAttack, nextFish;
     private boolean middleDown;
     private long lastEnd;
     private EntityPlayerSP life;
+
+    public boolean renderBlock(Minecraft mc, ItemStack rendered) {
+        return combat.renderBlock(mc, rendered);
+    }
 
     public boolean holdingBlock(Minecraft mc) {
         return combat.holdingBlock(mc);
@@ -159,7 +177,7 @@ public final class PlayerActions extends FeatureGroup {
             mc.getHanabi().config().save();
         }
         middleDown = down;
-        if (mc.currentScreen != null || !p.isEntityAlive() || p.isSpectator()
+        if (!combat.allowsScreen(mc) || !p.isEntityAlive() || p.isSpectator()
             || mc.getHanabi().features().display.freecam.isEnabled()) {
             clearCombatTarget();
             combat.loseTarget(mc);
@@ -177,7 +195,8 @@ public final class PlayerActions extends FeatureGroup {
         } else {
             combat.loseTarget(mc);
         }
-        EntityLivingBase target = !aura.isEnabled() && !bridging && (aiming || rotation.isEnabled())
+        if (mc.currentScreen != null) return;
+        EntityLivingBase target = !aura.isEnabled() && !bridging && aiming
             ? nearest(mc, aiming ? aim.value() : 8) : null;
         if (target != null) {
             double dx = target.posX - p.posX, dz = target.posZ - p.posZ;
@@ -195,8 +214,19 @@ public final class PlayerActions extends FeatureGroup {
             && p.ticksExisted - lastAttack >= autoClick.value() && !p.isUsingItem()
             && (!autoClick.using("entity_only")
                 || (mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null))) {
-            KeyBinding.onTick(mc.gameSettings.keyBindAttack.getKeyCode());
-            lastAttack = p.ticksExisted;
+            Runnable click = () -> {
+                if (!autoClick.isEnabled() || !mc.gameSettings.keyBindAttack.isKeyDown()
+                    || p.ticksExisted - lastAttack < autoClick.value() || p.isUsingItem()
+                    || (autoClick.using("entity_only")
+                        && (mc.objectMouseOver == null || mc.objectMouseOver.entityHit == null)))
+                    return;
+                KeyBinding.onTick(mc.gameSettings.keyBindAttack.getKeyCode());
+                lastAttack = p.ticksExisted;
+            };
+            if (actionRotation.active())
+                actionRotation.afterMovement(ActionRotation.Task.AIM, click);
+            else
+                click.run();
         }
         if (bridging || actionRotation.handlingAction())
             return;
@@ -216,7 +246,9 @@ public final class PlayerActions extends FeatureGroup {
     }
 
     public boolean supportsInventoryMove(GuiScreen screen) {
-        return invMove.isEnabled() && screen != null && !(screen instanceof GuiChat);
+        if (!invMove.isEnabled() || screen == null || screen instanceof GuiChat) return false;
+        return inventoryScreens.get().equals("all_screens") || screen instanceof net.minecraft.client.gui.inventory.GuiInventory
+            || screen instanceof net.minecraft.client.gui.inventory.GuiChest;
     }
 
     public void restoreMovementKeys(GameSettings settings) {
@@ -260,20 +292,26 @@ public final class PlayerActions extends FeatureGroup {
             forwardIntent = input.moveForward;
         } else {
             orbitTarget = null;
-            ActionRotation action = mc.getHanabi().features().viewRotation;
-            if (action.active() && movementFixApplies(p)) {
-                float view = mc.getHanabi().features().display.yaw(p.rotationYaw);
-                double a = Math.toRadians(p.rotationYaw - view);
+            float view = movementYaw(mc, p);
+            if (view != p.rotationYaw) {
+                double a = Math.toRadians(MathHelper.wrapAngleTo180_float(p.rotationYaw - view));
                 float f = input.moveForward, s = input.moveStrafe;
                 input.moveForward = (float) (f * Math.cos(a) - s * Math.sin(a));
                 input.moveStrafe = (float) (s * Math.cos(a) + f * Math.sin(a));
+                if (rotation.isEnabled() && (f != 0 || s != 0)) {
+                    double octant = Math.round(Math.atan2(input.moveStrafe, input.moveForward) / (Math.PI / 4)) * Math.PI / 4;
+                    float strength = Math.max(Math.abs(f), Math.abs(s));
+                    input.moveForward = strength * Math.round(Math.cos(octant));
+                    input.moveStrafe = strength * Math.round(Math.sin(octant));
+                    forwardIntent = input.moveForward;
+                }
             }
         }
         boolean moving = input.moveForward != 0 || input.moveStrafe != 0;
         if (jump.isEnabled() && (!jump.using("obstacle") || p.isCollidedHorizontally) && moving && p.onGround
             && !input.sneak)
             input.jump = true;
-        boolean guardEdge = voidGuard.isEnabled() && !voidGuard.using("void_brake");
+        boolean guardEdge = !mc.getHanabi().features().flightOwnsMotion(p) && voidGuard.isEnabled() && !voidGuard.using("void_brake");
         if ((parkour.isEnabled() || guardEdge) && moving && p.onGround && !input.sneak) {
             double yaw = Math.toRadians(p.rotationYaw);
             double x = (-Math.sin(yaw) * input.moveForward + Math.cos(yaw) * input.moveStrafe) * .55;
@@ -287,12 +325,16 @@ public final class PlayerActions extends FeatureGroup {
                     input.jump = true;
             }
         }
-        if (mc.getHanabi().features().rules.stepJump(p, input)) input.jump = true;
+        LocalRules rules = mc.getHanabi().features().rules;
+        if (rules.stepJump(p, input) || (rules.criticals.using("jump_practice") && p.onGround
+                && !input.sneak && mc.gameSettings.keyBindAttack.isKeyDown() && rules.critPracticeTarget(mc))) input.jump = true;
         return mc.getHanabi().features().building.bridgeInput(mc, input, forwardIntent);
     }
 
     private void orbit(Minecraft mc, EntityPlayerSP player, EntityLivingBase target, MovementInput input) {
         if (orbitTarget != target) {
+            attemptedOrbit = false;
+            stalledTicks = 0;
             orbitTarget = target;
             reverseOrbit = false;
             lastOrbitKey = 0;
@@ -308,16 +350,25 @@ public final class PlayerActions extends FeatureGroup {
             reverseOrbit = key * leftSide != defaultSide;
         }
         lastOrbitKey = key;
-        int side = reverseOrbit ? -defaultSide : defaultSide;
-        double lookAhead = Math.max(1.6, Math.min(3, Math.hypot(player.motionX, player.motionZ) + .6));
+        if (attemptedOrbit && player.onGround && Math.hypot(player.posX-orbitX,player.posZ-orbitZ)<.025) stalledTicks++;
+        else stalledTicks = 0;
+        if (stalledTicks >= 3 && key == 0) { reverseOrbit = !reverseOrbit; stalledTicks = 0; }
+        attemptedOrbit = false;
+        orbitX = player.posX;
+        orbitZ = player.posZ;
+        int preferredSide = reverseOrbit ? -defaultSide : defaultSide;
+        double lookAhead = Math.max(.55, Math.hypot(player.motionX, player.motionZ) + .35);
         if (!orbitPathClear(player, player.motionX, player.motionZ))
             player.motionX = player.motionZ = 0;
-        for (int attempt = 0; attempt < 2; attempt++, side = -side) {
-            double dx = Math.cos(angle) * radial - Math.sin(angle) * side;
-            double dz = Math.sin(angle) * radial + Math.cos(angle) * side;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            int side = attempt % 2 == 0 ? preferredSide : -preferredSide;
+            double inward = attempt < 2 ? radial : attempt < 4 ? 0 : -.65;
+            double dx = Math.cos(angle) * inward - Math.sin(angle) * side;
+            double dz = Math.sin(angle) * inward + Math.cos(angle) * side;
             double scale = lookAhead / Math.hypot(dx, dz);
             if (!orbitPathClear(player, dx * scale, dz * scale)) continue;
-            if (attempt == 1) reverseOrbit = !reverseOrbit;
+            reverseOrbit = side != defaultSide;
+            attemptedOrbit = true;
             double yaw = Math.toRadians(player.rotationYaw);
             input.moveForward = (float)(dz * Math.cos(yaw) - dx * Math.sin(yaw));
             input.moveStrafe = (float)(dx * Math.cos(yaw) + dz * Math.sin(yaw));
@@ -342,14 +393,14 @@ public final class PlayerActions extends FeatureGroup {
             if (!player.worldObj.isBlockLoaded(new BlockPos(x, 64, z), false)) return false;
             if (!player.worldObj.getCollisionBoxes(body.offset(offsetX, 0, offsetZ)).isEmpty()) return false;
             if (player.worldObj.isBlockFullCube(new BlockPos(x, y - .01, z))) continue;
-            AxisAlignedBB feet = new AxisAlignedBB(x - .01, y, z - .01, x + .01, y + .01, z + .01);
-            if (VoidRescue.aboveVoid(player.worldObj, feet)) return false;
+            AxisAlignedBB landing = new AxisAlignedBB(x-.12, y-2.5, z-.12, x+.12, y+.01, z+.12);
+            if (player.worldObj.getCollisionBoxes(landing).isEmpty()) return false;
         }
         return true;
     }
 
     boolean awaitingVoidRescue(EntityPlayerSP player) {
-        return voidGuard.isEnabled() && voidGuard.using("guard_rescue") && !player.onGround && player.motionY < 0
+        return !Features.current().flightOwnsMotion(player) && voidGuard.isEnabled() && voidGuard.using("guard_rescue") && !player.onGround && player.motionY < 0
             && !player.capabilities.isFlying && !player.isRiding() && !player.isSpectator() && player.isEntityAlive()
             && LocalRules.forPlayer(player) != null && VoidRescue.aboveVoid(player.worldObj, player.getEntityBoundingBox());
     }
@@ -358,7 +409,7 @@ public final class PlayerActions extends FeatureGroup {
         if (dy >= 0 || !voidGuard.isEnabled() || !voidGuard.using("void_brake") || player.onGround
             || player.getVoidBrakeDescent() <= motionDistance.get()
             || player.capabilities.isFlying || player.isRiding()
-            || player.isSpectator() || !player.isEntityAlive() || Features.current().rules.flight.isEnabled())
+            || player.isSpectator() || !player.isEntityAlive() || Features.current().flightOwnsMotion(player))
             return dy;
         if (voidOnly.get() && !VoidRescue.aboveVoid(player.worldObj, player.getEntityBoundingBox()))
             return dy;
@@ -366,12 +417,18 @@ public final class PlayerActions extends FeatureGroup {
         return 0;
     }
 
-    private boolean movementFixApplies(EntityPlayerSP player) {
-        Features features = Features.current();
-        if (features != null && features.rules.speed.isEnabled() && features.rules.speed.using("legit"))
-            return true;
+    float movementYaw(Minecraft mc, EntityPlayerSP player) {
+        Features features = mc.getHanabi().features();
+        if (!features.viewRotation.active()) return player.rotationYaw;
         String mode = movementFix.get();
-        return mode.equals("always") || (mode.equals("ground_only") && player.onGround);
+        return mode.equals("always") || (mode.equals("ground_only") && player.onGround)
+            ? features.display.yaw(player.rotationYaw) : player.rotationYaw;
+    }
+
+    float jumpYaw(Minecraft mc, EntityPlayerSP player) {
+        if (orbitTarget != null || mc.getHanabi().features().building.launchingTelly()) return player.rotationYaw;
+        if (rotation.isEnabled() && mc.getHanabi().features().viewRotation.active() && !movementFix.get().equals("off")) return player.rotationYaw;
+        return movementYaw(mc, player);
     }
 
     /**
@@ -391,6 +448,7 @@ public final class PlayerActions extends FeatureGroup {
 
     public boolean wantsSprint(Minecraft mc) {
         if (supportsInventoryMove(mc.currentScreen) && GameSettings.isKeyDown(mc.gameSettings.keyBindSprint)) return true;
+        if (mc.currentScreen == null && mc.getHanabi().features().building.wantsSprint()) return true;
         return sprint.isEnabled() && (!sprint.using("forward_key") || mc.gameSettings.keyBindForward.isKeyDown());
     }
 
@@ -426,12 +484,36 @@ public final class PlayerActions extends FeatureGroup {
         return false;
     }
 
-    public void serverMessage(Minecraft mc, String text) {
+    private long lastReplay;
+    private net.minecraft.client.network.NetHandlerPlayClient replayConnection;
+    private static final java.util.regex.Pattern PLAY = java.util.regex.Pattern.compile("/play(?:again)?(?: [A-Za-z0-9_-]+)*", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static String replayCommand(IChatComponent message) {
+        for (IChatComponent part : message) {
+            net.minecraft.event.ClickEvent click = part.getChatStyle().getChatClickEvent();
+            if (click == null || click.getAction() != net.minecraft.event.ClickEvent.Action.RUN_COMMAND) continue;
+            String value = click.getValue();
+            if (value != null && value.length() <= 100 && PLAY.matcher(value).matches()) return value;
+        }
+        return null;
+    }
+
+    public void serverMessage(Minecraft mc, IChatComponent message, byte type) {
+        if (queue.isEnabled() && queue.using("auto_replay") && type != 2 && mc.thePlayer != null) {
+            String command = replayCommand(message);
+            long now = Minecraft.getSystemTime();
+            if (command != null && (mc.getNetHandler() != replayConnection || now - lastReplay >= 15000)) {
+                lastReplay = now;
+                replayConnection = mc.getNetHandler();
+                mc.thePlayer.sendChatMessage(command);
+                mc.getHanabi().notifications.action("hanabi.notice.replay",command);
+            }
+        }
         if (!gg.isEnabled() && !queue.isEnabled())
             return;
-        String line = EnumChatFormatting.getTextWithoutFormattingCodes(text).trim().toLowerCase(Locale.ROOT);
+        String line = EnumChatFormatting.getTextWithoutFormattingCodes(message.getUnformattedText()).trim().toLowerCase(Locale.ROOT);
         boolean sendGG = gg.isEnabled() && matchesMessage(line, ggTriggers.get());
-        boolean sendQueue = queue.isEnabled() && matchesMessage(line, queueTriggers.get());
+        boolean sendQueue = queue.isEnabled() && queue.using("end_text") && matchesMessage(line, queueTriggers.get());
         if (!sendGG && !sendQueue)
             return;
         long now = System.currentTimeMillis();

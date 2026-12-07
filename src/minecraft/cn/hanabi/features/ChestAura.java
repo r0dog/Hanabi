@@ -22,7 +22,9 @@ import net.minecraft.world.IInteractionObject;
 
 final class ChestAura {
     private final Feature feature;
-    private final Setting.Slider radius;
+    private final Setting.Slider radius, turn;
+    private TileEntity target;
+    private boolean aimed;
     private final Setting.Option enderChests;
     // Keys follow the lifetime of the loaded chest. A replacement at the same position is a new target.
     private final Map<TileEntity, Integer> skipUntil = new WeakHashMap<>();
@@ -33,11 +35,14 @@ final class ChestAura {
     ChestAura(Feature feature) {
         this.feature = feature;
         radius = feature.distance("scan_radius", 1, 5, 4);
+        turn = feature.slider("turn_rate", 5, 180, 70);
         enderChests = feature.toggle("include_ender_chests", false);
     }
 
     void reset() {
         skipUntil.clear();
+        target = null;
+        aimed = false;
         pending = null;
         confirmed = null;
         nextScan = 0;
@@ -76,16 +81,18 @@ final class ChestAura {
     void clicked(Minecraft mc, BlockPos pos) {
         if (!feature.isEnabled()) return;
         TileEntity tile = mc.theWorld.getTileEntity(pos);
+        target = null;
+        aimed = false;
         pending = accepts(tile) ? tile : null;
         if (pending != null) {
             replyDeadline = mc.thePlayer.ticksExisted + 30;
-            skipUntil.put(pending, replyDeadline + 100);
+            skipUntil.put(pending, replyDeadline + 6);
         }
     }
 
     void observeWindow(Minecraft mc) {
         if (!feature.isEnabled()) {
-            if (pending != null || confirmed != null || !skipUntil.isEmpty()) reset();
+            if (target != null || pending != null || confirmed != null || !skipUntil.isEmpty()) reset();
             return;
         }
         if (confirmed != null && mc.thePlayer.openContainer != confirmed) {
@@ -101,7 +108,7 @@ final class ChestAura {
         ContainerChest window = (ContainerChest)((GuiChest)mc.currentScreen).inventorySlots;
         IInventory expected = inventoryAt(mc, pending);
         IInventory actual = window.getLowerChestInventory();
-        if (window == mc.thePlayer.openContainer && expected != null
+        if (window == mc.thePlayer.openContainer && expected != null && expected.getSizeInventory() == actual.getSizeInventory()
             && ((actual instanceof IInteractionObject && "minecraft:chest".equals(((IInteractionObject)actual).getGuiID()))
                 || ChestStealer.isChest(actual) || (expected.getSizeInventory() == actual.getSizeInventory()
                     && (expected.getName().equals(actual.getName()) || expected.getDisplayName().getUnformattedText()
@@ -112,10 +119,48 @@ final class ChestAura {
         pending = null;
     }
 
+    private MovingObjectPosition visibleHit(Minecraft mc, TileEntity tile, double reach) {
+        BlockPos pos = tile.getPos();
+        MovingObjectPosition center = BuildingActions.hit(mc, pos);
+        Vec3 eyes = mc.thePlayer.getPositionEyes(1);
+        if (center != null && eyes.distanceTo(center.hitVec) <= reach && ActionRaycast.firstEntity(mc.thePlayer, eyes, center.hitVec) == null) return center;
+        Block block = mc.theWorld.getBlockState(pos).getBlock();
+        block.setBlockBoundsBasedOnState(mc.theWorld, pos);
+        net.minecraft.util.AxisAlignedBB bounds = block.getSelectedBoundingBox(mc.theWorld, pos);
+        if (bounds != null) for (EnumFacing side : EnumFacing.values()) {
+            MovingObjectPosition hit = Scaffold.visibleFace(mc, pos, side, bounds, eyes, true);
+            if (hit != null && eyes.distanceTo(hit.hitVec) <= reach) return hit;
+        }
+        return null;
+    }
+
+    void clickAfterTurning(Minecraft mc) {
+        if (!aimed || target == null || !feature.isEnabled() || mc.currentScreen != null || target.isInvalid()
+                || mc.thePlayer.isSneaking() || mc.thePlayer.isUsingItem() || mc.thePlayer.isSpectator()
+                || !mc.thePlayer.isEntityAlive() || mc.theWorld.getTileEntity(target.getPos()) != target) return;
+        aimed = false;
+        double reach = Math.min(radius.get(), mc.playerController.getBlockReachDistance());
+        MovingObjectPosition hit = mc.thePlayer.rayTrace(reach, 1);
+        if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && target.getPos().equals(hit.getBlockPos())
+                && ActionRaycast.firstEntity(mc.thePlayer, mc.thePlayer.getPositionEyes(1), hit.hitVec) == null
+                && inventoryAt(mc, target) != null) {
+            mc.clickBlockFace(hit);
+            target = null;
+        }
+    }
+
     boolean tryOpen(Minecraft mc) {
         int tick = mc.thePlayer.ticksExisted;
-        if (!feature.isEnabled() || pending != null || tick < nextScan || mc.thePlayer.isSneaking()
+        if (!feature.isEnabled() || pending != null || mc.thePlayer.isSneaking()
             || mc.gameSettings.keyBindSneak.isKeyDown() || mc.gameSettings.keyBindUseItem.isKeyDown()) return false;
+        double range = Math.min(radius.get(), mc.playerController.getBlockReachDistance());
+        MovingObjectPosition current = target == null || target.isInvalid() || mc.theWorld.getTileEntity(target.getPos()) != target
+            || !accepts(target) || inventoryAt(mc, target) == null ? null : visibleHit(mc, target, range);
+        if (current != null) return aim(mc, current);
+        mc.getHanabi().features().viewRotation.discardPending(ActionRotation.Task.CHEST);
+        target = null;
+        aimed = false;
+        if (tick < nextScan) return false;
         nextScan = tick + 4;
         Vec3 eyes = mc.thePlayer.getPositionEyes(1);
         double reach = Math.min(radius.get(), mc.playerController.getBlockReachDistance());
@@ -133,14 +178,24 @@ final class ChestAura {
                 || !mc.theWorld.getWorldBorder().contains(pos)) continue;
             TileEntity tile = mc.theWorld.getTileEntity(pos);
             if (!accepts(tile) || tile.isInvalid() || skipUntil.getOrDefault(tile, 0) > tick) continue;
-            MovingObjectPosition hit = BuildingActions.hit(mc, pos);
+            MovingObjectPosition hit = visibleHit(mc, tile, reach);
             if (hit == null) continue;
             double distance = eyes.squareDistanceTo(hit.hitVec);
             if (distance > best || ActionRaycast.firstEntity(mc.thePlayer, eyes, hit.hitVec) != null
                 || inventoryAt(mc, tile) == null) continue;
             best = distance;
             closest = hit;
+            target = tile;
         }
-        return closest != null && BuildingActions.useFace(mc, mc.thePlayer.inventory.currentItem, closest);
+        return closest != null && aim(mc, closest);
+    }
+
+    private boolean aim(Minecraft mc, MovingObjectPosition hit) {
+        mc.getHanabi().features().viewRotation.face(mc.thePlayer, hit.hitVec, turn.get().floatValue(), ActionRotation.Task.CHEST);
+        aimed = true;
+        mc.getHanabi().features().viewRotation.afterMovement(
+            ActionRotation.Task.CHEST, () -> clickAfterTurning(mc));
+        mc.getHanabi().features().viewRotation.retainPendingClaim();
+        return true;
     }
 }

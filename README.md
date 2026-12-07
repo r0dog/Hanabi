@@ -4,7 +4,7 @@
 
 使用 LWJGL 3.4.3 和 OptiFine 1.8.9 HD U M6 pre2，复用地形渲染列表，减少区块重建时的内存分配。
 
-默认按右 Shift 打开模块界面，可在模块设置里更改快捷键。在聊天框输入 `.help` 查看客户端命令，例如 `.bind fps R` 或 `.prefix !`。操作键、单人规则和 1.8.9 物品兼容说明见[功能清单](docs/gameplay-modules.md)。
+默认按右 Shift 打开模块界面，可在模块设置里更改快捷键。在聊天框输入 `.help` 查看客户端命令，例如 `.bind hud R` 或 `.prefix !`。操作键、单人规则和 1.8.9 物品兼容说明见[功能清单](docs/gameplay-modules.md)。
 
 ## 刀具外观
 

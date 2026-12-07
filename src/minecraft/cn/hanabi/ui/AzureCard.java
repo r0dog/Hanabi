@@ -170,7 +170,6 @@ final class AzureCard {
 
     private UiIcon moduleIcon() {
         switch (module.id) {
-            case "fps": return UiIcon.GAUGE;
             case "animations": return UiIcon.ACTIVITY;
             case "click_gui": return UiIcon.PANELS;
             case "item_counter": return UiIcon.PACKAGE;

@@ -61,11 +61,13 @@ public final class GameEvents {
 
     public static final class ServerMessage {
         public final Minecraft client;
-        public final String text;
+        public final net.minecraft.util.IChatComponent component;
+        public final byte type;
 
-        public ServerMessage(Minecraft client, String text) {
+        public ServerMessage(Minecraft client, net.minecraft.util.IChatComponent component, byte type) {
             this.client = client;
-            this.text = text;
+            this.component = component;
+            this.type = type;
         }
     }
 
