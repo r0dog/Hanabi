@@ -21,7 +21,9 @@ public final class LiquidGlass {
     private LiquidGlass() {}
 
     private static int texture, framebuffer, width, height, program;
-    private static int uView, uRect, uPar, uTint, uExt, uLens, uCursor, uDpr;
+    private static int uView, uRect, uPar, uTint, uExt, uLens, uCursor, uDpr, uTouch, uFlash, uShine;
+    /** What the next lens is told about a press on it: see touch(). Used once. */
+    private static float[] touched;
     private static int vx, vy, vw, vh;
     private static boolean captured, failed;
     private static float scale = 1, cursorX, cursorY;
@@ -34,6 +36,26 @@ public final class LiquidGlass {
         scale = pixelsPerUnit;
         cursorX = pointerX;
         cursorY = pointerY;
+    }
+
+    /** How many of the caller's units one design unit is. */
+    static float unit(net.minecraft.client.Minecraft mc) {
+        return Glass.scaleFor(mc) / scale;
+    }
+
+    static float pointerX() { return cursorX; }
+    static float pointerY() { return cursorY; }
+
+    /**
+     * How the next lens answers a press. pressed and knob run from 0 to 1: how far it is pressed in, and how
+     * much of a white resting knob it still is. bevel and bend are the lens's own, for one 120 tall. The flash
+     * is the light a press lets in (centre from the lens's own, reach, amount); the shine is the white that
+     * stays under a held press (centre, radius, how white). Lengths are in the caller's units.
+     */
+    static void touch(float pressed, float knob, float bevel, float bend,
+            float flashX, float flashY, float flashReach, float flashAmount,
+            float shineX, float shineY, float shineRadius, float shineWhite) {
+        touched = new float[]{pressed, knob, bevel, bend, flashX, flashY, flashReach, flashAmount, shineX, shineY, shineRadius, shineWhite};
     }
 
     static boolean available() {
@@ -89,6 +111,9 @@ public final class LiquidGlass {
         uLens = glGetUniformLocation(program, "lens");
         uCursor = glGetUniformLocation(program, "cursor");
         uDpr = glGetUniformLocation(program, "dpr");
+        uTouch = glGetUniformLocation(program, "touch");
+        uFlash = glGetUniformLocation(program, "flash");
+        uShine = glGetUniformLocation(program, "shine");
     }
 
     private static void allocate(int w, int h) {
@@ -128,21 +153,28 @@ public final class LiquidGlass {
 
     private static void panel(int kind, float x, float y, float w, float h, float radius, float opacity,
             float r, float g, float b, float cover, float saturation, float frost, float line, float shadow, float glow) {
+        float[] t = kind == 1 ? touched : null;
+        touched = null;
         if (w <= 0 || h <= 0 || opacity < .004f) return;
         radius = Math.max(0, Math.min(radius, .5f * Math.min(w, h)));
         if (!captured) {
-            flat(kind, x, y, w, h, radius, opacity, r, g, b, cover, glow);
+            // without the shader a knob stays the white pill it is at rest
+            if (t != null && t[1] > 0) UiShape.box(x, y, w, h, radius, Math.round(opacity * 255) << 24 | 0xffffff, 0, 0);
+            else flat(kind, x, y, w, h, radius, opacity, r, g, b, cover, glow);
             return;
         }
         float hw = w * .5f * scale, hh = h * .5f * scale, rad = radius * scale;
         float l0, l1, l2, l3, pad;
         if (kind == 1) {
-            // A lens is designed 120 units tall: bevel 50.4, bend 44. Unless it is a pill, the bevel stays within 1.2 corner radii.
+            // A lens is designed 120 units tall: bevel 50.4 (62 once pressed in), bend 44. Unless it is a pill, the
+            // bevel stays within 1.2 corner radii.
             float unit = hh * 2 / 120;
             boolean pill = rad >= Math.min(hw, hh) - .5f;
-            float bevel = pill ? 50.4f : Math.min(50.4f, rad / unit * 1.2f);
-            l0 = unit; l1 = bevel; l2 = pill ? 0 : bevel * .35f; l3 = 44;
-            pad = shadow > 0 ? 50 * unit + 2 : 2;
+            float deep = t == null ? 50.4f : t[2];
+            float bevel = pill ? deep : Math.min(deep, rad / unit * 1.2f);
+            l0 = unit; l1 = bevel; l2 = pill ? 0 : bevel * .35f; l3 = t == null ? 44 : t[3];
+            // the shadow of a pressed lens falls further and wider
+            pad = shadow > 0 ? (50 + (t == null ? 0 : 42 * t[0])) * unit + 2 : 2;
         } else {
             // The rim bends by 6.5% of the viewport, capped just past half the short side so small cards do not reach far away.
             float limit = 1.1f * Math.min(hw, hh);
@@ -165,6 +197,15 @@ public final class LiquidGlass {
             glUniform4f(uLens, l0, l1, l2, l3);
             glUniform2f(uCursor, vx + cursorX * scale, vy + vh - cursorY * scale);
             glUniform1f(uDpr, scale);
+            if (t == null) {
+                glUniform4f(uTouch, 0, 0, 0, 0);
+                glUniform4f(uFlash, 0, 0, 1, 0);
+                glUniform4f(uShine, 0, 0, 1, 0);
+            } else {
+                glUniform4f(uTouch, t[0], t[1], 0, 0);
+                glUniform4f(uFlash, t[4] * scale, t[5] * scale, t[6] * scale, t[7]);
+                glUniform4f(uShine, t[8] * scale, t[9] * scale, t[10] * scale, t[11]);
+            }
             float p = pad / scale;
             glBegin(GL_QUADS);
             glTexCoord2f(-hw - pad, -hh - pad); glVertex2f(x - p, y - p);

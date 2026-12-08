@@ -351,14 +351,30 @@ public class IntegratedServer extends MinecraftServer {
 
    @Override
    public void initiateShutdown() {
-      Futures.getUnchecked(this.addScheduledTask(new Runnable() {
+      java.util.concurrent.Future<Object> loggedOut = this.addScheduledTask(new Runnable() {
          @Override
          public void run() {
             for (EntityPlayerMP entityplayermp : Lists.newArrayList(IntegratedServer.this.getConfigurationManager().getPlayerList())) {
                IntegratedServer.this.getConfigurationManager().playerLoggedOut(entityplayermp);
             }
          }
-      }));
+      });
+
+      // The server stops by itself when its owner logs out. If that happens in the tick the task was
+      // queued in, the server leaves its loop without ever running it, and waiting for it froze the
+      // client on "Save and Quit". A server that is stopping removes its players itself.
+      while (!loggedOut.isDone() && this.isServerRunning()) {
+         try {
+            loggedOut.get(50L, java.util.concurrent.TimeUnit.MILLISECONDS);
+         } catch (java.util.concurrent.TimeoutException timeout) {
+            // look again
+         } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            break;
+         } catch (java.util.concurrent.ExecutionException failed) {
+            break;
+         }
+      }
 
 
       super.initiateShutdown();

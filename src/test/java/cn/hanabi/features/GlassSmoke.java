@@ -93,6 +93,50 @@ public final class GlassSmoke {
         Thread.sleep(250);
     }
 
+    /** Moves the pointer to a point in design units; state 1 presses the left button there, 0 lets it go, -1 leaves it. */
+    static void pointer(float x, float y, int state) throws Exception {
+        run(() -> {
+            Class<?> mouse = Class.forName("cn.hanabi.platform.Mouse");
+            java.lang.reflect.Method move = mouse.getDeclaredMethod("onPosition", double.class, double.class);
+            java.lang.reflect.Method button = mouse.getDeclaredMethod("onButton", int.class, int.class);
+            move.setAccessible(true);
+            button.setAccessible(true);
+            double toWindow = cn.hanabi.platform.GameWindow.getWidth() / (double) cn.hanabi.platform.GameWindow.getFramebufferWidth();
+            move.invoke(null, x * unit() * toWindow, y * unit() * toWindow);
+            if (state >= 0) button.invoke(null, 0, state);
+            return null;
+        });
+    }
+
+    /** A screenshot taken a moment after something began to move. */
+    static void snap(String name, long after) throws Exception {
+        Thread.sleep(after);
+        run(() -> {
+            ScreenShotHelper.saveScreenshot(mc.mcDataDir, name + ".png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
+            return null;
+        });
+    }
+
+    /**
+     * A glass button under the pointer swells; pressed, it grows and lights up where the press landed; a
+     * held pointer pulls it along; and it acts only when the press is let go on it.
+     */
+    static void touches() throws Exception {
+        float x = 72 + 135, y = unitsHigh() * .5f - .48f * 320.8f + 66.8f + 28;
+        pointer(x, y, -1);
+        snap("1-touch-hover", 700);
+        pointer(x - 80, y - 8, 1);
+        snap("1-touch-press", 140);
+        if (!(mc.currentScreen instanceof GuiMainMenu)) throw new AssertionError("a button acts before the press is let go");
+        pointer(x + 190, y + 70, -1);
+        snap("1-touch-pull", 300);
+        pointer(x + 190, y + 70, 0);
+        Thread.sleep(300);
+        if (!(mc.currentScreen instanceof GuiMainMenu)) throw new AssertionError("a press let go away from its button still acts");
+        pointer(unitsWide() - 40, unitsHigh() - 40, -1);
+        Thread.sleep(700);
+    }
+
     static String page() throws Exception {
         if (mc.currentScreen == null || !mc.currentScreen.getClass().getSimpleName().equals("GlassScreen")) return "";
         return get(mc.currentScreen, "page").getClass().getSimpleName();
@@ -208,10 +252,8 @@ public final class GlassSmoke {
         fakeServer(25599, "1.8.9", 47, 128, "§bHanabi Test §7· §fBed Wars, Duels, Practice\n§eDouble coins this weekend",
                 new String[]{"Notch", "jeb_", "Dinnerbone", "Grumm", "Searge", "ProfMobius", "TheMogMiner", "EvilSeph", "Marc_IRL", "kingbdogz"}, 205);
         fakeServer(25598, "Paper 1.20.4", 765, 31, "Practice server", new String[]{"Steve", "Alex"}, 20);
+        leaveWorld();
         run(() -> {
-            mc.theWorld.sendQuittingDisconnectingPacket();
-            mc.loadWorld(null);
-            mc.displayGuiScreen(new GuiMainMenu());
             net.minecraft.client.multiplayer.ServerList list = new net.minecraft.client.multiplayer.ServerList(mc);
             String[][] servers = {{"Hanabi Test", "127.0.0.1:25599"}, {"Practice", "127.0.0.1:25598"}, {"Survival", "localhost:25597"},
                     {"Minigames", "glass-smoke.invalid"}, {"Friends", "127.0.0.1:25596"}};
@@ -292,6 +334,20 @@ public final class GlassSmoke {
     static void screens() throws Exception {
         run(() -> { mc.displayGuiScreen(new GuiMainMenu()); return null; });
         open(() -> new net.minecraft.client.gui.GuiOptions(new GuiMainMenu(), mc.gameSettings), "20-options");
+        // one of the game's own buttons: held it grows and lights up, and it acts when the press is let go on it
+        net.minecraft.client.gui.GuiButton done = run(() -> {
+            for (Object o : (java.util.List<?>) get(mc.currentScreen, "buttonList"))
+                if (((net.minecraft.client.gui.GuiButton) o).id == 200) return (net.minecraft.client.gui.GuiButton) o;
+            throw new AssertionError("no Done button");
+        });
+        float gui = new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor() / unit();
+        float doneX = (done.xPosition + done.getButtonWidth() * .3f) * gui, doneY = (done.yPosition + 10) * gui;
+        pointer(doneX, doneY, 1);
+        snap("20-options-press", 160);
+        if (!(mc.currentScreen instanceof net.minecraft.client.gui.GuiOptions)) throw new AssertionError("a game button acts before the press is let go");
+        pointer(doneX, doneY - 60 * gui, 0);
+        Thread.sleep(300);
+        if (!(mc.currentScreen instanceof net.minecraft.client.gui.GuiOptions)) throw new AssertionError("a press let go away from a game button still acts");
         clickButton(200);
         until(() -> mc.currentScreen instanceof GuiMainMenu, "clicking Done in the options returns to the menu");
         open(() -> new net.minecraft.client.gui.GuiVideoSettings(new GuiMainMenu(), mc.gameSettings), "21-video");
@@ -360,6 +416,179 @@ public final class GlassSmoke {
         if (seen.isEmpty()) throw new AssertionError("no list setting to open a chooser for");
     }
 
+    /** The light in the world: night sky, fireworks and what they light, glowing outlines, a kill, the grade. */
+    static void fx() throws Exception {
+        run(() -> {
+            mc.launchIntegratedServer("glass", "glass",
+                new WorldSettings(4096L, WorldSettings.GameType.CREATIVE, false, false, WorldType.DEFAULT));
+            return null;
+        });
+        until(() -> mc.thePlayer != null && mc.currentScreen == null && mc.thePlayer.ticksExisted > 40, "world");
+        WorldEffects effects = mc.getHanabi().features().effects;
+        run(() -> {
+            mc.thePlayer.rotationPitch = -24;
+            mc.getIntegratedServer().addScheduledTask(() -> {
+                EntityPlayerMP p = mc.getIntegratedServer().getConfigurationManager().getPlayerByUsername("Hanabi");
+                p.worldObj.getGameRules().setOrCreateGameRule("doDaylightCycle", "false");
+                p.worldObj.setWorldTime(18000);
+                // a platform above the trees, so every run sees the same open sky
+                int px = (int) Math.floor(p.posX), pz = (int) Math.floor(p.posZ);
+                for (int dx = -9; dx <= 9; dx++) for (int dz = -9; dz <= 9; dz++)
+                    p.worldObj.setBlockState(new net.minecraft.util.BlockPos(px + dx, 109, pz + dz), net.minecraft.init.Blocks.stonebrick.getDefaultState());
+                p.playerNetServerHandler.setPlayerLocation(px + .5, 110, pz + .5, 200, -24);
+            });
+            return null;
+        });
+        Thread.sleep(3500);
+        shot("fx-0-night-plain");
+        run(() -> { toggle("nightsky", true); return null; });
+        shot("fx-1-night-sky");
+        run(() -> { toggle("fireworks", true); effects.volley(mc); return null; });
+        snap("fx-2-fireworks-a", 1500);
+        snap("fx-2-fireworks-b", 600);
+        snap("fx-2-fireworks-c", 700);
+        snap("fx-2-fireworks-d", 900);
+        snap("fx-2-fireworks-e", 1200);
+        // the ground under a volley
+        run(() -> { mc.thePlayer.rotationPitch = 14; effects.volley(mc); return null; });
+        snap("fx-2-ground-a", 1900);
+
+        snap("fx-2-ground-b", 900);
+        run(() -> { mc.thePlayer.rotationPitch = -24; return null; });
+        if (run(() -> org.lwjgl.opengl.GL11.glGetError()) != 0) throw new AssertionError("GL error in the fireworks");
+        // two villagers, one of them behind a wall, outlined in light
+        run(() -> {
+            mc.thePlayer.rotationPitch = 6;
+            mc.getIntegratedServer().addScheduledTask(() -> {
+                EntityPlayerMP p = mc.getIntegratedServer().getConfigurationManager().getPlayerByUsername("Hanabi");
+                net.minecraft.util.Vec3 look = p.getLookVec();
+                double fx = look.xCoord, fz = look.zCoord, n = Math.max(1e-3, Math.hypot(fx, fz));
+                fx /= n; fz /= n;
+                double sx = -fz, sz = fx;
+                for (int i = 0; i < 2; i++) {
+                    EntityVillager v = new EntityVillager(p.worldObj);
+                    double d = i == 0 ? 3.2 : 7, side = i == 0 ? -1.2 : 1.6;
+                    v.setPosition(p.posX + fx * d + sx * side, p.posY, p.posZ + fz * d + sz * side);
+                    v.setNoAI(true);
+                    v.setHealth(i == 0 ? 1 : 20);
+                    p.worldObj.spawnEntityInWorld(v);
+                }
+                for (int w = -1; w <= 1; w++) for (int h = 0; h < 3; h++)
+                    p.worldObj.setBlockState(new net.minecraft.util.BlockPos(p.posX + fx * 5 + sx * (1.6 + w), p.posY + h, p.posZ + fz * 5 + sz * (1.6 + w)),
+                        net.minecraft.init.Blocks.stonebrick.getDefaultState());
+            });
+
+            mc.getHanabi().features().overlays.esp.mode.set("glow");
+            toggle("esp", true);
+            toggle("glow", true);
+            return null;
+        });
+        Thread.sleep(1500);
+        shot("fx-3-outline");
+        // overlays whose colour is set to glow: the tracers do, the boxes round the entities do not
+        run(() -> {
+            WorldOverlays overlays = mc.getHanabi().features().overlays;
+            overlays.esp.mode.set("box");
+            overlays.tracers.color.set(cn.hanabi.module.ColorSetting.Mode.SOLID, 0xff79dfff, 0xff60caff, true, 3000);
+            toggle("tracers", true);
+            return null;
+        });
+        shot("fx-3-glow-lines");
+        run(() -> {
+            mc.getHanabi().features().overlays.esp.mode.set("glow");
+            toggle("tracers", false);
+            return null;
+        });
+        Thread.sleep(300);
+        // a kill: the first villager has one health left
+        run(() -> {
+            toggle("killeffect", true);
+            cn.hanabi.ui.WorldFx.reset();
+            net.minecraft.entity.Entity nearest = null;
+            for (net.minecraft.entity.Entity e : mc.theWorld.loadedEntityList)
+                if (e instanceof EntityVillager && (nearest == null || mc.thePlayer.getDistanceSqToEntity(e) < mc.thePlayer.getDistanceSqToEntity(nearest))) nearest = e;
+            if (nearest == null) throw new AssertionError("no villager to strike");
+            mc.playerController.attackEntity(mc.thePlayer, nearest);
+            return null;
+        });
+        long struck = System.currentTimeMillis();
+        until(() -> !cn.hanabi.ui.WorldFx.idle(), "the kill is answered with a shock wave");
+        System.out.println("FX kill answered after " + (System.currentTimeMillis() - struck) + " ms");
+        snap("fx-4-kill-a", 90);
+        snap("fx-4-kill-b", 130);
+        snap("fx-4-kill-c", 150);
+        snap("fx-4-kill-d", 400);
+        // day, plain and graded
+        run(() -> {
+            toggle("esp", false);
+            mc.thePlayer.rotationPitch = 2;
+            mc.getIntegratedServer().addScheduledTask(() ->
+                mc.getIntegratedServer().getConfigurationManager().getPlayerByUsername("Hanabi").worldObj.setWorldTime(5000));
+            return null;
+        });
+        Thread.sleep(1500);
+        shot("fx-5-day-plain");
+        run(() -> { toggle("ambience", true); return null; });
+        shot("fx-5-day-graded");
+        run(() -> {
+            mc.getIntegratedServer().addScheduledTask(() ->
+                mc.getIntegratedServer().getConfigurationManager().getPlayerByUsername("Hanabi").worldObj.setWorldTime(18000));
+            return null;
+        });
+        Thread.sleep(1500);
+        shot("fx-5-night-graded");
+        // a resource pack with a sky of its own: NightSky takes the night from it
+        run(() -> { toggle("ambience", false); mc.thePlayer.rotationPitch = -40; return null; });
+        skyPack();
+        if (!net.optifine.CustomSky.hasSkyLayers(mc.theWorld)) throw new AssertionError("the pack's sky was not loaded");
+        Thread.sleep(1500);
+        shot("fx-6-pack-nightsky");
+        run(() -> { toggle("nightsky", false); return null; });
+        shot("fx-6-pack-own");
+        leaveWorld();
+    }
+
+    /** Turns on a resource pack whose only content is a sky for the overworld's night: flat green. */
+    static void skyPack() throws Exception {
+        java.io.File root = new java.io.File(mc.getResourcePackRepository().getDirResourcepacks(), "sky");
+        java.io.File dir = new java.io.File(root, "assets/minecraft/mcpatcher/sky/world0");
+        dir.mkdirs();
+        java.nio.file.Files.write(new java.io.File(root, "pack.mcmeta").toPath(),
+            "{\"pack\":{\"pack_format\":1,\"description\":\"sky\"}}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.write(new java.io.File(dir, "sky1.properties").toPath(),
+            "startFadeIn=17:00\nendFadeIn=18:00\nstartFadeOut=5:00\nendFadeOut=6:00\nblend=add\nrotate=false\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(48, 32, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 48; x++) image.setRGB(x, y, 0x1f8a3a);
+        javax.imageio.ImageIO.write(image, "png", new java.io.File(dir, "sky1.png"));
+        run(() -> {
+            net.minecraft.client.resources.ResourcePackRepository packs = mc.getResourcePackRepository();
+            packs.updateRepositoryEntriesAll();
+            java.util.List<net.minecraft.client.resources.ResourcePackRepository.Entry> on = new java.util.ArrayList<>();
+            for (net.minecraft.client.resources.ResourcePackRepository.Entry entry : packs.getRepositoryEntriesAll())
+                if (entry.getResourcePackName().equals("sky")) on.add(entry);
+            if (on.isEmpty()) throw new AssertionError("the sky pack was not found");
+            packs.setRepositories(on);
+            mc.refreshResources();
+            return null;
+        });
+    }
+
+    /**
+     * Back to the menu. The connection is closed from this thread and not from a task on the client's: while
+     * the client runs a task it holds the lock of its task queue, the network thread needs that lock to hand
+     * over a packet, and closing waits for the network thread. (The game itself quits from a button, outside
+     * the queue.)
+     */
+    static void leaveWorld() throws Exception {
+        net.minecraft.client.multiplayer.WorldClient world = mc.theWorld;
+        if (world != null) world.sendQuittingDisconnectingPacket();
+        run(() -> {
+            if (mc.theWorld != null) mc.loadWorld(null);
+            mc.displayGuiScreen(new GuiMainMenu());
+            return null;
+        });
+    }
+
     static void toggle(String id, boolean on) { mc.getHanabi().modules().setEnabled(id, on); }
     static ClientModule module(String id) { return mc.getHanabi().modules().get(id); }
 
@@ -393,6 +622,13 @@ public final class GlassSmoke {
             ScreenShotHelper.saveScreenshot(mc.mcDataDir, "0-startup.png", mc.displayWidth, mc.displayHeight, mc.getFramebuffer());
             return null;
         });
+        if ("fx".equals(System.getProperty("glass.part"))) {
+            fx();
+            Files.write(Paths.get("verified"), Arrays.asList("PASS"));
+            System.out.println("HANABI_GLASS_SMOKE_PASS");
+            return;
+        }
+        touches();
         if ("screens".equals(System.getProperty("glass.part"))) {
             screens();
             Files.write(Paths.get("verified"), Arrays.asList("PASS"));
@@ -483,6 +719,23 @@ public final class GlassSmoke {
         shot("5-clickgui");
         run(() -> { set(gui, "picked", module("killaura")); return null; });
         shot("6-settings");
+        // the switch's knob clears into a lens on its way across, and a held slider's thumb is one
+        run(() -> { toggle("killaura", true); return null; });
+        snap("6-switch-across", 110);
+        float[] slider = run(() -> {
+            for (Object zone : (java.util.List<?>) get(gui, "zones")) {
+                float[] z = (float[]) zone;
+                if (Math.abs(z[3] - z[1] - 28) < .01f && z[2] - z[0] > 200) return z;
+            }
+            return null;
+        });
+        if (slider == null) throw new AssertionError("the settings panel has no slider");
+        pointer(slider[0] + (slider[2] - slider[0]) * .35f, slider[1] + 14, 1);
+        pointer(slider[0] + (slider[2] - slider[0]) * .6f, slider[1] + 14, -1);
+        snap("6-slider-held", 500);
+        pointer(slider[0] + (slider[2] - slider[0]) * .6f, slider[1] + 14, 0);
+        run(() -> { toggle("killaura", false); return null; });
+        Thread.sleep(600);
         run(() -> { set(gui, "picked", module("hud")); return null; });
         shot("7-settings-hud");
         // the colour editor: unfold it, then pick black and a full colour with real clicks

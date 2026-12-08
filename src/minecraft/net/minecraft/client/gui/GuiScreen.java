@@ -71,6 +71,9 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
 
     /** The button that was just pressed. */
     private GuiButton selectedButton;
+
+    /** Under the glass skin a button acts when the press is let go on it: the one being held. */
+    private GuiButton heldButton;
     private int eventButton;
     private long lastMouseEvent;
 
@@ -521,6 +524,14 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
                 if (guibutton.mousePressed(this.mc, mouseX, mouseY))
                 {
                     this.selectedButton = guibutton;
+
+                    if (cn.hanabi.ui.GlassSkin.on() && guibutton.getHoverState(true) != 0)
+                    {
+                        // (A slider reports no hover state and moves at once.)
+                        this.heldButton = guibutton;
+                        continue;
+                    }
+
                     guibutton.playPressSound(this.mc.getSoundHandler());
                     this.actionPerformed(guibutton);
                 }
@@ -659,6 +670,18 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
 
             this.eventButton = -1;
             this.mouseReleased(i, j, k);
+
+            if (k == 0 && this.heldButton != null)
+            {
+                GuiButton held = this.heldButton;
+                this.heldButton = null;
+
+                if (held.enabled && held.visible && i >= held.xPosition && j >= held.yPosition && i < held.xPosition + held.width && j < held.yPosition + held.height)
+                {
+                    held.playPressSound(this.mc.getSoundHandler());
+                    this.actionPerformed(held);
+                }
+            }
         }
         else if (this.eventButton != -1 && this.lastMouseEvent > 0L)
         {

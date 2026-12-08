@@ -24,7 +24,8 @@ final class ModuleFamilies {
         family("surround", "holefill");
         family("waypoints", "breadcrumbs");
         family("camera", "nofov", "motionblur");
-        family("fullbright", "ambience", "timeshift", "weather");
+        family("fullbright", "ambience", "timeshift", "weather", "nightsky");
+        family("fireworks", "killeffect");
         family("particles", "cape");
         family("hud", "item_counter", "scoreboard", "targethud", "crosshair", "notifications", "text_shadows");
         family("animations", "blockanimation");

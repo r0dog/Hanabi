@@ -1485,6 +1485,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          float f16 = 1.0F - this.theWorld.getRainStrength(partialTicks);
          GlStateManager.color(1.0F, 1.0F, 1.0F, f16);
          GlStateManager.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
+         CustomSky.dim = cn.hanabi.features.WorldEffects.packSky(this.theWorld.getStarBrightness(partialTicks));
          CustomSky.renderSky(this.theWorld, this.renderEngine, partialTicks);
          if (isShaders) {
             Shaders.preCelestialRotate();
@@ -1530,7 +1531,9 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
          }
 
          float f15 = this.theWorld.getStarBrightness(partialTicks) * f16;
-         if (f15 > 0.0F && Config.isStarsEnabled() && !CustomSky.hasSkyLayers(this.theWorld)) {
+         if (f15 > 0.0F && cn.hanabi.features.WorldEffects.sky(f15, partialTicks)) {
+            // the night sky has taken the stars' place
+         } else if (f15 > 0.0F && Config.isStarsEnabled() && !CustomSky.hasSkyLayers(this.theWorld)) {
             GlStateManager.color(f15, f15, f15, f15);
             if (this.vboEnabled) {
                this.starVBO.bindBuffer();

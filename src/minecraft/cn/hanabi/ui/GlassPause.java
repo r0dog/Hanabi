@@ -35,6 +35,7 @@ public final class GlassPause extends GlassMenuPage {
 
     public void draw() { frame(); }
     public void mouse(int button) { click(button); }
+    public void letGo(int button) { release(button); }
     public boolean typed(char ch, int code) { return key(ch, code); }
 
     @Override int count() { return labels.size(); }

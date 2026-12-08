@@ -422,6 +422,7 @@ final class LakeScene {
 
     /** Draws the scene over the whole viewport of the framebuffer bound for drawing. False when it is unavailable. */
     static boolean draw() {
+        WorldFx.rest();
         if (!available()) return false;
         int drawTo = glGetInteger(GL_DRAW_FRAMEBUFFER_BINDING), readFrom = glGetInteger(GL_READ_FRAMEBUFFER_BINDING);
         int program = glGetInteger(GL_CURRENT_PROGRAM);

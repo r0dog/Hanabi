@@ -33,6 +33,9 @@ public final class DisplayFeatures extends FeatureGroup {
     public final cn.hanabi.module.Setting.Option boardScores = scoreboard.toggle("show_scores", false);
     public final cn.hanabi.module.Setting.Option boardFont = scoreboard.toggle("board_font", true);
     public final Feature ambience = add("ambience", RENDER).tint(0x8875a9ff);
+    private final cn.hanabi.module.Setting.Slider toning = ambience.slider("toning", 0, 100, 60),
+            contrast = ambience.slider("contrast", 0, 100, 25), saturation = ambience.slider("saturation", 0, 200, 105),
+            gradeVignette = ambience.slider("grade_vignette", 0, 100, 35);
     public final Feature blockOverlay = add("blockoverlay", RENDER).tint(0xdd41ccff);
     public final Feature noFov = add("nofov", RENDER).range("fov_motion", 0, 100, 0);
     public final Feature particles = add("particles", RENDER).range("density", 0, 100, 50);
@@ -227,9 +230,22 @@ public final class DisplayFeatures extends FeatureGroup {
                                                                                : original;
     }
 
+    /**
+     * The Ambience grade for WorldFx.post: the colour, then toning, contrast, saturation and vignette. The
+     * colour's opacity scales the toning. Null when Ambience is off.
+     */
+    float[] grade() {
+        if (!ambience.isEnabled()) return null;
+        int c = ambience.argb();
+        return new float[]{(c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f,
+            toning.get().floatValue() / 100 * Math.min(1, (c >>> 24) / 255f * 1.6f), contrast.get().floatValue() / 100,
+            saturation.get().floatValue() / 100, gradeVignette.get().floatValue() / 100};
+    }
+
     public static Vec3 tintSky(Vec3 sky) {
         DisplayFeatures view = current();
-        if (view == null || !view.ambience.isEnabled())
+        // where the picture can be graded the sky is graded with it; the plain tint is what is left otherwise
+        if (view == null || !view.ambience.isEnabled() || cn.hanabi.ui.WorldFx.screen(Minecraft.getMinecraft()))
             return sky;
         int rgb = view.ambience.argb();
         float alpha = (rgb >>> 24) / 255f;

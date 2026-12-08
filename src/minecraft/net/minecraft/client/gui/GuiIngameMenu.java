@@ -25,6 +25,18 @@ public class GuiIngameMenu extends GuiScreen
         }
     }
 
+    protected void mouseReleased(int mouseX, int mouseY, int state)
+    {
+        if (this.glass != null)
+        {
+            this.glass.letGo(state);
+        }
+        else
+        {
+            super.mouseReleased(mouseX, mouseY, state);
+        }
+    }
+
     protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException
     {
         if (this.glass != null)

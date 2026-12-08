@@ -10,6 +10,7 @@ public final class Features {
     public final ActionRotation viewRotation = new ActionRotation();
     public final DisplayFeatures display = new DisplayFeatures(viewRotation);
     public final WorldOverlays overlays = new WorldOverlays();
+    public final WorldEffects effects = new WorldEffects();
     public final PlayerActions actions = new PlayerActions();
     public final BuildingActions building = new BuildingActions();
     public final InventoryActions inventory = new InventoryActions();
@@ -40,6 +41,7 @@ public final class Features {
         actions.configureRotationSync(viewRotation);
         display.register(manager);
         overlays.register(manager);
+        effects.register(manager);
         actions.register(manager);
         rules.register(manager);
         inventory.register(manager);
@@ -60,6 +62,7 @@ public final class Features {
             viewRotation.release();
             actions.reset(mc);
             overlays.reset();
+            effects.reset();
             inventory.reset();
             building.reset();
             display.reset(mc);
@@ -88,6 +91,7 @@ public final class Features {
         fly.tick(mc);
         display.tick(mc);
         overlays.tick(mc);
+        effects.tick(mc);
         viewRotation.beginTick();
         try {
             inventory.beginTick(mc);

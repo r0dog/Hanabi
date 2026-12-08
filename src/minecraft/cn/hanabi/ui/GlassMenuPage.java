@@ -37,11 +37,15 @@ abstract class GlassMenuPage extends GlassPage {
             float in = appear(i), iy = y + i * STEP, dy = iy + (1 - in) * 10;
             int index = i;
             boolean on = focus == i || (focus < 0 && hot(X, iy, WIDE, TALL));
-            LiquidGlass.lens(X, dy, WIDE, TALL, TALL * .5f, in, glow(i, on, X, iy, WIDE, TALL), .3f);
+            GlassTouch t = touch(i, X, dy, WIDE, TALL, on);
+            // the keyboard's choice is lifted a little as well
+            t.lens(TALL * .5f, in, ease("focus" + i, focus == i ? 1 : 0, 24), .3f);
+            t.push();
             Glass.icon(mc, icon(i), X + 22, dy + 18, 20, Glass.alpha(ControlStyle.mix(Glass.MUTED, Glass.INK, ease("icon" + i, on ? 1 : 0, 24)), in));
             Glass.text(mc, label(i), X + 57, dy + TALL * .5f, 16, Glass.alpha(Glass.INK, in), Glass.REGULAR);
+            t.pop();
             // clickable where it will rest, from the first frame
-            hit(X, iy, WIDE, TALL, () -> run(index));
+            tap(X, iy, WIDE, TALL, () -> run(index));
         }
     }
 

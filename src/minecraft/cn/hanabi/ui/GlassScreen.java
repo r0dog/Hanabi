@@ -58,6 +58,11 @@ public final class GlassScreen extends GuiScreen {
     }
 
     @Override
+    protected void mouseReleased(int mouseX, int mouseY, int button) {
+        page.release(button);
+    }
+
+    @Override
     protected void keyTyped(char ch, int key) {
         page.key(ch, key);
     }

@@ -24,8 +24,8 @@ import net.minecraft.world.World;
 import org.lwjgl.opengl.GL11;
 
 public final class WorldOverlays extends FeatureGroup {
-    public final Feature esp = add("esp", RENDER).modes("box", "box", "footprint", "corner_frame", "vitals").tint(0xcc67e4a8);
-    public final Feature players = add("playeresp", RENDER).modes("box", "box", "footprint", "corner_frame", "vitals").tint(0xff60bfff);
+    public final Feature esp = add("esp", RENDER).modes("box", "box", "footprint", "corner_frame", "vitals", "glow").tint(0xcc67e4a8);
+    public final Feature players = add("playeresp", RENDER).modes("box", "box", "footprint", "corner_frame", "vitals", "glow").tint(0xff60bfff);
     public final Feature targetEsp = add("targetesp", RENDER).modes("sigma_ring", "box", "sigma_ring", "nurik", "orrery", "seismic").tint(0xff74dcff);
     private final EntityIndicators.BoxStyle espBox = new EntityIndicators.BoxStyle(esp, 0x3467e4a8, false);
     private final EntityIndicators.BoxStyle playerBox = new EntityIndicators.BoxStyle(players, 0x3460bfff, false);
@@ -154,6 +154,35 @@ public final class WorldOverlays extends FeatureGroup {
                 || chests.isEnabled() || blocks.isEnabled() || holes.isEnabled() || trail.isEnabled()
                 || waypoint.isEnabled() || trajectory.isEnabled() || targetEsp.isEnabled()))
             return;
+        paint(mc, partial);
+        // what is set to glow is drawn once more, into the layer that is blurred and added over the picture
+        if (mc.getHanabi().features().effects.overlaysGlow(mc)) {
+            boolean any = false;
+            for (Feature feature : new Feature[]{esp, players, targetEsp, items, tracers, chests, blocks, holes, trail, waypoint, trajectory})
+                any |= feature.isEnabled() && glows(feature);
+            if (any) {
+                glowing = true;
+                try {
+                    cn.hanabi.ui.WorldFx.glow(mc, () -> paint(mc, partial));
+                } finally {
+                    glowing = false;
+                }
+            }
+        }
+    }
+
+    private boolean glowing;
+
+    private static boolean glows(Feature feature) {
+        return feature.color != null && feature.color.get().glow;
+    }
+
+    /** True when a feature is to be drawn in this pass: all that are on, or in the glow pass those set to glow. */
+    private boolean on(Feature feature) {
+        return feature.isEnabled() && (!glowing || glows(feature));
+    }
+
+    private void paint(Minecraft mc, float partial) {
         RenderManager camera = mc.getRenderManager();
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT
             | GL11.GL_LINE_BIT | GL11.GL_POINT_BIT | GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT);
@@ -172,7 +201,7 @@ public final class WorldOverlays extends FeatureGroup {
             GL11.glDisable(GL11.GL_CULL_FACE);
             GL11.glDisable(GL11.GL_ALPHA_TEST);
             GL11.glShadeModel(GL11.GL_SMOOTH);
-            if (esp.isEnabled() || players.isEnabled() || items.isEnabled() || tracers.isEnabled()) {
+            if (on(esp) || on(players) || on(items) || on(tracers)) {
                 Vec3 start = mc.getRenderViewEntity().getPositionEyes(partial).add(
                     mc.getHanabi().features().viewRotation.active()
                         ? ActionRotation.direction(
@@ -183,21 +212,24 @@ public final class WorldOverlays extends FeatureGroup {
                     if (entity == mc.thePlayer || entity.isDead
                         || mc.thePlayer.getDistanceSqToEntity(entity) > 96 * 96)
                         continue;
-                    Feature mark = entity instanceof EntityPlayer && players.isEnabled() ? players
+                    Feature mark = entity instanceof EntityPlayer && on(players) ? players
                         : entity instanceof EntityLivingBase                             ? esp
                         : entity instanceof EntityItem                                   ? items
                                                                                          : null;
                     Vec3 pos = new Vec3(entity.lastTickPosX + (entity.posX - entity.lastTickPosX) * partial,
                         entity.lastTickPosY + (entity.posY - entity.lastTickPosY) * partial,
                         entity.lastTickPosZ + (entity.posZ - entity.lastTickPosZ) * partial);
-                    if (mark != null && mark.isEnabled() && (!(entity instanceof EntityArmorStand) || espStands.get())) {
+                    if (mark != null && on(mark) && (!(entity instanceof EntityArmorStand) || espStands.get())) {
                         AxisAlignedBB bounds = entity.getEntityBoundingBox().offset(
                             pos.xCoord - entity.posX, pos.yCoord - entity.posY, pos.zCoord - entity.posZ);
                         if (mark == items || mark.using("footprint")) box(bounds, mark);
-                        else EntityIndicators.entity(mark, mark == players ? playerBox : espBox, bounds,
+                        else if (mark.using("glow") && cn.hanabi.ui.WorldFx.available(mc)) {
+                            // a line of light round the entity itself; the glow pass has nothing to add to it
+                            if (!glowing) cn.hanabi.ui.WorldFx.outline(entity, mark.argb());
+                        } else EntityIndicators.entity(mark, mark == players ? playerBox : espBox, bounds,
                             (EntityLivingBase)entity, camera.playerViewY);
                     }
-                    if (tracers.isEnabled() && entity instanceof EntityLivingBase
+                    if (on(tracers) && entity instanceof EntityLivingBase
                         && mc.thePlayer.getDistanceSqToEntity(entity) <= traceRadius.get() * traceRadius.get()) {
                         tint(tracers);
                         GL11.glBegin(GL11.GL_LINES);
@@ -211,34 +243,34 @@ public final class WorldOverlays extends FeatureGroup {
                     }
                 }
             }
-            if (chests.isEnabled())
+            if (on(chests))
                 for (TileEntity tile : mc.theWorld.loadedTileEntityList)
                     if ((tile instanceof IInventory || tile instanceof TileEntityEnderChest)
                         && tile.getPos().distanceSq(mc.thePlayer.getPosition())
                             < chestRadius.get() * chestRadius.get())
                         box(tile.getPos(), chests);
-            if (blocks.isEnabled())
+            if (on(blocks))
                 for (BlockPos pos : markedBlocks)
                     box(pos, blocks);
-            if (holes.isEnabled())
+            if (on(holes))
                 for (BlockPos pos : shelters)
                     box(pos, holes);
-            if (trail.isEnabled()) {
+            if (on(trail)) {
                 tint(trail);
                 GL11.glBegin(GL11.GL_LINE_STRIP);
                 for (Vec3 p : path)
                     vertex(p);
                 GL11.glEnd();
             }
-            BlockPos point = waypoint.isEnabled() && groundMark.get() ? waypoint(mc) : null;
+            BlockPos point = on(waypoint) && groundMark.get() ? waypoint(mc) : null;
             if (point != null)
                 box(point, waypoint);
-            if (waypoint.isEnabled() && groundMark.get())
+            if (on(waypoint) && groundMark.get())
                 for (BlockPos mark : saved)
                     box(mark, waypoint);
-            if (trajectory.isEnabled())
+            if (on(trajectory))
                 drawTrajectory(mc, partial);
-            if (targetEsp.isEnabled()) {
+            if (on(targetEsp)) {
                 EntityLivingBase target = mc.getHanabi().features().actions.combatTarget();
                 if (target != null && target.worldObj == mc.theWorld && !target.isDead)
                     EntityIndicators.target(targetEsp, targetBox, target, partial, camera);

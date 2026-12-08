@@ -36,6 +36,9 @@ public final class GlassSkin {
     /** Text size, in GUI units, that stands in for the 9-unit bitmap font. */
     private static final float SIZE = 8.5f;
     private static final Map<Object, Animation> MOTION = new WeakHashMap<>(), VALUES = new WeakHashMap<>();
+    private static final Map<Object, GlassTouch> TOUCH = new WeakHashMap<>();
+    /** The glass of the button drawn last, for the label or icon that follows it. */
+    private static GlassTouch onGlass;
     private static GuiScreen scope;
     private static boolean pending, inCard;
     private static float scale = 1, pointerX, pointerY;
@@ -151,22 +154,30 @@ public final class GlassSkin {
      */
     public static void button(Object key, int x, int y, int w, int h, boolean hovered, boolean enabled, boolean track) {
         boolean lit = hovered && enabled;
-        float glow = ease(key, lit ? (track ? .45f : 1) : 0);
-        if (lit && !track && Mouse.isButtonDown(0)) glow *= .45f;
         float radius = Math.min(h, 20) * .5f;
+        onGlass = null;
         if (inCard) {
+            float glow = ease(key, lit ? (track ? .45f : 1) : 0);
             Glass.fill(x, y, w, h, radius, Glass.white((enabled ? .085f : .04f) + .07f * glow));
         } else {
             ready();
-            LiquidGlass.lens(x, y, w, h, radius, enabled ? 1 : .45f, glow, track ? .4f : .3f);
+            // a button swells under the pointer and grows when pressed; a slider's body holds still under its handle
+            GlassTouch touch = TOUCH.computeIfAbsent(key, k -> new GlassTouch()).at(x, y, w, h, lit && !track, !track);
+            touch.lens(radius, enabled ? 1 : .45f, 0, track ? .4f : .3f);
+            if (!track) onGlass = touch;
         }
     }
 
     public static void label(String text, int x, int y, int w, int h, boolean enabled) {
         Minecraft mc = Minecraft.getMinecraft();
+        GlassTouch touch = onGlass;
+        onGlass = null;
         if (text == null || text.isEmpty()) return;
         text = Glass.fit(mc, text, SIZE, Glass.REGULAR, w - 6);
+        // the label rides on the glass
+        if (touch != null) touch.push();
         Glass.centered(mc, text, x + w * .5f, y + h * .5f, SIZE, enabled ? Glass.INK : Glass.FAINT, Glass.REGULAR);
+        if (touch != null) touch.pop();
     }
 
     /** The filled part of a slider, from the left end to the value (0..1). */
@@ -180,9 +191,13 @@ public final class GlassSkin {
     /** A square button that carries one of Glass's icons. */
     public static void iconButton(Object key, int x, int y, int w, int h, boolean hovered, boolean enabled, int icon) {
         button(key, x, y, w, h, hovered, enabled, false);
+        GlassTouch touch = onGlass;
+        onGlass = null;
         float size = Math.min(w, h) * .56f;
+        if (touch != null) touch.push();
         Glass.icon(Minecraft.getMinecraft(), icon, x + (w - size) * .5f, y + (h - size) * .5f, size,
                 enabled ? ControlStyle.mix(Glass.MUTED, Glass.INK, ease(key, hovered ? 1 : 0)) : Glass.FAINT);
+        if (touch != null) touch.pop();
     }
 
     public static int lockIcon(boolean locked) {

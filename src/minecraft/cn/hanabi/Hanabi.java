@@ -70,6 +70,7 @@ public final class Hanabi {
         events.hudRender.subscribe(features.display::hud);
         events.hudRender.subscribe(features.overlays::hud);
         events.worldRender.subscribe(event -> features.overlays.draw(event.client, event.partialTicks));
+        events.worldRender.subscribe(event -> features.effects.world(event.client, event.partialTicks));
         registerInputEvents();
         registerGameEvents();
         registerRenderEvents();
@@ -149,6 +150,7 @@ public final class Hanabi {
         events.game.screenOpening.subscribe(client -> features.viewRotation.release());
         events.game.beforePositionCorrection.subscribe(client -> features.viewRotation.release());
         events.game.serverMessage.subscribe(event -> features.actions.serverMessage(event.client, event.component, event.type));
+        events.game.serverMessage.subscribe(event -> features.effects.serverMessage(event.client, event.component, event.type));
         events.game.serverMessage.subscribe(event -> notifications.matchMessage(event.client, event.component, event.type));
         events.game.entityHurt.subscribe(knives::hurt);
         events.game.deathScreenTick.subscribe(event -> features.actions.deathScreen(event.client, event.elapsed));

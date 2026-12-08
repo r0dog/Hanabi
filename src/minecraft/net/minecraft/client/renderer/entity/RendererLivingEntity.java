@@ -168,6 +168,11 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
             if (flag1) {
                this.unsetScoreTeamColor();
             }
+
+            // Hanabi's glowing outline goes round the armour and what is held, too
+            if (cn.hanabi.ui.WorldFx.shaping() && (!(entity instanceof EntityPlayer) || !((EntityPlayer)entity).isSpectator())) {
+               this.renderLayers(entity, f6, f5, partialTicks, f8, f2, f7, 0.0625F);
+            }
          } else {
             boolean flag = this.setDoRenderBrightness(entity, partialTicks);
             if (EmissiveTextures.isActive()) {

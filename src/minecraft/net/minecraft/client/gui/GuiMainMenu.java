@@ -411,6 +411,15 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    }
 
    @Override
+   protected void mouseReleased(int mouseX, int mouseY, int state) {
+      if (this.glass != null) {
+         this.glass.letGo(state);
+         return;
+      }
+      super.mouseReleased(mouseX, mouseY, state);
+   }
+
+   @Override
    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
       if (this.glass != null) {
          this.glass.mouse(mouseButton);

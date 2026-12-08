@@ -503,6 +503,7 @@ public class PlayerControllerMP
         {
             mc.thePlayer.recordMeleeAttack();
             mc.getHanabi().features().display.hits.attack(mc, (net.minecraft.entity.EntityLivingBase) targetEntity);
+            mc.getHanabi().features().effects.attack(mc, (net.minecraft.entity.EntityLivingBase) targetEntity);
         }
         this.syncCurrentPlayItem();
         this.netClientHandler.addToSendQueue(new C02PacketUseEntity(targetEntity, C02PacketUseEntity.Action.ATTACK));

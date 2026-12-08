@@ -18,6 +18,9 @@ uniform vec4 ext;          // frost sigma in pixels, rim line alpha, shadow stre
 uniform vec4 lens;         // card: pixels per design pixel, radial bend x, y, 0
                            // lens: pixels per design unit (height / 120), bevel, bend band (0 for a pill), bend
 uniform vec2 cursor;       // framebuffer pixels, y up
+uniform vec4 touch;        // lens: how far pressed (0..1), how much of a white resting knob it still is (0..1), 0, 0
+uniform vec4 flash;        // light let in by a press: x, y (framebuffer pixels from the panel centre, y down), reach, amount
+uniform vec4 shine;        // white under a held press: x, y, radius, how white
 uniform float dpr;         // framebuffer pixels per design pixel
 
 float dim(float k) { return pow(clamp(k, 0., 1.), 1./2.2); }
@@ -87,12 +90,15 @@ void main() {
         float dist = d/unit;
         float ny = q.y/hf.y, nx = q.x/hf.x, ly = q.y;
         float devPx = 1./unit;
-        // reference shadow: strength 0.066, softness 20.4, offset 11, plus a wider layer
+        // reference shadow: strength 0.12, softness 34, offset 22 once pressed; 0.55, 0.6 and 0.5 of that at rest;
+        // plus a wider layer. A white knob at rest lies flat and casts none.
+        float pc = touch.x, clear = 1.-touch.y;
+        float soft = 34.*mix(.6, 1., pc), drop = 22.*mix(.5, 1., pc);
         float vFade = smoothstep(-.1, .9, ny)*.92+.08;
         float outside = smoothstep(-4., 14., dist);
-        float near = 1.-smoothstep(-6., 20.4, roundRect(q-vec2(0., 11.), hf, qr));
-        float far = 1.-smoothstep(-10., 30.6, roundRect(q-vec2(0., 17.6), hf, qr));
-        shade = 1.-dim(1.-clamp((near+far)*.066*E.z*vFade*outside, 0., .85));
+        float near = 1.-smoothstep(-6., soft, roundRect(q-vec2(0., drop), hf, qr));
+        float far = 1.-smoothstep(-10., soft*1.5, roundRect(q-vec2(0., drop*1.6), hf, qr));
+        shade = 1.-dim(1.-clamp((near+far)*.12*mix(.55, 1., pc)*clear*E.z*vFade*outside, 0., .85));
         if (mask > 0.) {
             float e = 1.25;
             float h = bevelHeight(dist, bevel);
@@ -111,20 +117,27 @@ void main() {
             vec2 bend = -bendDir*refr*pow(bendEdge, 1.6);                              // reference: curve 1.6
             float split = .12*.35;                                                     // reference: dispersion
             float lod = max(mix(.35, 2.2, pow(bendEdge, 1.3))+log2(unit/2.27), 0.);    // reference: 0.35 centre, 2.2 rim
+            // the light a press lets in, here (see below). Dark pixels lifted that far would show the steps of an
+            // 8-bit picture as grain: the scene is read a little softer where the light is, which evens them out.
+            vec2 gd = (l-flash.xy)/max(flash.z, 1.);
+            float lit = flash.w > 0. ? flash.w*exp(-dot(gd, gd)) : 0.;
+            lod += min(lit, 3.)*.7;
             g = vec3(behind((q+bend*(1.+split))*unit, lod).r, behind((q+bend)*unit, lod).g, behind((q+bend*(1.-split))*unit, lod).b);
             if (T.a != 1.) g = max(mix(vec3(luma(g)), g, T.a), 0.);
             // reflection of the sky along the top
             float top = (1.-smoothstep(-.05, .75, ny))*(1.-nx*.12)*.18+.02;
             g *= dim(1.-vec3(1., 1., .72)*top);
             g = mix(g, T.rgb, P.w);
+            // a knob at rest is a white pill; it clears into glass as it is pressed (reference: #ffffff to #e9ebef at the rim)
+            g = mix(g, mix(vec3(1.), vec3(.914, .922, .937), pow(depth, 1.6)), touch.y);
             // shading just inside the rim
             float up = clamp(-dir.y, 0., 1.), right = clamp(dir.x, 0., 1.), left = clamp(-dir.x, 0., 1.), down = clamp(dir.y, 0., 1.);
             float innerBand = smoothstep(bevel*-.19, bevel*-.024, dist);
-            g *= dim(1.-innerBand*(up+left*.6+right*.3+down*.15)*.22);
+            g *= dim(1.-innerBand*(up+left*.6+right*.3+down*.15)*.22*clear);
             float deepBand = smoothstep(bevel*-.73, bevel*-.13, dist);
-            g *= dim(1.-deepBand*left*.2);
+            g *= dim(1.-deepBand*left*.2*clear);
             float hx = (dist+bevel*.45)/(bevel*.26);
-            g *= dim(1.-exp(-hx*hx)*(right*.9+up*.5+left*.4+down*.3)*.15);
+            g *= dim(1.-exp(-hx*hx)*(right*.9+up*.5+left*.4+down*.3)*.15*clear);
             // rim light: a hairline inside the edge, brightest on the right; it leans toward the pointer
             float gm = abs(bevelHeight(dist+e, bevel)-h)/e*42.;
             float fres = pow(clamp(1.-inversesqrt(1.+gm*gm), 0., 1.), 6.);
@@ -146,14 +159,21 @@ void main() {
             vec3 bounce = mix(vec3(1.), seen/max(seenMax, 1e-3), smoothstep(.08, .5, seenMax));
             vec3 rimCol = mix(vec3(1.), bounce, down*.6);
             rimCol = mix(rimCol, bounce*.6, back*.85);
-            g += rimCol*(rimLine*rimDir*.55+fres*front*.02);
-            // hover: the whole lens lifts a little, with a soft glow under the pointer
+            g += rimCol*(rimLine*rimDir*.55+fres*front*.02)*mix(.04, 1., clear);
+            // keyboard focus: the whole lens lifts a little. A pointer that only rests on the glass lights nothing.
             float gl = max(luma(g), 1e-4);
             g *= pow(gl, 1./(1.+E.w*.3))/gl;
-            float span = clamp(1.8*max(hf.x, hf.y), 36.*devPx*dpr, 180.*devPx*dpr);
-            g = mix(g, vec3(1.), E.w*(.035+.11*max(1.-length(q-toC/unit)/span, 0.)));
+            g = mix(g, vec3(1.), E.w*.035);
+            // a press lets light in where it lands: what is there gets brighter and keeps its colour
+            // (reference GLOW: luminance L becomes L^(1/(1+amount)) at the centre)
+            if (lit > 0.) {
+                gl = max(luma(g), 1e-4);
+                g *= pow(gl, 1./(1.+lit))/gl;
+            }
+            // and white lies over the glass where the press is held, falling off evenly to its radius (reference LIGHT)
+            if (shine.w > 0.) g = mix(g, vec3(1.), min(shine.w*max(1.-length(l-shine.xy)/max(shine.z, 1e-3), 0.), 1.));
             // caustic: warm light gathered inside the bottom edge
-            g += vec3(1., .92, .86)*smoothstep(.72, .98, depth)*down*.08;
+            g += vec3(1., .92, .86)*smoothstep(.72, .98, depth)*down*.08*clear;
         }
     }
     float cover = mask*op;

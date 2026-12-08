@@ -1059,6 +1059,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             }
 
             this.renderEndNanoTime = System.nanoTime();
+            cn.hanabi.features.WorldEffects.post(this.mc);
             cn.hanabi.ui.WorldPreview.frame(this.mc);
             cn.hanabi.ui.GlassHud.newFrame();
             this.mc.mcProfiler.endStartSection("gui");
@@ -1499,6 +1500,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
          }
 
          GlStateManager.clear(256);
+         cn.hanabi.ui.WorldFx.handCleared();
          if (isShaders) {
             ShadersRender.renderFPOverlay(this, partialTicks, pass);
          } else {

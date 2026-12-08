@@ -92,6 +92,9 @@ public class CustomSky {
       }
    }
 
+   /** Hanabi: how much of the pack's sky is left while NightSky draws the night (1 by day, 0 at night). */
+   public static float dim = 1.0F;
+
    public static void renderSky(World world, TextureManager re, float partialTicks) {
       if (worldSkyLayers != null) {
          int dimId = world.provider.getDimensionId();

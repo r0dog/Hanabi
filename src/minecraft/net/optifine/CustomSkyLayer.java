@@ -244,7 +244,7 @@ public class CustomSkyLayer {
       float positionBrightness = this.getPositionBrightness(world);
       float weatherBrightness = this.getWeatherBrightness(rainStrength, thunderStrength);
       float fadeBrightness = this.getFadeBrightness(timeOfDay);
-      float brightness = positionBrightness * weatherBrightness * fadeBrightness;
+      float brightness = positionBrightness * weatherBrightness * fadeBrightness * CustomSky.dim;
       brightness = Config.limit(brightness, 0.0F, 1.0F);
       if (!(brightness < 1.0E-4F)) {
          GlStateManager.bindTexture(this.textureId);

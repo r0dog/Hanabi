@@ -17,8 +17,12 @@ import net.minecraft.client.gui.GuiScreen;
  */
 public final class GlassClickGui extends GuiScreen {
     private static final float COLW = 190, GAP = 12, INSW = 292, BODY = INSW - 46, TOP = 92, ROW = 35, STEP = 37;
-    /** Per window material: column tint cover, frost radius, settings panel cover (darker, so it reads on top of a column). */
-    private static final float[][] MATERIAL = {{.74f, 7, .86f}, {.6f, 20, .76f}, {.97f, 0, .97f}};
+    /**
+     * Per window material: column tint cover, frost radius, settings panel cover (darker, so it reads on top of a column).
+     * Liquid is the reference's dark card as it is everywhere else: 62% tint over a 3 unit frost, so the world
+     * stays recognisable through it and the rim's bend shows. Frosted is the heavily blurred one.
+     */
+    private static final float[][] MATERIAL = {{.62f, 3, .86f}, {.6f, 20, .76f}, {.97f, 0, .97f}};
     private static final int[] ICON = {Glass.SWORDS, Glass.BOLT, Glass.PERSON, Glass.EYE, Glass.GLOBE, Glass.GHOST};
     private static final int[] SWATCH = {0xffffffff, 0xff74dcff, 0xff9ac9ef, 0xffb79cff, 0xffff8fb1, 0xffffb86b, 0xff7fd6a0, 0xff000000};
 
@@ -98,6 +102,20 @@ public final class GlassClickGui extends GuiScreen {
 
     private float ease(Object key, float target, float halfLife) {
         return motion.computeIfAbsent(key, k -> new Animation(target)).toward(mc, target, halfLife);
+    }
+
+    private final Map<Object, GlassTouch> touches = new HashMap<>();
+    private final Map<Object, GlassKnob> knobs = new HashMap<>();
+    private final Map<Object, GlassTouch.Glide> glides = new HashMap<>();
+
+    /** The motion of a glass button that rests at x, y, w, h. */
+    private GlassTouch touch(Object key, float x, float y, float w, float h) {
+        return touches.computeIfAbsent(key, k -> new GlassTouch()).at(x, y, w, h, hot(x, y, w, h), true);
+    }
+
+    /** A marker sliding to the chosen cell: it arrives with one small overshoot (reference: omega 14, zeta 0.75). */
+    private float slide(Object key, float target) {
+        return glides.computeIfAbsent(key, k -> new GlassTouch.Glide(target)).to(mc, target, 14, .75f);
     }
 
     // ---------- hit areas ----------
@@ -180,15 +198,16 @@ public final class GlassClickGui extends GuiScreen {
 
     private void drawBar(float left, float a) {
         boolean focus = search.focused();
-        float glow = ease("search", focus || hot(left, 28, 300, 46) ? 1 : 0, 26);
-        LiquidGlass.lens(left, 28, 300, 46, 23, a, glow * (focus ? .7f : .5f), .5f);
+        LiquidGlass.lens(left, 28, 300, 46, 23, a, ease("search", focus ? .7f : 0, 26), .5f);
         Glass.icon(mc, Glass.SEARCH, left + 19, 41, 20, Glass.alpha(Glass.MUTED, a));
         search.draw(mc, left + 50, 51, 230, 15, "Search modules", Glass.alpha(Glass.INK, a), Glass.alpha(Glass.MUTED, a));
         hit(left, 28, 300, 46, () -> { commitText(); search.focus(true, false); });
         float gx = left + 312;
-        float gearGlow = ease("gear", home ? 1 : hot(gx, 28, 46, 46) ? (Mouse.isButtonDown(0) ? .45f : 1) : 0, 26);
-        LiquidGlass.lens(gx, 28, 46, 46, 23, a, gearGlow, .5f);
+        GlassTouch gear = touch("gear", gx, 28, 46, 46);
+        gear.lens(23, a, ease("gear", home ? 1 : 0, 26), .5f);
+        gear.push();
         Glass.icon(mc, Glass.SLIDERS, gx + 13, 41, 20, Glass.alpha(Glass.INK, a));
+        gear.pop();
         hit(gx, 28, 46, 46, () -> { boolean next = !home; pick(null); home = next; });
     }
 
@@ -290,13 +309,13 @@ public final class GlassClickGui extends GuiScreen {
         float hx = x + 9, hy = y + 9, hw = w - 18;
         if (picked != null) {
             boolean launcher = picked instanceof ClickGuiModule;
-            float room = hw - 14 - (launcher ? 11 : 70);
+            float room = hw - 14 - (launcher ? 11 : 86);
             Glass.text(mc, Glass.fit(mc, Glass.moduleName(picked), 18, Glass.BOLD, room), hx + 14, hy + 20, 18, Glass.alpha(Glass.INK, pa), Glass.BOLD);
             Glass.text(mc, Glass.en(picked.category.translationKey), hx + 14, hy + 41, 12, Glass.alpha(Glass.MUTED, pa), Glass.REGULAR);
             if (!launcher) {
                 ClientModule target = picked;
-                toggle("big" + target.id, hx + hw - 11 - 48, hy + 15, target.isEnabled(), true, pa);
-                hit(hx + hw - 11 - 52, hy + 9, 56, 40, () -> mc.getHanabi().modules().setEnabled(target.id, !target.isEnabled()));
+                toggle("big" + target.id, hx + hw - 11 - GlassKnob.switchWidth(28), hy + 15, target.isEnabled(), true, pa);
+                hit(hx + hw - 11 - 68, hy + 9, 72, 40, () -> mc.getHanabi().modules().setEnabled(target.id, !target.isEnabled()));
             }
         } else Glass.text(mc, "Interface", hx + 14, hy + 29, 18, Glass.alpha(Glass.INK, pa), Glass.BOLD);
 
@@ -373,7 +392,7 @@ public final class GlassClickGui extends GuiScreen {
                     Glass.text(mc, lines[0], x, mid - 8.5f, 13.5f, muted(), Glass.REGULAR);
                     Glass.text(mc, lines[1], x, mid + 8.5f, 13.5f, muted(), Glass.REGULAR);
                 } else Glass.text(mc, lines[0], x, mid, 13.5f, muted(), Glass.REGULAR);
-                toggle(owner.id + "." + s.id, x + w - 38, mid - 11, option.get(), false, panelAlpha);
+                toggle(owner.id + "." + s.id, x + w - GlassKnob.switchWidth(22), mid - 11, option.get(), false, panelAlpha);
                 hit(x, y, w, rowHeight, () -> { option.set(!option.get()); save(); });
             });
         }
@@ -452,7 +471,7 @@ public final class GlassClickGui extends GuiScreen {
                 Glass.fill(x, y + 28, w, 35, 11, Glass.alpha(0xff000000, .26f * panelAlpha));
                 float cell = (w - 6 - (count - 1) * 2) / count;
                 // the marker slides to the chosen cell
-                float marker = ease(java.util.Arrays.asList(mode, "marker"), Math.max(0, mode.choices.indexOf(mode.get())), 26);
+                float marker = slide(java.util.Arrays.asList(mode, "marker"), Math.max(0, mode.choices.indexOf(mode.get())));
                 Glass.fill(x + 3 + marker * (cell + 2), y + 31, cell, 29, 8, white(.17f));
                 for (int i = 0; i < count; i++) {
                     String id = mode.choices.get(i);
@@ -584,7 +603,7 @@ public final class GlassClickGui extends GuiScreen {
                 String[] names = {Glass.en("hanabi.color.solid"), Glass.en("hanabi.color.gradient"), Glass.en("hanabi.color.rainbow")};
                 Glass.fill(x, cy, w, 35, 11, Glass.alpha(0xff000000, .26f * panelAlpha));
                 float cell = (w - 6 - 4) / 3;
-                float marker = ease(java.util.Arrays.asList(color, "mode"), paint.mode.ordinal(), 26);
+                float marker = slide(java.util.Arrays.asList(color, "mode"), paint.mode.ordinal());
                 Glass.fill(x + 3 + marker * (cell + 2), cy + 3, cell, 29, 8, white(.17f));
                 for (int i = 0; i < 3; i++) {
                     ColorSetting.Mode value = ColorSetting.Mode.values()[i];
@@ -673,7 +692,7 @@ public final class GlassClickGui extends GuiScreen {
                 }
                 // glow
                 Glass.text(mc, Glass.en("hanabi.glow"), x, cy + 16, 13.5f, muted(), Glass.REGULAR);
-                toggle(java.util.Arrays.asList(color, "glow"), x + w - 38, cy + 5, paint.glow, false, panelAlpha);
+                toggle(java.util.Arrays.asList(color, "glow"), x + w - GlassKnob.switchWidth(22), cy + 5, paint.glow, false, panelAlpha);
                 float gy = cy;
                 if (open) hit(x, gy, w, 32, () -> { commitText(); ColorSetting.Paint p = color.get(); color.set(p.mode, p.first, p.second, !p.glow, p.periodMs); save(); });
             } finally {
@@ -695,10 +714,13 @@ public final class GlassClickGui extends GuiScreen {
         return Color.HSBtoRGB(hue, 1, 1) | 0xff000000;
     }
 
-    /** A slider. The handle glides to a new value instead of jumping, and swells a little while pointed at or held. */
+    /**
+     * A slider. The thumb glides to a new value instead of jumping; held, it clears into a lens that bends
+     * the track under it.
+     */
     private void track(Object key, float x, float y, float w, float fraction, boolean hueBar, boolean held) {
-        fraction = ease(key, Math.max(0, Math.min(1, fraction)), 26);
-        float lift = ease(java.util.Arrays.asList(key, "lift"), held || (dragging == null && hot(x - 7, y, w + 14, 28)) ? 1 : 0, 30);
+        GlassKnob knob = knobs.computeIfAbsent(key, k -> new GlassKnob());
+        fraction = knob.glide(mc, Math.max(0, Math.min(1, fraction)), w, 6, held);
         if (hueBar) {
             int end = Glass.alpha(pure(0), panelAlpha);
             Glass.fill(x, y + 10, 8, 8, 4, end);
@@ -707,19 +729,15 @@ public final class GlassClickGui extends GuiScreen {
             for (int i = 0; i < 6; i++)
                 UiShape.draw(x + 4 + i * seg, y + 10, seg + .25f, 8, 0, Glass.alpha(pure(i / 6f), panelAlpha), Glass.alpha(pure((i + 1) / 6f), panelAlpha), 0, 0, UiShape.GRADIENT);
         } else {
-            Glass.fill(x, y + 12, w, 4, 2, white(.18f));
-            Glass.fill(x, y + 12, w * fraction, 4, 2, Glass.alpha(Glass.ACCENT, panelAlpha));
+            Glass.fill(x, y + 11, w, 6, 3, white(.18f));
+            Glass.fill(x, y + 11, Math.max(6, w * fraction), 6, 3, Glass.alpha(Glass.ACCENT, panelAlpha));
         }
-        float kx = x + w * fraction, r = 7 + 1.5f * lift;
-        Glass.fill(kx - r - 1, y + 13.5f - r, 2 * r + 2, 2 * r + 2, r + 1, Glass.alpha(0xff000000, .28f * panelAlpha));
-        Glass.fill(kx - r, y + 14 - r, 2 * r, 2 * r, r, white(1));
+        knob.thumb(x, y + 14, w, 6, panelAlpha);
     }
 
+    /** A switch: 28 tall when big, 22 otherwise, and GlassKnob.switchWidth of that wide. */
     private void toggle(Object key, float x, float y, boolean on, boolean big, float a) {
-        float p = ease(key, on ? 1 : 0, 26);
-        float w = big ? 48 : 38, h = big ? 28 : 22, knob = big ? 22 : 16, travel = big ? 20 : 16;
-        Glass.fill(x, y, w, h, h * .5f, ControlStyle.mix(Glass.white(.18f * a), Glass.alpha(Glass.ACCENT, a), p));
-        Glass.fill(x + 3 + travel * p, y + 3, knob, knob, knob * .5f, Glass.white(a));
+        knobs.computeIfAbsent(key, k -> new GlassKnob()).toggle(mc, x, y, big ? 28 : 22, on, Glass.white(.18f * a), Glass.alpha(Glass.ACCENT, a), a);
     }
 
     private void button(float x, float y, float w, String label, boolean accent, Runnable action) {
@@ -760,13 +778,17 @@ public final class GlassClickGui extends GuiScreen {
         if (arrangeWidget != null && Mouse.isButtonDown(0)) GlassHud.move(mc, arrangeWidget, Glass.mx - arrangeDX, Glass.my - arrangeDY);
         GlassHud.draw(mc, true, 0);
         float x = Glass.W * .5f - 106;
-        float reset = ease("reset", hot(x, 20, 96, 44) ? (Mouse.isButtonDown(0) ? .45f : 1) : 0, 26);
-        LiquidGlass.lens(x, 20, 96, 44, 22, 1, reset, .5f);
+        GlassTouch reset = touch("reset", x, 20, 96, 44);
+        reset.lens(22, 1, 0, .5f);
+        reset.push();
         Glass.centered(mc, "Reset", x + 48, 42, 14, Glass.INK, Glass.REGULAR);
+        reset.pop();
         hit(x, 20, 96, 44, () -> GlassHud.reset(mc));
-        float done = ease("done", hot(x + 106, 20, 106, 44) ? (Mouse.isButtonDown(0) ? .45f : 1) : 0, 26);
-        LiquidGlass.lightLens(x + 106, 20, 106, 44, 22, 1, done);
+        GlassTouch done = touch("done", x + 106, 20, 106, 44);
+        done.lightLens(22, 1);
+        done.push();
         Glass.centered(mc, "Done", x + 159, 42, 14, Glass.DARK, Glass.MEDIUM);
+        done.pop();
         hit(x + 106, 20, 106, 44, this::finishArrange);
     }
 

@@ -71,6 +71,7 @@ public final class GlassMainMenu extends GlassMenuPage {
         net.minecraft.client.renderer.GlStateManager.popMatrix();
     }
     public void mouse(int button) { click(button); }
+    public void letGo(int button) { release(button); }
     public void typed(char ch, int code) { key(ch, code); }
 
     @Override int count() { return LABELS.length; }
@@ -91,9 +92,12 @@ public final class GlassMainMenu extends GlassMenuPage {
         column(top + 66.8f);
         String name = mc.getSession().getUsername();
         float w = 9 + 26 + 10 + Glass.width(mc, name, 14, Glass.REGULAR) + 19, ax = Glass.W - 36 - w, in = appear(count());
-        LiquidGlass.lens(ax, 32, w, 44, 22, in, glow("account", hot(ax, 32, w, 44), ax, 32, w, 44), .3f);
+        GlassTouch account = touch("account", ax, 32, w, 44, hot(ax, 32, w, 44));
+        account.lens(22, in, 0, .3f);
+        account.push();
         GlassFace.draw(mc, ax + 9, 32 + 9, 26, 8, in);
         Glass.text(mc, name, ax + 45, 54, 14, Glass.alpha(Glass.INK, in), Glass.REGULAR);
-        hit(ax, 32, w, 44, () -> menu.run(HanabiMainMenu.ACCOUNTS));
+        account.pop();
+        tap(ax, 32, w, 44, () -> menu.run(HanabiMainMenu.ACCOUNTS));
     }
 }
