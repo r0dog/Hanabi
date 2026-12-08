@@ -90,6 +90,12 @@ final class SettingsEditor {
         x = (space.w - W) / 2;
         y = (space.h - H) / 2;
         sheetY = y + 14 * entrance.toward(mc, 0, 36);
+        if (mc.getHanabi().clickGui().glass()) {
+            // One frosted card over whatever is on screen now, the panels under it included.
+            LiquidGlass.capture();
+            LiquidGlass.space(space.pixels(), mx, my);
+            LiquidGlass.card(x, sheetY, W, H, 14, 1, .68f, 4 / space.pixels(), .08f);
+        }
         space.translate(x, sheetY);
         try {
             drawSheet(space, mx - x, (int)Math.floor(my - sheetY));
@@ -97,10 +103,11 @@ final class SettingsEditor {
     }
 
     private void drawSheet(GuiSpace space, int mx, int my) {
-        ControlStyle style = ControlStyle.CLASSIC;
+        boolean glass = mc.getHanabi().clickGui().glass();
+        ControlStyle style = glass ? ControlStyle.GLASS : ControlStyle.CLASSIC;
         int opacity = (int)Math.round(mc.getHanabi().clickGui().sheetOpacity.get() * 2.55);
-        UiShape.box(0, 0, W, H, 6, opacity << 24 | 0x202022, 0x486f6d69, .8f);
-        HanabiUi.rounded(16, 33, W - 32, .75f, .35f, 0x41696565);
+        if (!glass) UiShape.box(0, 0, W, H, 6, opacity << 24 | 0x202022, 0x486f6d69, .8f);
+        HanabiUi.rounded(16, 33, W - 32, .75f, .35f, glass ? 0x1affffff : 0x41696565);
         if (page != null) {
             style.chevron(16, 18, 180);
             style.label(mc, pageTitle, 31, 18, 13, -1, false);

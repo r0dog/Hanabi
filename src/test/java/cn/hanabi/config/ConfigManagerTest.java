@@ -38,9 +38,10 @@ public class ConfigManagerTest {
     }
 
     @Test
-    public void freshClickGuiUsesModernWithLegacyControlsHidden() {
+    public void freshClickGuiUsesGlassWithLegacyControlsHidden() {
         ClickGuiModule ui = new ClickGuiModule();
-        assertTrue(ui.modern());
+        assertTrue(ui.glass());
+        assertTrue(ui.material.visible());
         assertFalse(ui.blur.visible());
         assertFalse(ui.inline.visible());
     }
@@ -79,6 +80,37 @@ public class ConfigManagerTest {
         JsonObject root = new JsonParser().parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)).getAsJsonObject();
         assertFalse(root.has("clickGui"));
         assertEquals(120, root.getAsJsonObject("settings").getAsJsonObject("animations").get("duration").getAsInt());
+    }
+
+    @Test
+    public void theOldDefaultLookMovesToGlassOnceAndChosenLooksAreKept() throws Exception {
+        Path file = temp.newFile("look.json").toPath();
+        Files.write(file, ("{\"settings\":{\"click_gui\":{\"mode\":\"modern\"}," +
+                "\"hud\":{\"hud_style\":\"modern\",\"list_style\":\"text_only\"}}}").getBytes(StandardCharsets.UTF_8));
+        ConfigManager config = new ConfigManager(file);
+        ClickGuiModule ui = new ClickGuiModule();
+        new ModuleManager(config).register(ui);
+        assertTrue(ui.glass());
+        config.save();
+        JsonObject root = new JsonParser().parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8)).getAsJsonObject();
+        assertFalse(root.getAsJsonObject("settings").getAsJsonObject("hud").has("hud_style"));
+        assertFalse(root.getAsJsonObject("settings").getAsJsonObject("hud").has("list_style"));
+
+        // going back to the earlier look afterwards is a choice, and it stays
+        ui.mode.set("modern");
+        config.save();
+        ClickGuiModule restored = new ClickGuiModule();
+        new ModuleManager(new ConfigManager(file)).register(restored);
+        assertTrue(restored.modern());
+
+        Path classic = temp.newFile("classic.json").toPath();
+        Files.write(classic, "{\"settings\":{\"click_gui\":{\"mode\":\"classic\"},\"hud\":{\"hud_style\":\"classic\",\"list_style\":\"text_only\"}}}"
+                .getBytes(StandardCharsets.UTF_8));
+        new ConfigManager(classic).save();
+        JsonObject kept = new JsonParser().parse(new String(Files.readAllBytes(classic), StandardCharsets.UTF_8)).getAsJsonObject().getAsJsonObject("settings");
+        assertEquals("classic", kept.getAsJsonObject("click_gui").get("mode").getAsString());
+        assertEquals("classic", kept.getAsJsonObject("hud").get("hud_style").getAsString());
+        assertEquals("text_only", kept.getAsJsonObject("hud").get("list_style").getAsString());
     }
 
     @Test

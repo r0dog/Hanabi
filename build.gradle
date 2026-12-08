@@ -223,6 +223,32 @@ tasks.register('runClient', JavaExec) {
     }
 }
 
+tasks.register('checkGlassInterface', JavaExec) {
+    configureClient(delegate)
+    group = 'verification'
+    description = 'Open each liquid glass screen in an isolated client and save screenshots under build/glass-checks.'
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cn.hanabi.features.GlassSmoke'
+    timeout = java.time.Duration.ofMinutes(4)
+    def size = (providers.gradleProperty('glassSize').orNull ?: '1600x900').split('x')
+    // -PglassPart=screens runs only the game's own screens; without it the whole interface is checked.
+    systemProperty 'glass.part', providers.gradleProperty('glassPart').orNull ?: 'all'
+    args '--version', '1.8.9', '--accessToken', '0', '--assetsDir', new File(gameDir, 'assets').absolutePath,
+        '--assetIndex', minecraft.assetIndex.id, '--username', 'Hanabi', '--userProperties', '{}',
+        '--width', size[0], '--height', size[1]
+    doFirst {
+        def root = layout.buildDirectory.dir('glass-checks').get().asFile
+        root.mkdirs()
+        workingDir = Files.createTempDirectory(root.toPath(), 'run-').toFile()
+        new File(workingDir, 'options.txt').setText('lang:zh_CN\nguiScale:2\nmaxFps:60\nenableVsync:false\npauseOnLostFocus:false\nrenderDistance:8\n', 'UTF-8')
+    }
+    doLast {
+        if (!new File(workingDir, 'verified').isFile()) throw new GradleException("Glass interface check failed in ${workingDir}")
+        logger.lifecycle("Screenshots: ${new File(workingDir, 'screenshots')}")
+    }
+}
+
 tasks.register('checkWeaponSkins', JavaExec) {
     configureClient(delegate)
     group = 'verification'

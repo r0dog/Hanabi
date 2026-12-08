@@ -151,5 +151,10 @@ public class GuiSnooper extends GuiScreen
         {
             return this.width - 10;
         }
+
+        protected int getContentLeft()
+        {
+            return 5;
+        }
     }
 }

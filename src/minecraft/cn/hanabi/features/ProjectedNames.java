@@ -77,6 +77,23 @@ public final class ProjectedNames {
 
     void draw(Minecraft mc) {
         if (labels.isEmpty() || frameWorld != mc.theWorld) return;
+        if (cn.hanabi.ui.GlassHud.active(mc)) {
+            String style = mc.getHanabi().features().overlays.nameStyle.get();
+            GL11.glPushAttrib(GL11.GL_DEPTH_BUFFER_BIT);
+            cn.hanabi.ui.GlassHud.namesBegin(mc);
+            try {
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                GL11.glDepthMask(false);
+                for (Label label : labels)
+                    cn.hanabi.ui.GlassHud.name(mc, label.text, label.x, label.y,
+                            Math.max(0, Math.min(1, label.entity.getHealth() / Math.max(1, label.entity.getMaxHealth()))),
+                            Math.min(1, label.entity.getTotalArmorValue() / 20f), style);
+            } finally {
+                cn.hanabi.ui.GlassHud.namesEnd();
+                GL11.glPopAttrib();
+            }
+            return;
+        }
         ScaledResolution res = new ScaledResolution(mc);
         GL11.glPushAttrib(GL11.GL_DEPTH_BUFFER_BIT);
         try {

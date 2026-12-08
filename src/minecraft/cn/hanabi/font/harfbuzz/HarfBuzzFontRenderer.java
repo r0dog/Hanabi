@@ -107,6 +107,11 @@ public final class HarfBuzzFontRenderer implements IResourceManagerReloadListene
         return font().selectionSpans(text, start, end, size);
     }
 
+    /** True when the fonts have a glyph for every visible character of the text. */
+    public boolean covers(String text) {
+        return font().covers(text);
+    }
+
     public String trimToWidth(String text, float width, float size, boolean fromEnd) {
         VectorFont.checkSize(size);
         return font().trim(text, width, size, fromEnd);

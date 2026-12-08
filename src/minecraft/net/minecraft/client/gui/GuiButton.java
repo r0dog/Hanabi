@@ -79,6 +79,17 @@ public class GuiButton extends Gui
     {
         if (this.visible)
         {
+            if (cn.hanabi.ui.GlassSkin.on())
+            {
+                this.hovered = mouseX >= this.xPosition && mouseY >= this.yPosition && mouseX < this.xPosition + this.width && mouseY < this.yPosition + this.height;
+                // Sliders report the disabled state so that the body under their handle never lights up.
+                boolean track = this.enabled && this.getHoverState(this.hovered) == 0;
+                cn.hanabi.ui.GlassSkin.button(this, this.xPosition, this.yPosition, this.width, this.height, this.hovered, this.enabled, track);
+                this.mouseDragged(mc, mouseX, mouseY);
+                cn.hanabi.ui.GlassSkin.label(this.displayString, this.xPosition, this.yPosition, this.width, this.height, this.enabled);
+                return;
+            }
+
             FontRenderer fontrenderer = mc.fontRendererObj;
             mc.getTextureManager().bindTexture(buttonTextures);
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
@@ -103,6 +114,25 @@ public class GuiButton extends Gui
 
             this.drawCenteredString(fontrenderer, this.displayString, this.xPosition + this.width / 2, this.yPosition + (this.height - 8) / 2, j);
         }
+    }
+
+    /**
+     * Every slider draws its handle as the same two pieces of the widgets texture. With the glass
+     * look the handle becomes the filled part of the track.
+     */
+    public void drawTexturedModalRect(int x, int y, int textureX, int textureY, int width, int height)
+    {
+        if (textureY == 66 && width == 4 && cn.hanabi.ui.GlassSkin.on())
+        {
+            if (textureX == 0)
+            {
+                cn.hanabi.ui.GlassSkin.sliderFill(this, this.xPosition, this.yPosition, this.width, this.height, (float)(x - this.xPosition) / (float)(this.width - 8));
+            }
+
+            return;
+        }
+
+        super.drawTexturedModalRect(x, y, textureX, textureY, width, height);
     }
 
     /**

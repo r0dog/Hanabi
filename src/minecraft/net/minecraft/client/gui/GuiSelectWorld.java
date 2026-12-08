@@ -39,6 +39,8 @@ public class GuiSelectWorld extends GuiScreen implements GuiYesNoCallback
     private GuiButton renameButton;
     private GuiButton recreateButton;
 
+    public GuiScreen parent() { return this.parentScreen; }
+
     public GuiSelectWorld(GuiScreen parentScreenIn)
     {
         this.parentScreen = parentScreenIn;

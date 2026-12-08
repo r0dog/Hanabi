@@ -4,6 +4,8 @@ uniform vec2 size;
 uniform float radius, stroke;
 uniform int pattern;
 uniform vec4 leftColor, rightColor, border;
+uniform sampler2D image;
+uniform vec4 crop;
 
 vec3 hue(float h) {
     return clamp(abs(fract(h + vec3(0., 2./3., 1./3.)) * 6. - 3.) - 1., 0., 1.);
@@ -18,6 +20,10 @@ void main() {
     if (pattern == 2) fill = vec4(mix(vec3(1.), leftColor.rgb, uv.x) * (1. - uv.y), 1.);
     if (pattern == 3) fill = vec4(hue(uv.y), 1.);
     if (pattern == 4) fill = vec4(mix(vec3(1.), hue(rightColor.r + uv.x * .24), .76), leftColor.a);
+    if (pattern == 5) {
+        vec4 texel = texture2D(image, crop.xy + uv * crop.zw);
+        fill = vec4(texel.rgb, texel.a * leftColor.a);
+    }
     if (pattern == 1 || pattern == 4) {
         vec2 tile = floor(point / 3.5);
         float gray = mix(.26, .41, mod(tile.x + tile.y, 2.));

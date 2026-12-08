@@ -4,8 +4,19 @@ import static org.lwjgl.opengl.GL20.*;
 
 /** One coverage calculation for fills, hairline borders and color controls at any GUI scale. */
 final class UiShape {
-    static final int GRADIENT = 0, CHECKER = 1, SATURATION = 2, HUE = 3, RAINBOW = 4;
-    private static int program, size, corner, line, kind, start, end, edge;
+    static final int GRADIENT = 0, CHECKER = 1, SATURATION = 2, HUE = 3, RAINBOW = 4, IMAGE = 5;
+    private static int program, size, corner, line, kind, start, end, edge, crop;
+    private static float u0, v0, uw = 1, vh = 1;
+
+    /**
+     * The texture bound to unit 0, cut to a rounded rectangle. The part of the texture from (u, v) with
+     * the given extent fills the shape; opacity multiplies the texture's own alpha.
+     */
+    static void image(float x, float y, float w, float h, float radius, float u, float v, float uWidth, float vHeight, float opacity) {
+        u0 = u; v0 = v; uw = uWidth; vh = vHeight;
+        int ink = Math.round(Math.max(0, Math.min(1, opacity)) * 255) << 24 | 0xffffff;
+        draw(x, y, w, h, radius, ink, ink, 0, 0, IMAGE);
+    }
     private UiShape() {}
 
     static void box(float x, float y, float w, float h, float radius, int fill, int border, float stroke) {
@@ -28,6 +39,10 @@ final class UiShape {
             glUniform1f(corner, Math.min(radius, Math.min(w, h) * .5f));
             glUniform1f(line, stroke);
             glUniform1i(kind, pattern);
+            if (pattern == IMAGE) {
+                glEnable(GL_TEXTURE_2D);
+                glUniform4f(crop, u0, v0, uw, vh);
+            }
             color(start, left);
             color(end, right);
             color(edge, border);
@@ -57,6 +72,11 @@ final class UiShape {
         start = glGetUniformLocation(program, "leftColor");
         end = glGetUniformLocation(program, "rightColor");
         edge = glGetUniformLocation(program, "border");
+        crop = glGetUniformLocation(program, "crop");
+        int before = glGetInteger(GL_CURRENT_PROGRAM);
+        glUseProgram(program);
+        glUniform1i(glGetUniformLocation(program, "image"), 0);
+        glUseProgram(before);
     }
 
     static void close() {

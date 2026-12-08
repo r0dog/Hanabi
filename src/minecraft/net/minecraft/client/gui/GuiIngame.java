@@ -443,14 +443,18 @@ public class GuiIngame extends Gui {
 
    private void renderHudPanels(ScaledResolution scaledRes, Rectangle sidebar) {
       if (this.mc.gameSettings.showDebugInfo) return;
-      int top = this.mc.guiAchievement.occupiesTopRight() ? 36 : this.mc.isDemo() ? 16 : 0;
+      int top = this.mc.guiAchievement.occupiesTopRight()
+            ? (cn.hanabi.ui.GlassHud.active(this.mc) ? cn.hanabi.ui.GlassHud.achievementRows(this.mc) : 36)
+            : this.mc.isDemo() ? 16 : 0;
       this.mc.getHanabi().events().render.hudPanels.post(new RenderEvents.HudPanels(
          this.mc, scaledRes, top, scaledRes.getScaledHeight() - 3, sidebar));
    }
 
    private void renderRightHud(ScoreObjective objective, ScaledResolution scaledRes) {
       boolean modern = this.mc.getHanabi().hud.modernStyle() && this.mc.getHanabi().hud.isEnabled() && !this.mc.gameSettings.showDebugInfo;
+      boolean glass = this.mc.getHanabi().hud.glassStyle() && this.mc.getHanabi().hud.isEnabled() && !this.mc.gameSettings.showDebugInfo;
       if (objective == null) {
+         if (glass) cn.hanabi.ui.GlassHud.sidebar(null, java.util.Collections.<Score>emptyList());
          if (modern) this.mc.getHanabi().clickGui().interfaceScreen(this.mc).sidebar(null, java.util.Collections.emptyList());
          this.renderHudPanels(scaledRes, null);
          return;
@@ -469,7 +473,8 @@ public class GuiIngame extends Gui {
          collection = list;
       }
       if (modern) this.mc.getHanabi().clickGui().interfaceScreen(this.mc).sidebar(objective, collection);
-      if (modern || collection.isEmpty()) {
+      if (glass) cn.hanabi.ui.GlassHud.sidebar(objective, collection);
+      if (modern || glass || collection.isEmpty()) {
          this.renderHudPanels(scaledRes, null);
          return;
       }

@@ -80,6 +80,7 @@ public final class Notifications extends ClientModule {
         if (!isEnabled() || !switches.get() || module == this) return;
         switched = module;
         switchedOn = module.isEnabled();
+        GlassHud.toast(module);
         feedback.show(Minecraft.getSystemTime());
     }
 
@@ -128,8 +129,13 @@ public final class Notifications extends ClientModule {
         int height = rightLimit - y >= (mc.getHanabi().hud.isEnabled() ? 46 : 28) ? 28 : 15;
         if (rightLimit - y < height) return top;
         int maxWidth = Math.max(36, (int) (w * .30f) - 7);
-        String name = HanabiUi.fit(mc, replaying ? I18n.format(actionTitle) : dimension, 10, maxWidth - 26);
-        String caption = HanabiUi.fit(mc, replaying ? actionDetail : I18n.format("hanabi.notice.world"), 8, maxWidth - 26);
+        if (GlassHud.active(mc))
+            return GlassHud.banner(mc, replaying ? Glass.en(actionTitle) : dimension,
+                    replaying ? actionDetail : Glass.en("hanabi.notice.world"), y, rightLimit, context);
+        String name = replaying ? I18n.format(actionTitle) : dimension;
+        String caption = replaying ? actionDetail : I18n.format("hanabi.notice.world");
+        name = HanabiUi.fit(mc, name, 10, maxWidth - 26);
+        caption = HanabiUi.fit(mc, caption, 8, maxWidth - 26);
         float width = 26 + Math.max(HanabiUi.width(mc, name, 10), height == 28 ? HanabiUi.width(mc, caption, 8) : 0);
         float x = w - 7 - width + (1 - context) * 12;
         float cardY = y - (1 - context) * (height + 4);
@@ -150,6 +156,10 @@ public final class Notifications extends ClientModule {
     }
 
     private void drawWarning(Minecraft mc, int w, int h, int top, float p) {
+        if (GlassHud.active(mc)) {
+            GlassHud.warning(mc, Glass.en("hanabi.notice.low_health"), Math.max(top, BossStatus.statusBarTime > 0 ? 24 : 7), p);
+            return;
+        }
         String label = HanabiUi.fit(mc, I18n.format("hanabi.notice.low_health"), 11, w * .37f - 28);
         float width = 28 + HanabiUi.width(mc, label, 11);
         float x = (w - width) * .5f;
@@ -161,6 +171,10 @@ public final class Notifications extends ClientModule {
     }
 
     public void drawFeedback(Minecraft mc, int w, int h) {
+        if (GlassHud.active(mc)) {
+            if (isEnabled() && switches.get()) GlassHud.toastFrame(mc);
+            return;
+        }
         float p = feedback.opacity(Minecraft.getSystemTime());
         if (!isEnabled() || !switches.get() || p <= .025f) return;
         String state = I18n.format(switchedOn ? "hanabi.notice.on" : "hanabi.notice.off");

@@ -15,6 +15,13 @@ public class StatCollector
      */
     public static String translateToLocal(String key)
     {
+        String english = cn.hanabi.ui.GlassSkin.english(key);
+
+        if (english != null)
+        {
+            return english;
+        }
+
         return localizedName.translateKey(key);
     }
 
@@ -23,6 +30,20 @@ public class StatCollector
      */
     public static String translateToLocalFormatted(String key, Object... format)
     {
+        String english = cn.hanabi.ui.GlassSkin.english(key);
+
+        if (english != null)
+        {
+            try
+            {
+                return String.format(english, format);
+            }
+            catch (java.util.IllegalFormatException e)
+            {
+                return "Format error: " + english;
+            }
+        }
+
         return localizedName.translateKeyFormat(key, format);
     }
 

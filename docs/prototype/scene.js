@@ -13,12 +13,14 @@
   S.HY = HY; S.PAL = PAL;
   S.title = { x: 0, y: 0, w: 1, h: 1, glow: 0 };
   S.bloom = 0.09; S.pulse = 0;
+  S.mode = 'lake';   // 'lake' 夜湖和烟花；'world' 白天的方块地形（游戏内界面的背景）
+  S.view = { x: 30.5, z: -6.5, up: 0, yaw: 0.55, pitch: -0.2 };   // 方块世界里的机位：位置、离地高度的增量、朝向
 
   let gl, canvas, W = 2, H = 2, dpr = 1, aspect = 1, time = 0;
   let prog = {}, tri, pointVao, pointBuf, pointData;
   let skyT, sceneT, trailA, trailB, simA, simB, levels = [], ups = [];
   let titleTex, titleMask = null, titleMW = 0, titleMH = 0;
-  let simAcc = 0;
+  let simAcc = 0, worldN = 0, viewKey = '';
   const drops = [];
   const lights = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, i: 0, r: 0, g: 0, b: 0 }));
 
@@ -71,7 +73,7 @@
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float'))
       throw new Error('显卡不支持浮点渲染目标（EXT_color_buffer_float）');
     const G = window.GLSL;
-    for (const k of ['sky', 'decay', 'sim', 'scene', 'down', 'up', 'composite']) prog[k] = program(G.quadVert, G[k]);
+    for (const k of ['sky', 'decay', 'sim', 'scene', 'down', 'up', 'composite', 'glass', 'world']) prog[k] = program(G.quadVert, G[k]);
     prog.point = program(G.pointVert, G.pointFrag, ['aCorner', 'aPos', 'aPrev', 'aCol', 'aTrail']);
 
     tri = gl.createVertexArray(); gl.bindVertexArray(tri);
@@ -106,7 +108,7 @@
     canvas.width = W; canvas.height = H; aspect = W / H; S.dpr = dpr;
     [skyT, sceneT, trailA, trailB, ...levels, ...ups].forEach(free);
     skyT = target(W, H, gl.RGBA16F, gl.RGBA, gl.LINEAR, true);
-    sceneT = target(W, H, gl.RGBA16F, gl.RGBA, gl.LINEAR);
+    sceneT = target(W, H, gl.RGBA16F, gl.RGBA, gl.LINEAR, true);   // 带模糊层：玻璃的磨砂从这里取
     trailA = target(W, H, gl.RGBA16F, gl.RGBA, gl.LINEAR);
     trailB = target(W, H, gl.RGBA16F, gl.RGBA, gl.LINEAR);
     levels = []; ups = [];
@@ -299,7 +301,7 @@
   function titleSparks(dt) {
     const t = S.title;
     if (!titleMask || t.glow < 0.05) return;
-    let n = 40 * dt * Math.min(t.glow, 1.2);
+    let n = 40 * dt * Math.min(t.glow, 1.2) * (t.sparks == null ? 1 : t.sparks);
     n = (n | 0) + (Math.random() < n % 1 ? 1 : 0);
     for (let k = 0; k < n; k++) {
       for (let tries = 0; tries < 6; tries++) {
@@ -342,6 +344,10 @@
     gl.uniform1f(p.u('uAspect'), aspect); gl.uniform1f(p.u('uT'), T); gl.uniform1f(p.u('uHyN'), HYN);
     gl.uniform1f(p.u('uPx'), H / (2 * T)); gl.uniform1f(p.u('uGain'), gain); gl.uniform1f(p.u('uSize'), size);
     gl.uniform1f(p.u('uTrailMode'), trailMode); gl.uniform2f(p.u('uRes'), W, H);
+    const tt = S.title;
+    tex(0, titleTex, p.u('uTitle')); gl.uniform2f(p.u('uScr'), W, H);
+    gl.uniform4f(p.u('uTitleRect'), tt.x / innerWidth, 1 - tt.y / innerHeight, tt.w / innerWidth / 2, tt.h / innerHeight / 2);
+    gl.uniform1f(p.u('uMask'), trailMode ? 0 : Math.min(tt.glow, 1));
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.bindVertexArray(pointVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, P.n);
     gl.disable(gl.BLEND);
@@ -351,8 +357,23 @@
   // panels: {count, rect, par, tint, ext, lens}（Float32Array，像素单位，y 向上）
   S.frame = function (dt, panels, cursorX, cursorY) {
     time += dt;
-    step(dt); titleSparks(dt); upload();
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    if (S.mode === 'world') {
+      // 视角不动时每 4 帧重画一次世界就够；玻璃的合成仍然每帧都做
+      const vk = S.view.x + ',' + S.view.z + ',' + S.view.yaw + ',' + S.view.pitch + ',' + W + ',' + H;
+      const redraw = (worldN++ & 3) === 0 || vk !== viewKey;
+      viewKey = vk;
+      if (redraw) {
+        const p = prog.world; gl.useProgram(p.p); bind(sceneT);
+        gl.uniform2f(p.u('uRes'), W, H); gl.uniform1f(p.u('uTime'), time);
+        gl.uniform3f(p.u('uEye'), S.view.x, S.view.up, S.view.z);
+        gl.uniform2f(p.u('uLook'), S.view.yaw, S.view.pitch);
+        quad();
+      }
+      finish(panels, cursorX, cursorY, !redraw);
+      return;
+    }
+    step(dt); titleSparks(dt); upload();
 
     // 1. 拖尾余辉：先整体衰减，再把这一帧每粒星走过的线段叠上去
     let p = prog.decay; gl.useProgram(p.p); bind(trailB);
@@ -397,6 +418,16 @@
     gl.uniform1f(p.u('uT'), T); gl.uniform1f(p.u('uCamH'), CAMH);
     quad();
 
+    finish(panels, cursorX, cursorY);
+  };
+
+  // 场景画完之后的部分：模糊层、泛光、合成（两种背景共用）
+  function finish(panels, cursorX, cursorY, keep) {
+    let p;
+    const ih = innerHeight;
+    if (!keep) {
+    gl.bindTexture(gl.TEXTURE_2D, sceneT.tex); gl.generateMipmap(gl.TEXTURE_2D);
+
     // 5. 泛光金字塔
     p = prog.down; gl.useProgram(p.p);
     let src = sceneT;
@@ -410,12 +441,14 @@
       gl.uniform2f(p.u('uTexel'), 0.5 / acc.w, 0.5 / acc.h); gl.uniform1f(p.u('uMix'), 0.62); quad(); acc = ups[i];
     }
 
+    }
+
     // 6. 合成到屏幕
-    p = prog.composite; gl.useProgram(p.p); bind(null);
+    p = panels.liquid ? prog.glass : prog.composite; gl.useProgram(p.p); bind(null);   // liquid：menu.html 的液态玻璃
     tex(0, sceneT.tex, p.u('uScene')); tex(1, ups[0].tex, p.u('uBloom')); tex(2, ups[2].tex, p.u('uBlur'));
     gl.uniform2f(p.u('uRes'), W, H); gl.uniform2f(p.u('uCursor'), cursorX * dpr, (ih - cursorY) * dpr);
     gl.uniform1f(p.u('uTime'), time); gl.uniform1f(p.u('uDpr'), dpr);
-    gl.uniform1f(p.u('uPulse'), S.pulse); gl.uniform1f(p.u('uBloomAmt'), S.bloom);
+    gl.uniform1f(p.u('uPulse'), S.pulse); gl.uniform1f(p.u('uBloomAmt'), S.mode === 'world' ? 0.03 : S.bloom);
     gl.uniform1i(p.u('uPCount'), panels.count);
     if (panels.count) {
       gl.uniform4fv(p.u('uPRect'), panels.rect); gl.uniform4fv(p.u('uPPar'), panels.par);
@@ -423,7 +456,7 @@
       gl.uniform4fv(p.u('uPLens'), panels.lens);
     }
     quad();
-  };
+  }
 
   S.count = () => P.n;
 })();

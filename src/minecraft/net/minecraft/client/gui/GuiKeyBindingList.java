@@ -65,6 +65,11 @@ public class GuiKeyBindingList extends GuiListExtended
         return super.getScrollBarX() + 15;
     }
 
+    protected int getContentLeft()
+    {
+        return super.getContentLeft() + 92 - this.maxListLabelWidth - 9;
+    }
+
     /**
      * Gets the width of the list
      */

@@ -868,6 +868,7 @@ public class Minecraft implements IThreadListener, IPlayerUsage
      */
     public void displayGuiScreen(GuiScreen guiScreenIn)
     {
+        guiScreenIn = cn.hanabi.ui.GlassScreen.redirect(this, guiScreenIn);
         if (guiScreenIn != null && this.hanabi != null) this.hanabi.events().game.screenOpening.post(this);
         if (this.hanabi != null && this.currentScreen != guiScreenIn &&
                 (this.currentScreen instanceof GuiMainMenu || this.currentScreen instanceof ClickGui ||
@@ -1701,7 +1702,16 @@ public class Minecraft implements IThreadListener, IPlayerUsage
             {
                 try
                 {
-                    this.currentScreen.updateScreen();
+                    GuiScreen before = cn.hanabi.ui.GlassSkin.enter(this.currentScreen);
+
+                    try
+                    {
+                        this.currentScreen.updateScreen();
+                    }
+                    finally
+                    {
+                        cn.hanabi.ui.GlassSkin.exit(before);
+                    }
                 }
                 catch (Throwable throwable)
                 {

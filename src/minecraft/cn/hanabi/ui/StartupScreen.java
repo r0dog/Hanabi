@@ -1,18 +1,18 @@
 package cn.hanabi.ui;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
-import net.minecraft.client.resources.I18n;
 import net.minecraft.util.ResourceLocation;
 import net.optifine.render.GlAlphaState;
 import net.optifine.render.GlBlendState;
 import org.lwjgl.opengl.GL11;
 
-/** Startup checkpoints are drawn on the same thread that loads models and uploads textures. */
+/**
+ * The startup screen: the mark in white on black with a thin progress bar under it, in framebuffer
+ * pixels. Its checkpoints are drawn on the same thread that loads models and uploads textures.
+ */
 public final class StartupScreen {
-    private static final ResourceLocation LOGO = new ResourceLocation("hanabi:icons/logo128.png");
-    private static final int BLUE = 0xff237be3;
+    private static final ResourceLocation LOGO = new ResourceLocation("hanabi:icons/logo-white.png");
 
     public enum Stage {
         SOUND(4, "sound"), FONTS(12, "fonts"), BLOCK_STATES(18, "states"),
@@ -42,7 +42,7 @@ public final class StartupScreen {
     private final GlAlphaState alpha = new GlAlphaState();
     private Stage stage;
     private long nextFrame;
-    private String message;
+    private static int smoothed;
 
     public StartupScreen(Minecraft mc) {
         this.mc = mc;
@@ -55,25 +55,23 @@ public final class StartupScreen {
     public void update(Stage next, int completed, int total) {
         long now = System.nanoTime();
         if (stage == next && now < nextFrame) return;
-        if (stage != next) {
-            stage = next;
-            message = I18n.format(stage.key);
-        }
+        stage = next;
         nextFrame = now + 1_000_000_000L / 60;
         float percent = progress.update(stage.percent(completed, total), 70, stage != Stage.READY);
-        drawSplashScreen(percent);
+        mc.getFramebuffer().unbindFramebuffer();
+        paint(percent);
+        mc.updateDisplay();
     }
 
-    private void drawSplashScreen(float percent) {
-        ScaledResolution resolution = new ScaledResolution(mc);
-        int width = resolution.getScaledWidth(), height = resolution.getScaledHeight();
+    /** Draws the screen into the bound target, leaving the GL state as it was. */
+    public void paint(float percent) {
+        int width = mc.displayWidth, height = mc.displayHeight;
         ResourceLocation previousTexture = mc.getTextureManager().getBoundTextureLocation();
         int binding = GlStateManager.getBoundTexture();
         boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean textured = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         GlStateManager.getBlendState(blend);
         GlStateManager.getAlphaState(alpha);
-        mc.getFramebuffer().unbindFramebuffer();
         GlStateManager.viewport(0, 0, mc.displayWidth, mc.displayHeight);
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
         GlStateManager.pushMatrix();
@@ -85,7 +83,8 @@ public final class StartupScreen {
         try {
             GlStateManager.disableDepth();
             GlStateManager.enableTexture2D();
-            HanabiMainMenu.drawBackground(mc, width, height);
+            GlStateManager.clearColor(0, 0, 0, 1);
+            GlStateManager.clear(GL11.GL_COLOR_BUFFER_BIT);
             drawLogo(width, height);
             drawProgress(width, height, percent);
         } finally {
@@ -101,38 +100,44 @@ public final class StartupScreen {
             GlStateManager.setBlendState(blend);
             GlStateManager.color(1, 1, 1, 1);
         }
-        mc.updateDisplay();
     }
 
     private void drawLogo(int width, int height) {
-        int size = Math.min(40, Math.min(width, height) / 4);
-        if (size < 1) return;
-        HanabiUi.image(mc, LOGO, (width - size) / 2, (height - size) / 2, size, size,
-                0, 0, 128, 128, 128, 128);
+        mark(mc, width, height, 1, 1);
     }
 
-    private void drawProgress(int width, int height, float percent) {
-        float track = Math.min(210, width - 24);
-        if (track < 32 || height < 54) return;
-        float left = (width - track) * .5f, right = left + track;
-        float barY = height - Math.min(22, height / 10f);
-        float textY = barY - 15;
-
-        String value = Math.round(percent) + "%";
-        float valueX = right - HanabiUi.width(mc, value, 9);
-        float available = valueX - left - 8;
-        if (available > 8) {
-            String label = message;
-            if (HanabiUi.width(mc, label, 10) > available) {
-                label = mc.getHarfBuzzFontRenderer().isAvailable()
-                        ? mc.getHarfBuzzFontRenderer().trimToWidth(label, available, 10, false)
-                        : mc.fontRendererObj.trimStringToWidth(label, (int) available);
+    /**
+     * The mark, a ninth of the window's short side, in the middle of a width x height area in
+     * framebuffer pixels. The main menu's opening draws it once more as it takes over from this screen.
+     */
+    static void mark(Minecraft mc, int width, int height, float opacity, float grow) {
+        float size = Math.round(Math.min(width, height) / 9f);
+        if (size < 8 || opacity <= 0) return;
+        mc.getTextureManager().bindTexture(LOGO);
+        int id = GlStateManager.getBoundTexture();
+        if (id != smoothed) {
+            // Drawn far below its 512 pixels, so it needs the smaller levels to stay clean.
+            smoothed = id;
+            if (org.lwjgl.opengl.GL.getCapabilities().OpenGL30) {
+                org.lwjgl.opengl.GL30.glGenerateMipmap(GL11.GL_TEXTURE_2D);
+                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR_MIPMAP_LINEAR);
             }
-            HanabiUi.text(mc, label, left, textY, 10, 0xffffffff, false);
         }
-        HanabiUi.text(mc, value, valueX, textY + 1, 9, 0xffffffff, false);
+        GlStateManager.enableBlend();
+        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 771);
+        GlStateManager.color(1, 1, 1, 1);
+        float x = Math.round((width - size) * .5f), y = Math.round((height - size) * .5f), more = size * (grow - 1) * .5f;
+        UiShape.image(x - more, y - more, size + 2 * more, size + 2 * more, 0, 0, 0, 1, 1, opacity);
+    }
 
-        UiShape.box(left, barY, track, 3, 1.5f, 0xb3ffffff, 0, 0);
-        UiShape.box(left, barY, track * percent / 100f, 3, 1.5f, BLUE, 0, 0);
+    /** A thin bar under the mark. Nothing is written on this screen. */
+    private void drawProgress(int width, int height, float percent) {
+        float size = Math.round(Math.min(width, height) / 9f);
+        float track = Math.round(size * 1.9f), thick = Math.max(3, Math.round(size * .04f));
+        float left = Math.round((width - track) * .5f), top = Math.round(height * .5f + size * 1.25f);
+        if (size < 8 || top + thick > height) return;
+        UiShape.box(left, top, track, thick, thick * .5f, 0x38ffffff, 0, 0);
+        float done = track * Math.max(0, Math.min(1, percent / 100f));
+        if (done > 0) UiShape.box(left, top, Math.max(thick, done), thick, thick * .5f, 0xffffffff, 0, 0);
     }
 }

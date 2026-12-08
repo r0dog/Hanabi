@@ -35,12 +35,16 @@ public class TooltipManager {
                      lines[lines.length - 1] = lines[lines.length - 1] + " ...";
                   }
 
-                  if (this.tooltipProvider.isRenderBorder()) {
-                     int colBorder = -528449408;
-                     this.drawRectBorder(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, colBorder);
-                  }
+                  if (cn.hanabi.ui.GlassSkin.on()) {
+                     cn.hanabi.ui.GlassSkin.tooltip(rect.x, rect.y, rect.width, rect.height);
+                  } else {
+                     if (this.tooltipProvider.isRenderBorder()) {
+                        int colBorder = -528449408;
+                        this.drawRectBorder(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, colBorder);
+                     }
 
-                  Gui.drawRect(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, -536870912);
+                     Gui.drawRect(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, -536870912);
+                  }
 
                   for (int i = 0; i < lines.length; i++) {
                      String line = lines[i];

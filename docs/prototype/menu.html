@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hanabi</title>
+<link rel="stylesheet" href="menu-fonts.css">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="veil"></div>
+<div id="ui">
+  <section class="screen" data-screen="main">
+    <button class="glass acct soft" data-glass="lens"><i></i>Player</button>
+    <div class="col">
+      <div class="brand"><b>Hanabi</b><span>6.0</span></div>
+      <nav class="nav"></nav>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="sp">
+    <div class="page">
+      <div class="head"><button class="glass round back" data-glass="lens"></button><h1>Singleplayer</h1></div>
+      <div class="glass list" data-glass="card"></div>
+      <div class="acts">
+        <button class="glass btn light play" data-glass="lens" data-tone="light">Play</button>
+        <button class="glass btn soft add" data-glass="lens">New World</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="mp">
+    <div class="page">
+      <div class="head"><button class="glass round back" data-glass="lens"></button><h1>Multiplayer</h1></div>
+      <div class="glass list" data-glass="card"></div>
+      <div class="acts">
+        <button class="glass btn light play" data-glass="lens" data-tone="light">Join</button>
+        <button class="glass btn soft sec direct" data-glass="lens">Direct Connect</button>
+        <button class="glass btn soft sec add" data-glass="lens">Add Server</button>
+        <div class="glass field soft" data-glass="lens"><input placeholder="Server address" spellcheck="false"></div>
+        <span class="spacer"></span>
+        <button class="glass round refresh" data-glass="lens"></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" data-screen="game"></section>
+</div>
+<div id="err"></div>
+<script src="shaders.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+<script src="menu.js"></script>
+<script src="game.js"></script>
+<script>App.start();</script>
+</body>
+</html>

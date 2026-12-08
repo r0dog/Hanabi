@@ -6,7 +6,9 @@ import cn.hanabi.font.harfbuzz.HarfBuzzFontRenderer;
 
 enum ControlStyle {
     CLASSIC(0xffe8dfcf, 0xe927282a, 0xff555557, 5),
-    AZURE(0xff168cdb, 0xff172333, 0xff344152, 0);
+    AZURE(0xff168cdb, 0xff172333, 0xff344152, 0),
+    /** Flat controls for the inside of a liquid glass card. */
+    GLASS(0xff9ac9ef, 0x47000000, 0x1cffffff, 8);
 
     final int accent, well, outline, radius;
     ControlStyle(int accent, int well, int outline, int radius) {
@@ -16,10 +18,10 @@ enum ControlStyle {
         this.radius = radius;
     }
     static ControlStyle of(Minecraft mc) {
-        return mc.getHanabi().clickGui().azure() ? AZURE : CLASSIC;
+        return mc.getHanabi().clickGui().glass() ? GLASS : mc.getHanabi().clickGui().azure() ? AZURE : CLASSIC;
     }
     HarfBuzzFontRenderer font(Minecraft mc) {
-        return this == AZURE ? mc.getAzureFont() : mc.getHarfBuzzFontRenderer();
+        return this == GLASS ? Glass.face(mc) : this == AZURE ? mc.getAzureFont() : mc.getHarfBuzzFontRenderer();
     }
     /** centerY is shared with the icon, caret or control in the same row. */
     void label(Minecraft mc, String value, float x, float centerY, float size, int color, boolean center) {

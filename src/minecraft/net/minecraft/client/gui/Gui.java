@@ -121,6 +121,11 @@ public class Gui
      */
     public void drawCenteredString(FontRenderer fontRendererIn, String text, int x, int y, int color)
     {
+        if (cn.hanabi.ui.GlassSkin.title(fontRendererIn, text, x, y, color))
+        {
+            return;
+        }
+
         fontRendererIn.drawStringWithShadow(text, (float)(x - fontRendererIn.getStringWidth(text) / 2), (float)y, color);
     }
 

@@ -108,6 +108,22 @@ public final class ConfigManager {
                 ui.add("mode", legacyStyle);
             dirty = true;
         }
+        // Liquid glass replaced "modern" as the default look. Once, move configs that were still on the
+        // old default over to it; a deliberately chosen classic or AzureWare look is kept.
+        if (!isNumber(root.get("interface")) || root.get("interface").getAsInt() < 2) {
+            if (isText(ui.get("mode"), "modern")) ui.remove("mode");
+            JsonObject hud = object(settings, "hud");
+            if (!hud.has("hud_style") || isText(hud.get("hud_style"), "modern")) {
+                hud.remove("hud_style");
+                if (isText(hud.get("list_style"), "text_only")) hud.remove("list_style");
+            }
+            root.addProperty("interface", 2);
+            dirty = true;
+        }
+    }
+
+    private static boolean isText(JsonElement value, String text) {
+        return value != null && value.isJsonPrimitive() && text.equals(value.getAsString());
     }
 
     private void migrateSupplies(JsonObject settings) {

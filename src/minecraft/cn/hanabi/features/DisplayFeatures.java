@@ -275,7 +275,10 @@ public final class DisplayFeatures extends FeatureGroup {
         if (rules.criticals.using("crit_window") && rules.critPracticeTarget(mc)) {
             boolean ready = !mc.thePlayer.onGround && mc.thePlayer.fallDistance > 0;
             String label = net.minecraft.client.resources.I18n.format(ready ? "hanabi.crit.ready" : "hanabi.crit.wait");
-            mc.fontRendererObj.drawStringWithShadow(label,(res.getScaledWidth()-mc.fontRendererObj.getStringWidth(label))/2f,
+            if (cn.hanabi.ui.GlassHud.active(mc))
+                cn.hanabi.ui.GlassHud.label(mc, ready ? "Critical ready" : "Wait for descent", res.getScaledWidth() / 2f,
+                        res.getScaledHeight() / 2 + 14, 13, ready ? 0xff8ce4ba : 0xffb0b6c0);
+            else mc.fontRendererObj.drawStringWithShadow(label,(res.getScaledWidth()-mc.fontRendererObj.getStringWidth(label))/2f,
                 res.getScaledHeight()/2+10,ready ? 0xff8ce4ba : 0xffb0b6c0);
         }
         EntityLivingBase target = mc.getHanabi().features().actions.combatTarget();

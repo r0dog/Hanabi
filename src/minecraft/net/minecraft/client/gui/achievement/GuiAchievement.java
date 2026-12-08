@@ -33,6 +33,12 @@ public class GuiAchievement extends Gui
     {
         this.achievementTitle = I18n.format("achievement.get", new Object[0]);
         this.achievementDescription = ach.getStatName().getUnformattedText();
+        if (cn.hanabi.ui.GlassHud.active(this.mc))
+        {
+            // The glass HUD is in English whatever the game's language is.
+            this.achievementTitle = cn.hanabi.ui.GlassSkin.inEnglish(() -> net.minecraft.util.StatCollector.translateToLocal("achievement.get"));
+            this.achievementDescription = cn.hanabi.ui.GlassSkin.inEnglish(() -> net.minecraft.util.StatCollector.translateToLocal(ach.statId));
+        }
         this.notificationTime = Minecraft.getSystemTime();
         this.theAchievement = ach;
         this.permanentNotification = false;
@@ -42,6 +48,11 @@ public class GuiAchievement extends Gui
     {
         this.achievementTitle = achievementIn.getStatName().getUnformattedText();
         this.achievementDescription = achievementIn.getDescription();
+        if (cn.hanabi.ui.GlassHud.active(this.mc))
+        {
+            this.achievementTitle = cn.hanabi.ui.GlassSkin.inEnglish(() -> net.minecraft.util.StatCollector.translateToLocal(achievementIn.statId));
+            this.achievementDescription = cn.hanabi.ui.GlassSkin.inEnglish(achievementIn::getDescription);
+        }
         this.notificationTime = Minecraft.getSystemTime() + 2500L;
         this.theAchievement = achievementIn;
         this.permanentNotification = true;
@@ -114,6 +125,16 @@ public class GuiAchievement extends Gui
 
             d1 = d1 * d1;
             d1 = d1 * d1;
+
+            if (cn.hanabi.ui.GlassHud.active(this.mc))
+            {
+                cn.hanabi.ui.GlassHud.achievement(this.mc, this.achievementTitle, this.achievementDescription,
+                        this.permanentNotification, this.theAchievement.theItemStack, (float)d1);
+                GlStateManager.depthMask(true);
+                GlStateManager.enableDepth();
+                return;
+            }
+
             int i = this.width - 160;
             int j = 0 - (int)(d1 * 36.0D);
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);

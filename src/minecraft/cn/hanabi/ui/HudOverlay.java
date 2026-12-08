@@ -26,12 +26,13 @@ public final class HudOverlay extends ClientModule {
     private static final ResourceLocation LOGO = new ResourceLocation("hanabi:icons/logo128.png");
     static final String LIST = "module_list";
     private static final int FONT = 10, HEIGHT = 14;
-    final Setting.Mode hudStyle = setting(new Setting.Mode("hud_style", "modern", "modern", "classic"));
+    final Setting.Mode hudStyle = setting(new Setting.Mode("hud_style", "glass", "glass", "modern", "classic"));
 
     public boolean modernStyle() { return hudStyle.get().equals("modern"); }
+    public boolean glassStyle() { return hudStyle.get().equals("glass"); }
 
     final Setting.Mode style = setting(LIST,
-            new Setting.Mode("list_style", "text_only", "text_only", "rail", "pills"));
+            new Setting.Mode("list_style", "glass", "glass", "text_only", "rail", "pills"));
     final Setting.Mode motion = setting(LIST,
             new Setting.Mode("list_motion", "slide", "slide", "fade", "rise", "instant"));
     private final Setting.Mode order = setting(LIST,
@@ -52,6 +53,11 @@ public final class HudOverlay extends ClientModule {
     private final Setting.Option stats = setting("text", new Setting.Option("status_text", false), () -> !modernStyle());
     private final Setting.Mode statusLayout = setting("text",
             new Setting.Mode("mode", "compact", "compact", "stacked"), () -> !modernStyle() && stats.get());
+    final Setting.Option showFps = setting("glass_hud", new Setting.Option("show_fps", true), this::glassStyle);
+    final Setting.Option showCoordinates = setting("glass_hud", new Setting.Option("show_coordinates", true), this::glassStyle);
+    final Setting.Option showSpeed = setting("glass_hud", new Setting.Option("show_speed", true), this::glassStyle);
+    boolean orderByName() { return order.get().equals("by_name"); }
+    int listInk(float position, long millis) { return ink.get().sample(position, millis); }
     private static final String[] AXES = {"X", "Y", "Z"};
     private final DecimalFormat oneDecimal = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.ROOT));
 
@@ -110,6 +116,7 @@ public final class HudOverlay extends ClientModule {
     }
 
     public void draw(RenderEvents.HudPanels panels, float noticeBottom) {
+        LakeScene.rest();
         Minecraft mc = panels.client;
         ScaledResolution res = panels.resolution;
         rightBottom = (int) Math.ceil(noticeBottom);
@@ -119,7 +126,13 @@ public final class HudOverlay extends ClientModule {
         lowerTop = screenHeight;
         lowerBottom = 0;
         if (!isEnabled()) {
+            // the glass pieces of other features do not depend on this module
+            if (glassStyle()) GlassHud.frame(mc, rightBottom);
             placeSidebar(panels, rightBottom, false);
+            return;
+        }
+        if (glassStyle()) {
+            GlassHud.frame(mc, rightBottom);
             return;
         }
         if (modernStyle()) {

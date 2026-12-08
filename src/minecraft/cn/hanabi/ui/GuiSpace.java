@@ -48,6 +48,9 @@ final class GuiSpace {
     }
     float screenX(float x) { return panX + x; }
     float screenY(float y) { return panY + y; }
+    /** Framebuffer pixels per unit of this space. */
+    float pixels() { return (float) px; }
+
     void translate(float dx, float dy) {
         panX += dx;
         panY += dy;

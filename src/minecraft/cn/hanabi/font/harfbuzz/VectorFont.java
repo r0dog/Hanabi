@@ -140,6 +140,32 @@ final class VectorFont implements AutoCloseable {
     float caret(String text, int index, float em) { return em * layout(text).caret(index); }
     float[] selectionSpans(String text, int start, int end, float em) { return layout(text).selectionSpans(start, end, em); }
 
+    /** True when every visible character has a glyph in one of the faces. Formatting codes are skipped. */
+    boolean covers(String text) {
+        try (org.lwjgl.system.MemoryStack stack = org.lwjgl.system.MemoryStack.stackPush()) {
+            java.nio.IntBuffer id = stack.mallocInt(1);
+            for (int i = 0; i < text.length();) {
+                int cp = text.codePointAt(i), n = Character.charCount(cp);
+                if (cp == 0xa7) {
+                    i += 2;
+                    continue;
+                }
+                if (cp > 0x24f && !Character.isWhitespace(cp)) {
+                    boolean found = false;
+                    for (FontFace face : faces) {
+                        if (face.covers(text, i, i + n, id)) {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) return false;
+                }
+                i += n;
+            }
+        }
+        return true;
+    }
+
     String trim(String text, float pixels, float em, boolean reverse) {
         if (pixels <= 0 || text.isEmpty()) return "";
         TextLayout shaped = layout(text);

@@ -112,7 +112,7 @@ public class LoadingScreenRenderer implements IProgressUpdate {
                GlStateManager.clear(16640);
             }
 
-            boolean render = true;
+            boolean render = !cn.hanabi.ui.GlassSkin.loading(this.mc, k, l, this.currentlyDisplayedText, this.message, progress);
 
             if (render) {
                Tessellator tessellator = Tessellator.getInstance();

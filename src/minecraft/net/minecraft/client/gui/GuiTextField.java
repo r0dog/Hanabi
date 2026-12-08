@@ -528,8 +528,15 @@ public class GuiTextField extends Gui
         {
             if (this.getEnableBackgroundDrawing())
             {
-                drawRect(this.xPosition - 1, this.yPosition - 1, this.xPosition + this.width + 1, this.yPosition + this.height + 1, -6250336);
-                drawRect(this.xPosition, this.yPosition, this.xPosition + this.width, this.yPosition + this.height, -16777216);
+                if (cn.hanabi.ui.GlassSkin.on())
+                {
+                    cn.hanabi.ui.GlassSkin.field(this, this.xPosition - 1, this.yPosition - 1, this.width + 2, this.height + 2, this.isFocused);
+                }
+                else
+                {
+                    drawRect(this.xPosition - 1, this.yPosition - 1, this.xPosition + this.width + 1, this.yPosition + this.height + 1, -6250336);
+                    drawRect(this.xPosition, this.yPosition, this.xPosition + this.width, this.yPosition + this.height, -16777216);
+                }
             }
 
             int i = this.isEnabled ? this.enabledColor : this.disabledColor;

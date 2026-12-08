@@ -35,6 +35,8 @@ public final class GuiAltManager extends GuiScreen {
     private String copyFeedback;
     private long copyFeedbackUntil;
     private boolean readable;
+    /** GUI units per layout unit. */
+    private float zoom = 1;
 
     public GuiAltManager(GuiScreen parent) {
         this.parent = parent;
@@ -47,6 +49,15 @@ public final class GuiAltManager extends GuiScreen {
     @Override
     public void initGui() {
         if (panel == null) panel = new AccountPanel(mc);
+        // With the liquid glass look the sheet uses that interface's scale, not the game's GUI scale:
+        // the screen is measured in the sheet's own units, and drawing and the pointer follow.
+        float unit = panel.unit();
+        zoom = 1;
+        if (unit > 0) {
+            zoom = unit / new net.minecraft.client.gui.ScaledResolution(mc).getScaleFactor();
+            width = (int) Math.ceil(mc.displayWidth / unit);
+            height = (int) Math.ceil(mc.displayHeight / unit);
+        }
         if (store == null) {
             store = new AccountStore(mc.mcDataDir.toPath().resolve("Hanabi"));
             reload();
@@ -326,6 +337,20 @@ public final class GuiAltManager extends GuiScreen {
 
     @Override
     public void drawScreen(int x, int y, float delta) {
+        if (zoom == 1) {
+            drawSheet(x, y, delta);
+            return;
+        }
+        net.minecraft.client.renderer.GlStateManager.pushMatrix();
+        net.minecraft.client.renderer.GlStateManager.scale(zoom, zoom, 1);
+        try {
+            drawSheet(Mouse.getX() * width / mc.displayWidth, height - Mouse.getY() * height / mc.displayHeight - 1, delta);
+        } finally {
+            net.minecraft.client.renderer.GlStateManager.popMatrix();
+        }
+    }
+
+    private void drawSheet(int x, int y, float delta) {
         panel.frame(width, height, left, top, panelWidth, panelHeight, delta);
         int inner = panelWidth - 2 * PAD, cx = left + panelWidth / 2, y0 = top + TOP;
         if (page == Page.ACCOUNTS) {

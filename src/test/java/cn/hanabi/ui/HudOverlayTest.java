@@ -19,13 +19,14 @@ public class HudOverlayTest {
         Path path = dir.getRoot().toPath();
         Hanabi client = new Hanabi(path);
         client.clickGui().mode.set("azureware");
-        assertTrue(client.hud.modernStyle());
+        assertTrue(client.hud.glassStyle());
         client.hud.hudStyle.set("classic");
         client.clickGui().mode.set("modern");
         client.shutdown();
 
         Hanabi loaded = new Hanabi(path);
         assertFalse(loaded.hud.modernStyle());
+        assertFalse(loaded.hud.glassStyle());
         assertTrue(loaded.clickGui().modern());
     }
 

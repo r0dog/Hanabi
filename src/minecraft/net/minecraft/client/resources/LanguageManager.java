@@ -70,6 +70,7 @@ public class LanguageManager implements IResourceManagerReloadListener
         }
 
         currentLocale.loadLocaleDataFiles(resourceManager, list);
+        I18n.loadEnglish(resourceManager);
         StringTranslate.replaceWith(currentLocale.properties);
     }
 

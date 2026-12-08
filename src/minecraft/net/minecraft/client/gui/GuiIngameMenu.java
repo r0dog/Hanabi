@@ -10,6 +10,40 @@ import net.minecraft.realms.RealmsBridge;
 public class GuiIngameMenu extends GuiScreen
 {
     private int field_146445_a;
+    private cn.hanabi.ui.GlassPause glass;
+
+    /** Runs a game menu action by its button id, for the liquid glass menu. */
+    public void run(int id)
+    {
+        try
+        {
+            this.actionPerformed(new GuiButton(id, 0, 0, ""));
+        }
+        catch (IOException e)
+        {
+            throw new RuntimeException(e);
+        }
+    }
+
+    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException
+    {
+        if (this.glass != null)
+        {
+            this.glass.mouse(mouseButton);
+        }
+        else
+        {
+            super.mouseClicked(mouseX, mouseY, mouseButton);
+        }
+    }
+
+    protected void keyTyped(char typedChar, int keyCode) throws IOException
+    {
+        if (this.glass == null || !this.glass.typed(typedChar, keyCode))
+        {
+            super.keyTyped(typedChar, keyCode);
+        }
+    }
     private int field_146444_f;
 
     /**
@@ -20,6 +54,14 @@ public class GuiIngameMenu extends GuiScreen
     {
         this.field_146445_a = 0;
         this.buttonList.clear();
+        this.glass = cn.hanabi.ui.GlassPause.active(this.mc) ? new cn.hanabi.ui.GlassPause(this.mc, this) : null;
+        cn.hanabi.ui.WorldPreview.request();
+
+        if (this.glass != null)
+        {
+            return;
+        }
+
         int i = -16;
         int j = 98;
         this.buttonList.add(new GuiButton(1, this.width / 2 - 100, this.height / 4 + 120 + i, I18n.format("menu.returnToMenu", new Object[0])));
@@ -107,6 +149,12 @@ public class GuiIngameMenu extends GuiScreen
      */
     public void drawScreen(int mouseX, int mouseY, float partialTicks)
     {
+        if (this.glass != null)
+        {
+            this.glass.draw();
+            return;
+        }
+
         this.drawDefaultBackground();
         this.drawCenteredString(this.fontRendererObj, I18n.format("menu.game", new Object[0]), this.width / 2, 40, 16777215);
         super.drawScreen(mouseX, mouseY, partialTicks);

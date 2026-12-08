@@ -29,6 +29,13 @@ public class GuiLockIconButton extends GuiButton
     {
         if (this.visible)
         {
+            if (cn.hanabi.ui.GlassSkin.on())
+            {
+                this.hovered = mouseX >= this.xPosition && mouseY >= this.yPosition && mouseX < this.xPosition + this.width && mouseY < this.yPosition + this.height;
+                cn.hanabi.ui.GlassSkin.iconButton(this, this.xPosition, this.yPosition, this.width, this.height, this.hovered, this.enabled, cn.hanabi.ui.GlassSkin.lockIcon(this.field_175231_o));
+                return;
+            }
+
             mc.getTextureManager().bindTexture(GuiButton.buttonTextures);
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             boolean flag = mouseX >= this.xPosition && mouseY >= this.yPosition && mouseX < this.xPosition + this.width && mouseY < this.yPosition + this.height;

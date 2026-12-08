@@ -87,6 +87,18 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    @Override
    protected void keyTyped(char typedChar, int keyCode) {
       // Escape has no parent screen to return to from the main menu.
+      if (this.glass != null) this.glass.typed(typedChar, keyCode);
+   }
+
+   private cn.hanabi.ui.GlassMainMenu glass;
+
+   /** Runs a main menu action by its button id, for the liquid glass menu. */
+   public void run(int id) {
+      try {
+         this.actionPerformed(new GuiButton(id, 0, 0, ""));
+      } catch (IOException e) {
+         logger.error("Main menu action failed", e);
+      }
    }
 
    @Override
@@ -101,13 +113,14 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
          this.splashText = "OOoooOOOoooo! Spooky!";
       }
 
-      HanabiMainMenu.addButtons(this.mc, this.buttonList, this.width, this.height);
+      this.glass = cn.hanabi.ui.GlassMainMenu.active(this.mc) ? new cn.hanabi.ui.GlassMainMenu(this.mc, this) : null;
+      if (this.glass == null) HanabiMainMenu.addButtons(this.mc, this.buttonList, this.width, this.height);
       synchronized (this.threadLock) {
          this.field_92023_s = this.fontRendererObj.getStringWidth(this.openGLWarning1);
          this.field_92024_r = this.fontRendererObj.getStringWidth(this.openGLWarning2);
          int k = Math.max(this.field_92023_s, this.field_92024_r);
          this.field_92022_t = (this.width - k) / 2;
-         this.field_92021_u = this.buttonList.get(0).yPosition - 24;
+         this.field_92021_u = (this.buttonList.isEmpty() ? this.height / 4 + 48 : this.buttonList.get(0).yPosition) - 24;
          this.field_92020_v = this.field_92022_t + k;
          this.field_92019_w = this.field_92021_u + 24;
       }
@@ -357,6 +370,10 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
    @Override
    public void drawScreen(int mouseX, int mouseY, float partialTicks) {
       CustomPanoramaProperties panorama = CustomPanorama.getCustomPanoramaProperties();
+      if (this.glass != null && cn.hanabi.ui.GlassMainMenu.active(this.mc)) {
+         this.glass.draw();
+         return;
+      }
       if (panorama == null) {
          HanabiMainMenu.drawBackground(this.mc, this.width, this.height);
       } else {
@@ -378,7 +395,7 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
          drawRect(this.field_92022_t - 2, this.field_92021_u - 2, this.field_92020_v + 2, this.field_92019_w - 1, 1428160512);
          this.drawString(this.fontRendererObj, this.openGLWarning1, this.field_92022_t, this.field_92021_u, -1);
          this.drawString(
-            this.fontRendererObj, this.openGLWarning2, (this.width - this.field_92024_r) / 2, this.buttonList.get(0).yPosition - 12, -1
+            this.fontRendererObj, this.openGLWarning2, (this.width - this.field_92024_r) / 2, this.field_92021_u + 12, -1
          );
       }
 
@@ -395,6 +412,10 @@ public class GuiMainMenu extends GuiScreen implements GuiYesNoCallback {
 
    @Override
    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+      if (this.glass != null) {
+         this.glass.mouse(mouseButton);
+         return;
+      }
       super.mouseClicked(mouseX, mouseY, mouseButton);
       synchronized (this.threadLock) {
          if (this.openGLWarning1.length() > 0

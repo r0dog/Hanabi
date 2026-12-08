@@ -578,6 +578,8 @@ hanabi.value.forward_jump=Forward
 hanabi.value.side_jump=Sideways
 hanabi.value.off=Off
 hanabi.setting.movement_fix=Movement fix
+hanabi.setting.sync_before_action=Wait for sent rotation
+hanabi.setting.sync_path_actions=Wait for exact ground state before Telly jump
 hanabi.setting.bridge_sprint=Sprint while bridging
 hanabi.value.vanilla=Vanilla
 hanabi.value.hypixel=Hypixel
@@ -640,12 +642,26 @@ hanabi.modern.no_results=No matches
 hanabi.modern.target=Target panel
 hanabi.modern.radar=Radar
 hanabi.modern.waypoint=Waypoint distance
+hanabi.modern.counter=Item count
+hanabi.cleanup.personal=Keep: personal or AutoUse selection
+hanabi.cleanup.best=Keep: best armor for this slot
+hanabi.cleanup.tagged=Keep: protected item data
+hanabi.cleanup.potion=Keep: potion selection
+hanabi.cleanup.preset=Keep: loadout whitelist
+hanabi.cleanup.unlisted=Keep: no discard rule matched
+hanabi.cleanup.spare=Discard: spare equipment
+hanabi.cleanup.junk=Discard: junk list
+hanabi.cleanup.outside=Discard: outside whitelist
+hanabi.cleanup.held=Keep: held slot
+hanabi.cleanup.excess=Discard: effect filter or supply limit
 hanabi.modern.enabled=Enabled
 hanabi.setting.pickaxe_slot=Pickaxe slot (0 = off)
 hanabi.setting.axe_slot=Axe slot (0 = off)
 hanabi.setting.shovel_slot=Shovel slot (0 = off)
 hanabi.setting.blocks_slot=Blocks slot (0 = off)
 hanabi.setting.food_slot=Food slot (0 = off)
+hanabi.setting.golden_apple_slot=Golden apple slot (reserved, 0 = off)
+hanabi.setting.attack_in_inventory=Attack with inventory open
 hanabi.setting.cleanup_policy=Cleanup mode
 hanabi.value.listed_junk=Drop listed junk
 hanabi.value.outside_keep_list=Drop items outside whitelist
@@ -755,9 +771,11 @@ hanabi.setting.bow_slot=Bow slot (0 = off)
 hanabi.group.stack_limits=Stack limits
 hanabi.group.potion_limits=Potions per effect (0 = discard)
 hanabi.setting.continuous_block=Continuous first-person block pose
-hanabi.value.body_relative=Follow action yaw
 hanabi.value.jump_practice=Jump on held attack
 hanabi.value.crit_window=Critical timing indicator
+hanabi.value.edit_packet=Edit Packet
+hanabi.value.packet=Packet
+hanabi.value.aac=AAC
 hanabi.crit.ready=Critical ready
 hanabi.crit.wait=Wait for descent
 hanabi.setting.pot_limit_speed=Speed
@@ -786,3 +804,13 @@ hanabi.setting.pot_limit_saturation=Saturation
 hanabi.module.correctionguard=Setback Guard
 hanabi.notice.correction=Position corrected
 hanabi.value.inventory_rules=InventoryManager rules
+hanabi.setting.flag_record=Record flag snapshots
+hanabi.setting.window_material=Window Material
+hanabi.setting.show_fps=FPS
+hanabi.setting.show_coordinates=Coordinates
+hanabi.setting.show_speed=Speed
+hanabi.group.glass_hud=Brand & Status
+hanabi.value.glass=Glass
+hanabi.value.liquid=Liquid
+hanabi.value.frosted=Frosted
+hanabi.value.solid=Solid

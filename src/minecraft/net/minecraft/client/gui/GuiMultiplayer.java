@@ -38,6 +38,8 @@ public class GuiMultiplayer extends GuiScreen implements GuiYesNoCallback
     private LanServerDetector.ThreadLanServerFind lanServerDetector;
     private boolean initialized;
 
+    public GuiScreen parent() { return this.parentScreen; }
+
     public GuiMultiplayer(GuiScreen parentScreen)
     {
         this.parentScreen = parentScreen;

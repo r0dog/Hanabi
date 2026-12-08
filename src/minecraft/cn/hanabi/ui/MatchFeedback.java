@@ -101,6 +101,10 @@ public final class MatchFeedback {
     }
 
     private static void row(Minecraft mc, int y, String text) {
+        if (GlassHud.active(mc)) {
+            GlassHud.notice(text);
+            return;
+        }
         Gui.drawRect(5, y-2, 11+mc.fontRendererObj.getStringWidth(text), y+10, 0xca19232c);
         mc.fontRendererObj.drawStringWithShadow(text, 8, y, 0xffe1edfa);
     }

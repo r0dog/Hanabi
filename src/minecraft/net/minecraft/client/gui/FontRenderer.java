@@ -312,6 +312,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
    public int drawString(String text, float x, float y, int color, boolean dropShadow) {
       cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
       if (view != null) text = view.protect(net.minecraft.client.Minecraft.getMinecraft(), text);
+      if (cn.hanabi.ui.GlassSkin.text(this, text)) return cn.hanabi.ui.GlassSkin.draw(text, x, y, color);
       this.enableAlpha();
       TextShadows shadows = dropShadow ? TextShadows.current() : null;
       boolean manageBlend = this.blend || (shadows != null && shadows.passes() > 0);
@@ -565,6 +566,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
    public int getStringWidth(String text) {
       cn.hanabi.features.DisplayFeatures view = cn.hanabi.features.DisplayFeatures.current();
       if (view != null) text = view.protect(net.minecraft.client.Minecraft.getMinecraft(), text);
+      if (cn.hanabi.ui.GlassSkin.text(this, text)) return cn.hanabi.ui.GlassSkin.width(text);
       if (text == null) {
          return 0;
       } else {
@@ -596,6 +598,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    public int getCharWidth(char character) {
+      if (character != 167 && cn.hanabi.ui.GlassSkin.text(this, String.valueOf(character))) return cn.hanabi.ui.GlassSkin.width(String.valueOf(character));
       return Math.round(this.getCharWidthFloat(character));
    }
 
@@ -630,6 +633,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    public String trimStringToWidth(String text, int width, boolean reverse) {
+      if (cn.hanabi.ui.GlassSkin.text(this, text)) return cn.hanabi.ui.GlassSkin.trim(text, width, reverse);
       StringBuilder stringbuilder = new StringBuilder();
       float i = 0.0F;
       int j = reverse ? text.length() - 1 : 0;
@@ -696,6 +700,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
 
    private void renderSplitString(String str, int x, int y, int wrapWidth, boolean addShadow) {
       for (String s : this.listFormattedStringToWidth(str, wrapWidth)) {
+         if (cn.hanabi.ui.GlassSkin.text(this, s)) cn.hanabi.ui.GlassSkin.draw(s, x, y, this.textColor); else
          this.renderStringAligned(s, x, y, wrapWidth, this.textColor, addShadow);
          y += this.FONT_HEIGHT;
       }
@@ -722,6 +727,7 @@ public class FontRenderer implements IResourceManagerReloadListener {
    }
 
    String wrapFormattedStringToWidth(String str, int wrapWidth) {
+      if (cn.hanabi.ui.GlassSkin.text(this, str)) return cn.hanabi.ui.GlassSkin.wrap(str, wrapWidth);
       if (str.length() <= 1) {
          return str;
       } else {

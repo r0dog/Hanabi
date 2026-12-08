@@ -18,6 +18,12 @@ public final class TargetHud {
     public void clear() { previous=null; clock=lastSeen=0; }
 
     public void draw(Minecraft mc, ScaledResolution screen, EntityLivingBase target, String style) {
+        if (GlassHud.active(mc)) {
+            // the glass HUD draws every style itself
+            clear();
+            GlassHud.targetFrame(mc, target, style);
+            return;
+        }
         long now=System.nanoTime();
         if (target != null) lastSeen=now;
         else if (previous != null && previous.worldObj == mc.theWorld && now-lastSeen < 260_000_000L) target=previous;
@@ -77,7 +83,7 @@ public final class TargetHud {
         if (absorption>0) HanabiUi.rounded(x+5,y+21,bar*Math.min(1,absorption/max),1,0,0xffe5c475);
         font.label(mc,detail,x+5,y+28,8,0xffdae0e4,false);
         for (int i=0;i<4;i++) HanabiUi.rounded(x+5+i*14,y+34,12,12,2,0x44a7b1bc);
-        drawArmor(mc,target,x+5,y+34);
+        armor(mc,target,x+5,y+34,.75f,14);
         } finally { GlStateManager.popMatrix(); }
     }
 
@@ -100,7 +106,7 @@ public final class TargetHud {
             font.fittedLabel(mc,hp+" HP",left,y+25,9,inner,a);
             font.fittedLabel(mc,detail,left,y+38,8,inner,0xffbdcbd8);
         } else if (armory) {
-            drawArmor(mc,target,left,y+18);
+            armor(mc,target,left,y+18,.75f,14);
             font.fittedLabel(mc,hp+" HP",left+58,y+24,9,inner-58,a);
             for (int i=0;i<10;i++) {
                 float cell=(inner+1)/10f;
@@ -122,7 +128,7 @@ public final class TargetHud {
         if (shield>0) UiShape.box(left,y+45,inner*shield,1.5f,.75f,0xfff4d482,0,0);
     }
 
-    private static void arc(float cx,float cy,float radius,float fraction,int argb,float thickness) {
+    static void arc(float cx,float cy,float radius,float fraction,int argb,float thickness) {
         if (fraction<=0) return;
         GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_LINE_BIT | GL11.GL_COLOR_BUFFER_BIT);
         GL11.glDisable(GL11.GL_TEXTURE_2D); GL11.glEnable(GL11.GL_BLEND); GL11.glEnable(GL11.GL_LINE_SMOOTH);
@@ -137,18 +143,24 @@ public final class TargetHud {
         GL11.glEnd(); GL11.glPopAttrib();
     }
 
-    private void drawArmor(Minecraft mc, EntityLivingBase entity, int x, int y) {
+    /** The four armour pieces, helmet first, each drawn at scale times its 16 units and step apart. */
+    static void armor(Minecraft mc, EntityLivingBase entity, float x, float y, float scale, float step) {
         boolean depth=GL11.glIsEnabled(GL11.GL_DEPTH_TEST), blend=GL11.glIsEnabled(GL11.GL_BLEND);
         boolean rescale=GL11.glIsEnabled(org.lwjgl.opengl.GL12.GL_RESCALE_NORMAL);
         GlStateManager.pushMatrix();
         try {
             GlStateManager.translate(x,y,0);
-            GlStateManager.scale(.75f,.75f,1);
+            GlStateManager.scale(scale,scale,1);
             GlStateManager.enableDepth();
             RenderHelper.enableGUIStandardItemLighting();
             for (int i=0;i<4;i++) {
                 ItemStack item=entity.getEquipmentInSlot(4-i);
-                if (item!=null) mc.getRenderItem().renderItemAndEffectIntoGUI(item,Math.round(i*14/.75f),0);
+                if (item!=null) {
+                    GlStateManager.pushMatrix();
+                    GlStateManager.translate(i*step/scale,0,0);
+                    mc.getRenderItem().renderItemAndEffectIntoGUI(item,0,0);
+                    GlStateManager.popMatrix();
+                }
             }
         } finally {
             RenderHelper.disableStandardItemLighting();

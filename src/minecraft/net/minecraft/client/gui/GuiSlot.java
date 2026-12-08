@@ -148,6 +148,11 @@ public abstract class GuiSlot {
          this.mouseX = mouseXIn;
          this.mouseY = mouseYIn;
          this.drawBackground();
+         if (cn.hanabi.ui.GlassSkin.on()) {
+            this.drawGlass(mouseXIn, mouseYIn);
+            return;
+         }
+
          int i = this.getScrollBarX();
          int j = i + 6;
          this.bindAmountScrolled();
@@ -243,6 +248,43 @@ public abstract class GuiSlot {
          GlStateManager.enableAlpha();
          GlStateManager.disableBlend();
       }
+   }
+
+   /** Where the rows' content starts, for lists that draw to the left of the list width. */
+   protected int getContentLeft() {
+      return this.left + this.width / 2 - this.getListWidth() / 2;
+   }
+
+   /** The list on one frosted card: rows are clipped to it, and nothing is painted over the screen around it. */
+   private void drawGlass(int mouseXIn, int mouseYIn) {
+      this.bindAmountScrolled();
+      GlStateManager.disableLighting();
+      GlStateManager.disableFog();
+      int bar = this.getScrollBarX();
+      int listLeft = this.left + this.width / 2 - this.getListWidth() / 2;
+      int cardLeft = Math.max(this.left + 2, Math.min(listLeft, this.getContentLeft()) - 3);
+      int cardRight = Math.min(this.right - 2, Math.max(listLeft + this.getListWidth(), bar + 6) + 3);
+      cn.hanabi.ui.GlassSkin.beginCard(cardLeft, this.top, cardRight - cardLeft, this.bottom - this.top, this.left, this.right);
+      int k = listLeft + 2;
+      int l = this.top + 4 - (int)this.amountScrolled;
+      if (this.hasListHeader) {
+         this.drawListHeader(k, l, Tessellator.getInstance());
+      }
+
+      this.drawSelectionBox(k, l, mouseXIn, mouseYIn);
+      cn.hanabi.ui.GlassSkin.endCard();
+      int j1 = this.func_148135_f();
+      if (j1 > 0) {
+         int k1 = (this.bottom - this.top) * (this.bottom - this.top) / this.getContentHeight();
+         k1 = MathHelper.clamp_int(k1, 32, this.bottom - this.top - 8);
+         int l1 = Math.max(this.top, (int)this.amountScrolled * (this.bottom - this.top - k1) / j1 + this.top);
+         cn.hanabi.ui.GlassSkin.thumb(bar, l1, k1);
+      }
+
+      this.func_148142_b(mouseXIn, mouseYIn);
+      GlStateManager.enableTexture2D();
+      GlStateManager.enableAlpha();
+      GlStateManager.disableBlend();
    }
 
    public void handleMouseInput() {
@@ -353,6 +395,9 @@ public abstract class GuiSlot {
          if (this.showSelectionBox && this.isSelected(j)) {
             int i1 = this.left + (this.width / 2 - this.getListWidth() / 2);
             int j1 = this.left + this.width / 2 + this.getListWidth() / 2;
+            if (cn.hanabi.ui.GlassSkin.on()) {
+               cn.hanabi.ui.GlassSkin.selected(i1, k - 2, j1 - i1, l + 4);
+            } else {
             GlStateManager.color(1.0F, 1.0F, 1.0F, 1.0F);
             GlStateManager.disableTexture2D();
             vertexbuffer.begin(7, DefaultVertexFormats.POSITION_TEX_COLOR);
@@ -366,6 +411,7 @@ public abstract class GuiSlot {
             vertexbuffer.pos((double)(i1 + 1), (double)(k - 1), 0.0).tex(0.0, 0.0).color(0, 0, 0, 255).endVertex();
             tessellator.draw();
             GlStateManager.enableTexture2D();
+            }
          }
 
          if (!(this instanceof GuiResourcePackList) || k >= this.top - this.slotHeight && k <= this.bottom) {

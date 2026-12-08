@@ -38,6 +38,15 @@ public class Lang {
          IResourcePack rp = resourcePacks[i];
          loadResources(rp, files, localeProperties);
       }
+
+      // The same English strings for the interface that stays English in every language.
+      String[] english = new String[]{PREFIX + EN_US + SUFFIX};
+      Map englishProperties = I18n.getEnglishProperties();
+      loadResources(Config.getDefaultResourcePack(), english, englishProperties);
+
+      for (int i = 0; i < resourcePacks.length; i++) {
+         loadResources(resourcePacks[i], english, englishProperties);
+      }
    }
 
    private static void loadResources(IResourcePack rp, String[] files, Map localeProperties) {

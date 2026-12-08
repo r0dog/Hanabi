@@ -48,7 +48,7 @@ final class ModulePicker implements SettingsPage {
         this.width = width;
         ControlStyle skin = ControlStyle.of(mc);
         search.draw(space, this.x, this.y, width, 22, I18n.format("hanabi.search"), mx, my);
-        pixels = mc.getHanabi().clickGui().modern() ? smooth.offset(matches.size()*ROW,shown()*ROW) : offset*ROW;
+        pixels = mc.getHanabi().clickGui().modern() || mc.getHanabi().clickGui().glass() ? smooth.offset(matches.size()*ROW,shown()*ROW) : offset*ROW;
         space.clip(this.x,this.y+27,width,shown()*ROW);
         try {
             for (int i = Math.max(0,pixels/ROW); i<matches.size(); i++) {

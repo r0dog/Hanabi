@@ -234,6 +234,12 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
 
             this.zLevel = 300.0F;
             this.itemRender.zLevel = 300.0F;
+            if (cn.hanabi.ui.GlassSkin.on())
+            {
+                cn.hanabi.ui.GlassSkin.tooltip(l1 - 4, i2 - 4, i + 8, k + 8);
+            }
+            else
+            {
             int l = -267386864;
             this.drawGradientRect(l1 - 3, i2 - 4, l1 + i + 3, i2 - 3, l, l);
             this.drawGradientRect(l1 - 3, i2 + k + 3, l1 + i + 3, i2 + k + 4, l, l);
@@ -246,6 +252,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
             this.drawGradientRect(l1 + i + 2, i2 - 3 + 1, l1 + i + 3, i2 + k + 3 - 1, i1, j1);
             this.drawGradientRect(l1 - 3, i2 - 3, l1 + i + 3, i2 - 3 + 1, i1, i1);
             this.drawGradientRect(l1 - 3, i2 + k + 2, l1 + i + 3, i2 + k + 3, j1, j1);
+            }
 
             for (int k1 = 0; k1 < textLines.size(); ++k1)
             {
@@ -560,7 +567,16 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
         this.width = width;
         this.height = height;
         this.buttonList.clear();
-        this.initGui();
+        GuiScreen before = cn.hanabi.ui.GlassSkin.enter(this);
+
+        try
+        {
+            this.initGui();
+        }
+        finally
+        {
+            cn.hanabi.ui.GlassSkin.exit(before);
+        }
     }
 
     /**
@@ -588,20 +604,29 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
      */
     public void handleInput() throws IOException
     {
-        if (Mouse.isCreated())
+        GuiScreen before = cn.hanabi.ui.GlassSkin.enter(this);
+
+        try
         {
-            while (Mouse.next())
+            if (Mouse.isCreated())
             {
-                this.handleMouseInput();
+                while (Mouse.next())
+                {
+                    this.handleMouseInput();
+                }
+            }
+
+            if (Keyboard.isCreated())
+            {
+                while (Keyboard.next())
+                {
+                    this.handleKeyboardInput();
+                }
             }
         }
-
-        if (Keyboard.isCreated())
+        finally
         {
-            while (Keyboard.next())
-            {
-                this.handleKeyboardInput();
-            }
+            cn.hanabi.ui.GlassSkin.exit(before);
         }
     }
 
@@ -689,6 +714,11 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
 
     public void drawWorldBackground(int tint)
     {
+        if (cn.hanabi.ui.GlassSkin.backdrop(this))
+        {
+            return;
+        }
+
         if (this.mc.theWorld != null)
         {
             this.drawGradientRect(0, 0, this.width, this.height, -1072689136, -804253680);
@@ -704,6 +734,11 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback
      */
     public void drawBackground(int tint)
     {
+        if (cn.hanabi.ui.GlassSkin.backdrop(this))
+        {
+            return;
+        }
+
         GlStateManager.disableLighting();
         GlStateManager.disableFog();
         Tessellator tessellator = Tessellator.getInstance();

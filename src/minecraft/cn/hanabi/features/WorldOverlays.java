@@ -377,7 +377,10 @@ public final class WorldOverlays extends FeatureGroup {
             for (BlockPos mark : saved)
                 if (p == null || mark.distanceSq(here) < p.distanceSq(here))
                     p = mark;
-            if (p != null || preview) {
+            if (p != null && !preview && cn.hanabi.ui.GlassHud.active(mc)) {
+                cn.hanabi.ui.GlassHud.waypoint(p.getX() + " " + p.getY() + " " + p.getZ(),
+                        Math.round(Math.sqrt(p.distanceSq(here))) + " m", waypoint.argb());
+            } else if (p != null || preview) {
                 String label = p == null ? net.minecraft.client.resources.I18n.format("hanabi.modern.waypoint")
                         : "◆ " + p.getX() + " " + p.getY() + " " + p.getZ() + "   "
                                 + Math.round(Math.sqrt(p.distanceSq(here))) + " m";
@@ -389,6 +392,25 @@ public final class WorldOverlays extends FeatureGroup {
         }
         if (!preview && !radar.isEnabled()) return;
         int r = radarSize.get().intValue();
+        if (!preview && cn.hanabi.ui.GlassHud.active(mc)) {
+            double turn = radar.using("heading_up")
+                ? Math.toRadians(180 - DisplayFeatures.cameraYaw(mc.thePlayer, mc.thePlayer.rotationYaw))
+                : 0;
+            float[] dots = new float[mc.theWorld.loadedEntityList.size() * 3];
+            int count = 0;
+            for (Entity entity : mc.theWorld.loadedEntityList) {
+                if (entity == mc.thePlayer || !(entity instanceof EntityLivingBase)) continue;
+                double dx = (entity.posX - mc.thePlayer.posX) / radar.value(), dz = (entity.posZ - mc.thePlayer.posZ) / radar.value();
+                double rx = dx * Math.cos(turn) - dz * Math.sin(turn), rz = dx * Math.sin(turn) + dz * Math.cos(turn);
+                if (Math.abs(rx) >= 1 || Math.abs(rz) >= 1) continue;
+                dots[count * 3] = (float) rx;
+                dots[count * 3 + 1] = (float) rz;
+                dots[count * 3 + 2] = entity instanceof EntityPlayer ? 1 : 0;
+                count++;
+            }
+            cn.hanabi.ui.GlassHud.radar(r, dots, count);
+            return;
+        }
         Rectangle bounds=ModernClickGui.anchor(mc,ModernClickGui.Part.RADAR,10,54,2*r+1,2*r+1);
         int x=bounds.x+r,y=bounds.y+r;
         double angle = radar.using("heading_up")

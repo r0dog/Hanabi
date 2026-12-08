@@ -88,7 +88,8 @@ public final class HitMarkers {
                 }
             }
             int top = y - 17 - row++ * 10 - Math.round(age * 8);
-            mc.fontRendererObj.drawStringWithShadow(marker.text, x - mc.fontRendererObj.getStringWidth(marker.text) / 2f, top, color);
+            if (cn.hanabi.ui.GlassHud.active(mc)) cn.hanabi.ui.GlassHud.label(mc, marker.text, x, top + 4, 13, color);
+            else mc.fontRendererObj.drawStringWithShadow(marker.text, x - mc.fontRendererObj.getStringWidth(marker.text) / 2f, top, color);
         }
     }
 }

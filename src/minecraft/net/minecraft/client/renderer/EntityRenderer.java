@@ -1059,6 +1059,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             }
 
             this.renderEndNanoTime = System.nanoTime();
+            cn.hanabi.ui.WorldPreview.frame(this.mc);
+            cn.hanabi.ui.GlassHud.newFrame();
             this.mc.mcProfiler.endStartSection("gui");
             if (!this.mc.gameSettings.hideGUI || this.mc.currentScreen != null) {
                GlStateManager.alphaFunc(516, 0.1F);
@@ -1089,7 +1091,12 @@ public class EntityRenderer implements IResourceManagerReloadListener {
             GlStateManager.clear(256);
 
             try {
-               this.mc.currentScreen.drawScreen(k1, l1, partialTicks);
+               net.minecraft.client.gui.GuiScreen before = cn.hanabi.ui.GlassSkin.enterFrame(this.mc.currentScreen);
+               try {
+                  this.mc.currentScreen.drawScreen(k1, l1, partialTicks);
+               } finally {
+                  cn.hanabi.ui.GlassSkin.exit(before);
+               }
 
             } catch (Throwable var16) {
                CrashReport crashreport = CrashReport.makeCrashReport(var16, "Rendering screen");
