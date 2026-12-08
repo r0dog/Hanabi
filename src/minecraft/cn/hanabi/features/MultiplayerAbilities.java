@@ -107,8 +107,11 @@ public final class MultiplayerAbilities extends FeatureGroup {
         }
         Vec3 eyes = player.getPositionEyes(1);
         double reach = mc.playerController.getBlockReachDistance();
+        // Lock the landing surface while it is still above interaction range. Looking down only once the
+        // target is clickable leaves no time for the synchronized rotation to reach the server before impact.
+        double scan = Math.max(reach, Math.min(32, player.fallDistance + 4));
         MovingObjectPosition ground =
-            mc.theWorld.rayTraceBlocks(eyes, eyes.addVector(0, -reach, 0), false, false, false);
+            mc.theWorld.rayTraceBlocks(eyes, eyes.addVector(0, -scan, 0), false, false, false);
         if (ground == null || ground.sideHit != EnumFacing.UP
             || !mc.theWorld.isAirBlock(ground.getBlockPos().up())) {
             if (turnedDown)

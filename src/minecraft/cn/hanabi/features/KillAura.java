@@ -21,6 +21,7 @@ final class KillAura {
     private final Setting.Option players, creatures, swordOnly, waitForDamage, skipTeam, autoBlock, continuousBlock, throughWalls;
     private ItemStack blockingSword;
     private EntityPlayerSP blocker;
+    private int resumeBlockAt;
     private final Setting.Option inInventory;
 
     boolean allowsScreen(Minecraft mc) {
@@ -63,7 +64,9 @@ final class KillAura {
         nextSwitch = 0;
         blocker = null;
         blockingSword = null;
+        resumeBlockAt = 0;
     }
+
     boolean renderBlock(Minecraft mc, ItemStack rendered) {
         return module.isEnabled() && autoBlock.get() && continuousBlock.get() && locked != null && locked.isEntityAlive()
             && allowsScreen(mc) && mc.thePlayer != null && mc.thePlayer.isEntityAlive() && locked.worldObj == mc.theWorld
@@ -167,7 +170,17 @@ final class KillAura {
         if (rotationSettings.isEnabled()) turnLimit = Math.min(turnLimit, rotationSettings.value());
         rotation.face(p, best.point, turnLimit, ActionRotation.Task.KILLAURA);
         EntityLivingBase target = locked;
-        rotation.afterMovement(ActionRotation.Task.KILLAURA, () -> {
+        if (resumeBlockAt > 0 && p.ticksExisted >= resumeBlockAt) {
+            rotation.beforeMovement(ActionRotation.Task.KILLAURA, () -> raiseSword(mc));
+            resumeBlockAt = 0;
+        }
+        boolean duringGuard = autoBlock.get() && p.ticksExisted < nextAttack;
+        if (duringGuard) {
+            ItemStack held = p.getHeldItem();
+            if (held != null && held.getItem() instanceof ItemSword && !p.isUsingItem())
+                rotation.beforeMovement(ActionRotation.Task.KILLAURA, () -> raiseSword(mc));
+        }
+        rotation.afterMovement(ActionRotation.Task.KILLAURA, best.point, turnLimit, () -> {
             if (!module.isEnabled() || !allowsScreen(mc) || !target.isEntityAlive() || (p.isUsingItem() && !holdingBlock(mc)))
                 return;
             boolean attacked = p.ticksExisted >= nextAttack
@@ -180,10 +193,12 @@ final class KillAura {
                 p.swingItem();
                 mc.getHanabi().knives().awaitAutoHit(mc, target);
                 mc.playerController.attackEntity(p, target);
+                resumeBlockAt = p.ticksExisted + 1;
                 double interval = cadence.get().equals("per_second") ? 20d / rate.get() : module.value();
                 nextAttack = (nextAttack <= p.ticksExisted - 1 ? p.ticksExisted : nextAttack) + interval;
             } else {
-                raiseSword(mc);
+                if (duringGuard)
+                    raiseSword(mc);
             }
         });
         return locked;

@@ -271,5 +271,6 @@ public final class Hanabi {
     }
     public void shutdown() {
         config.save();
+        features.shutdown();
     }
 }

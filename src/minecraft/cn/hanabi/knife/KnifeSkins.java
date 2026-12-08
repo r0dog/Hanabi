@@ -161,10 +161,14 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
     }
 
     private void start(String name, boolean blend) {
+        playClip(name, blend);
+        autoClip = false;
+    }
+
+    private void playClip(String name, boolean blend) {
         stopSounds();
         active.captureTransition();
         transition = blend;
-        autoClip = false;
         action = active.clips.get(name);
         started = owner.ticksExisted;
         soundCursor = -1;
@@ -197,9 +201,18 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
     }
 
     private void startLight(boolean automatic) {
-        start(nextAttack == 0 || !active.clips.containsKey("melee_2") ? "melee_1" : "melee_2", !automatic);
+        int now = owner.ticksExisted;
+        boolean uninterrupted = autoClip && action != null
+            && now - started < action.duration * 20;
+        if (automatic && uninterrupted)
+            return;
+        if (automatic) {
+            playClip(nextAttack == 0 || !active.clips.containsKey("melee_2") ? "melee_1" : "melee_2", false);
+            autoClip = true;
+        } else {
+            start(nextAttack == 0 || !active.clips.containsKey("melee_2") ? "melee_1" : "melee_2", true);
+        }
         nextAttack ^= 1;
-        autoClip = automatic;
     }
 
     private void recordTarget(Entity target) {
@@ -271,7 +284,9 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
             else if (inspect && canInspect()) start("inspect", true);
         }
         boolean autoGuard = mc.getHanabi().features().actions.holdingBlock(mc);
-        if (owner.isUsingItem() && action != null && !(autoClip && autoGuard)) {
+        boolean automaticGuard = autoGuard || mc.getHanabi().features().actions.renderBlock(
+            mc, owner == null ? null : owner.getHeldItem());
+        if (owner.isUsingItem() && action != null && !autoGuard) {
             action = null;
             autoClip = false;
             stopSounds();
@@ -286,7 +301,7 @@ public final class KnifeSkins implements IResourceManagerReloadListener {
                     started = owner.ticksExisted;
                 }
                 action = null;
-                autoClip = false;
+                if (!automaticGuard) autoClip = false;
             }
         }
         tickIdleInspect(mc, GameWindow.isActive());

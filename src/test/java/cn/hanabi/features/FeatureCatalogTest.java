@@ -9,10 +9,15 @@ import cn.hanabi.module.Setting;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.Properties;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.EnumFacing;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -120,6 +125,73 @@ public class FeatureCatalogTest {
     }
 
     @Test
+    public void flagRecordingIsOptInAndCreatesNoDirectoryWhileIdle() {
+        Path path = temp.getRoot().toPath();
+        Hanabi client = new Hanabi(path);
+        assertFalse(((Setting.Option) control(client.features().building.scaffold, "flag_record")).get());
+        assertFalse(client.features().rules.flagRecord.get());
+        assertFalse(Files.exists(path.resolve("Hanabi").resolve("flag-records")));
+        client.shutdown();
+    }
+
+    @Test
+    public void scaffoldPlacementWaitsForServerConfirmationBeforeARevert() throws Exception {
+        FlagRecorder recorder = new FlagRecorder(temp.getRoot().toPath());
+        try {
+            BlockPos target = new BlockPos(4, 64, 9);
+            FlagRecorder.Placement placement = new FlagRecorder.Placement(
+                target, target.down(), EnumFacing.UP, Blocks.air.getDefaultState(),
+                new ItemStack(Blocks.stone), 20, 100L, 4.5, 64, 8.5, 0, 0);
+            assertFalse(placement.confirmed);
+            assertTrue(placement.matches(Blocks.stone.getDefaultState()));
+
+            java.lang.reflect.Field field = FlagRecorder.class.getDeclaredField("placements");
+            field.setAccessible(true);
+            Deque<FlagRecorder.Placement> placements = (Deque<FlagRecorder.Placement>) field.get(recorder);
+            placements.add(placement);
+
+            assertNull(recorder.placementChange(target, Blocks.air.getDefaultState(), true, 1L));
+            assertTrue(placements.isEmpty());
+
+            placement = new FlagRecorder.Placement(
+                target, target.down(), EnumFacing.UP, Blocks.air.getDefaultState(),
+                new ItemStack(Blocks.stone), 21, 101L, 4.5, 64, 8.5, 0, 0);
+            placements.add(placement);
+            assertNull(recorder.placementChange(target, Blocks.stone.getDefaultState(), false, 2L));
+            assertFalse(placement.confirmed);
+            assertNull(recorder.placementChange(target, Blocks.stone.getDefaultState(), true, 2L));
+            assertTrue(placement.confirmed);
+            FlagRecorder.PlacementEvent event =
+                recorder.placementChange(target, Blocks.air.getDefaultState(), true, 3L);
+            assertNotNull(event);
+            assertSame(placement, event.placement);
+            assertSame(Blocks.air.getDefaultState(), event.actual);
+            assertTrue(placements.isEmpty());
+
+            FlagRecorder.Placement expiring = new FlagRecorder.Placement(
+                target, target.down(), EnumFacing.UP, Blocks.air.getDefaultState(),
+                new ItemStack(Blocks.stone), 22, 102L, 4.5, 64, 8.5, 0, 0);
+            placements.add(expiring);
+            java.lang.reflect.Method prune = FlagRecorder.class.getDeclaredMethod("pruneSlowState", long.class);
+            prune.setAccessible(true);
+            prune.invoke(recorder, expiring.at + 19_999L);
+            assertEquals(1, placements.size());
+            prune.invoke(recorder, expiring.at + 20_000L);
+            assertTrue(placements.isEmpty());
+
+            FlagRecorder.Placement confirmed = new FlagRecorder.Placement(
+                target, target.down(), EnumFacing.UP, Blocks.air.getDefaultState(),
+                new ItemStack(Blocks.stone), 23, 103L, 4.5, 64, 8.5, 0, 0);
+            confirmed.confirmed = true;
+            placements.add(confirmed);
+            prune.invoke(recorder, confirmed.at + 60_000L);
+            assertEquals(1, placements.size());
+        } finally {
+            recorder.shutdown();
+        }
+    }
+
+    @Test
     public void packetCombatAndStepModesExposeTheirOffsets() {
         assertArrayEquals(new double[] {0.0625, 0.0, 1.0E-4, 0.0},
             LocalRules.criticalPacketOffsets(), 0);
@@ -152,19 +224,25 @@ public class FeatureCatalogTest {
         state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
             1, 64, 2, false), 9);
         assertTrue(state.rotationReady(10, 90, 20));
-        assertFalse(state.jumpReady(10, 90, 20, true));
-        assertTrue(state.jumpReady(10, 90, 20, false));
+        assertFalse(state.jumpReady(10, 90, 20, true, false));
+        assertTrue(state.jumpReady(10, 90, 20, false, false));
+        assertFalse(state.jumpReady(10, 90, 20, true, true));
+        assertFalse(state.jumpReady(10, 90, 20, false, true));
+        state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
+            1, 64, 2, false), 10);
+        assertTrue(state.jumpReady(10, 90, 20, false, true));
 
         state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
             1, 64, 2, true), 11);
-        assertTrue(state.jumpReady(12, 90, 20, true));
-        assertFalse(state.jumpReady(13, 90, 20, true));
+        assertTrue(state.jumpReady(12, 90, 20, true, false));
+        assertTrue(state.jumpReady(11, 90, 20, true, true));
+        assertFalse(state.jumpReady(13, 90, 20, true, false));
         assertEquals(7, state.rotationTick());
 
         state.observe(new net.minecraft.network.play.client.C03PacketPlayer.C06PacketPlayerPosLook(
             1, 64, 2, 90, 20, true), 12);
-        assertTrue(state.jumpReady(13, 90, 20, true));
-        assertFalse(state.jumpReady(13, 90, 20, false));
+        assertTrue(state.jumpReady(13, 90, 20, true, false));
+        assertFalse(state.jumpReady(13, 90, 20, false, false));
 
         state.reset();
         assertFalse(state.rotationReady(13, 90, 20));

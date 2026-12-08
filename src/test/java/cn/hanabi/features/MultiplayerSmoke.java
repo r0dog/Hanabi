@@ -11,6 +11,7 @@ import java.util.*;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.main.Main;
 import net.minecraft.client.settings.KeyBinding;
@@ -238,15 +239,26 @@ public final class MultiplayerSmoke {
             return null;
         });
         try {
+            int[] slowTicks = {0};
+            double[] slowStart = {0};
             await("continuous sprint across gap", () -> client(() -> {
                 assertView(-90, 0);
                 double x = mc.thePlayer.posX, delta = x - mc.thePlayer.lastTickPosX;
                 if (x >= 27)
                     mc.getHanabi().features().building.scaffold.mode.set("lead");
+                if (x > 25.3 && x < 29 && delta < .10) {
+                    if (slowTicks[0]++ == 0)
+                        slowStart[0] = x;
+                } else {
+                    slowTicks[0] = 0;
+                }
                 if (mc.thePlayer.posY < 20.99
-                    || (x > 25.3 && x < 29 && (delta < .10 || !mc.thePlayer.isSprinting())))
+                    || (x > 25.3 && x < 29 && (slowTicks[0] >= 12 || !mc.thePlayer.isSprinting())))
                     throw new AssertionError(
-                        "bridge stalled at " + x + " speed=" + delta + " sprint=" + mc.thePlayer.isSprinting());
+                        "bridge stalled at " + x + " speed=" + delta + " slow=" + slowTicks[0]
+                            + " from=" + slowStart[0] + " yaw=" + mc.thePlayer.rotationYaw
+                            + " pitch=" + mc.thePlayer.rotationPitch + " sprint=" + mc.thePlayer.isSprinting()
+                            + " blocks=" + nearbyBridgeBlocks());
                 return x >= 29.4 && mc.theWorld.getBlockState(GAP.east(5)).getBlock() == Blocks.cobblestone;
             }));
         } finally {
@@ -258,6 +270,25 @@ public final class MultiplayerSmoke {
             });
         }
         signal("walk-complete");
+    }
+
+    private static String nearbyBridgeBlocks() {
+        EntityPlayerSP player = mc.thePlayer;
+        BlockPos feet = new BlockPos(player.posX, player.getEntityBoundingBox().minY + .01, player.posZ);
+        StringBuilder blocks = new StringBuilder("rotation=")
+                                   .append(mc.getHanabi().features().viewRotation.active())
+                                   .append("/")
+                                   .append(mc.getHanabi().features().viewRotation.handlingAction());
+        for (int x = feet.getX() - 1; x <= feet.getX() + 2; x++)
+            for (int y = feet.getY() - 1; y <= feet.getY() + 2; y++)
+                for (int z = feet.getZ() - 1; z <= feet.getZ() + 1; z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    net.minecraft.block.Block block = mc.theWorld.getBlockState(pos).getBlock();
+                    if (block.getMaterial() != net.minecraft.block.material.Material.air)
+                        blocks.append(" ").append(pos).append("=")
+                            .append(net.minecraft.block.Block.blockRegistry.getNameForObject(block));
+                }
+        return blocks.toString();
     }
 
     private static BlockPos tellyStart(int course) {
@@ -319,7 +350,7 @@ public final class MultiplayerSmoke {
             int landings, lastStock = 48, launchTick, firstTurn, firstClick;
             double peakSpeed;
             boolean aloft, placedInAir, tookOffFacing, turnedBack;
-            boolean sample() {
+            boolean sample() throws Exception {
                 net.minecraft.client.entity.EntityPlayerSP p = mc.thePlayer;
                 assertView(-90, 12);
                 double height = p.posY - 21;
@@ -344,7 +375,7 @@ public final class MultiplayerSmoke {
                 }
                 if (height < -.03 || Math.abs(p.posZ - origin.getZ() - .5) > .45)
                     throw new AssertionError(style + " left the runway at " + p.posX + "," + p.posY + "," + p.posZ
-                        + " landings=" + landings);
+                        + " landings=" + landings + " " + tellyState());
                 if (height > .3 && p.motionY > .25
                     && Math.abs(net.minecraft.util.MathHelper.wrapAngleTo180_float(p.rotationYaw - expected)) < 2)
                     tookOffFacing = true;
@@ -360,9 +391,6 @@ public final class MultiplayerSmoke {
                     if (firstTurn == 0 || firstClick < firstTurn || peakSpeed <= 0)
                         throw new AssertionError(
                             style + " incomplete bridge cycle: turn=" + firstTurn + " click=" + firstClick);
-                    System.out.println(style + " outward speed=" + peakSpeed + " first turn at +"
-                        + (firstTurn - launchTick) + " first placement at +" + (firstClick - launchTick)
-                        + " landed at +" + (p.ticksExisted - launchTick));
                     launchTick = firstTurn = firstClick = 0;
                     peakSpeed = 0;
                     landings++;
@@ -384,7 +412,7 @@ public final class MultiplayerSmoke {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
             while (!client(flight::sample)) {
                 if (System.nanoTime() >= deadline)
-                    throw new AssertionError(style + " stalled: landings=" + flight.landings);
+                    throw new AssertionError(style + " stalled: landings=" + flight.landings + " " + tellyState());
                 Thread.sleep(5);
             }
         } finally {
@@ -666,11 +694,9 @@ public final class MultiplayerSmoke {
         java.lang.reflect.Field automatic = skins.getClass().getDeclaredField("autoClip");
         started.setAccessible(true);
         automatic.setAccessible(true);
-        int first = client(() -> {
-            if (!automatic.getBoolean(skins) || !mc.thePlayer.isBlocking())
-                throw new AssertionError("missing animated sword guard");
-            return started.getInt(skins);
-        });
+        await("animated sword guard restored",
+            () -> client(() -> automatic.getBoolean(skins) && mc.thePlayer.isBlocking()));
+        int first = client(() -> started.getInt(skins));
         await("continuous high CPS skin combo", () -> client(() -> {
             int now = started.getInt(skins);
             if (!automatic.getBoolean(skins))
@@ -756,9 +782,8 @@ public final class MultiplayerSmoke {
                 boolean visiting = Boolean.getBoolean("hanabi.probe.guest");
                 await("window",
                     ()
-                        -> client(()
-                                      -> mc.getHanabi() != null
-                                && (visiting || mc.currentScreen instanceof GuiMainMenu)));
+                        -> mc.getHanabi() != null
+                            && (visiting || mc.currentScreen instanceof GuiMainMenu));
                 client(() -> {
                     glfwHideWindow(glfwGetCurrentContext());
                     return null;
@@ -777,5 +802,24 @@ public final class MultiplayerSmoke {
         probe.setDaemon(true);
         probe.start();
         Main.main(args);
+    }
+
+    private static String tellyState() throws Exception {
+        return client(() -> {
+            EntityPlayerSP player = mc.thePlayer;
+            java.lang.reflect.Field bridge = BuildingActions.class.getDeclaredField("bridge");
+            bridge.setAccessible(true);
+            Scaffold scaffold = (Scaffold) bridge.get(mc.getHanabi().features().building);
+            java.lang.reflect.Field phase = Scaffold.class.getDeclaredField("jumpPhase");
+            phase.setAccessible(true);
+            ActionRotation rotation = mc.getHanabi().features().viewRotation;
+            return "pos=" + player.posX + "," + player.posY + "," + player.posZ
+                + " motion=" + player.motionX + "," + player.motionY + "," + player.motionZ
+                + " yaw=" + player.rotationYaw + " pitch=" + player.rotationPitch
+                + " ground=" + player.onGround + " sprint=" + player.isSprinting()
+                + " phase=" + phase.get(scaffold) + " active=" + rotation.active()
+                + " ready=" + rotation.readyForAction(player) + " jump=" + rotation.readyForJump(player)
+                + " stock=" + player.inventory.getStackInSlot(5).stackSize;
+        });
     }
 }

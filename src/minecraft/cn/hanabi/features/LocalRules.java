@@ -25,7 +25,7 @@ public final class LocalRules extends FeatureGroup {
                                      .modes("adaptive", "adaptive", "potion", "bhop_low",
                                          "bhop_mid", "bhop_high", "custom", "legit", "ground_drive", "momentum_hop")
                                      .rangeWhen("percent", 105, 220, 135, "adaptive");
-    final Setting.Option flagRecord = speed.toggle("flag_record", true);
+    final Setting.Option flagRecord = speed.toggle("flag_record", false);
     final Setting.Slider jumpHeight = speed.sliderWhen("jump_height", 20, 80, 42, () -> speed.using("custom") || speed.using("momentum_hop"));
     final Setting.Slider moveSpeed = speed.sliderWhen("move_speed", 20, 150, 70, () -> speed.using("custom"));
     final Setting.Slider strafeSpeed = speed.sliderWhen("strafe_speed", 0, 150, 70, () -> speed.using("custom"));

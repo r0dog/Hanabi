@@ -17,17 +17,17 @@ import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
-import net.minecraft.block.material.Material;
 import net.minecraft.block.Block;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.block.properties.IProperty;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
@@ -39,6 +39,7 @@ import net.minecraft.item.ItemPotion;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.C02PacketUseEntity;
 import net.minecraft.network.Packet;
+import net.minecraft.network.play.client.C00PacketKeepAlive;
 import net.minecraft.network.play.client.C03PacketPlayer;
 import net.minecraft.network.play.client.C07PacketPlayerDigging;
 import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
@@ -51,6 +52,7 @@ import net.minecraft.network.play.client.C0FPacketConfirmTransaction;
 import net.minecraft.network.play.client.C10PacketCreativeInventoryAction;
 import net.minecraft.network.play.client.C13PacketPlayerAbilities;
 import net.minecraft.network.play.server.S08PacketPlayerPosLook;
+import net.minecraft.network.play.server.S00PacketKeepAlive;
 import net.minecraft.network.play.server.S12PacketEntityVelocity;
 import net.minecraft.network.play.server.S18PacketEntityTeleport;
 import net.minecraft.network.play.server.S06PacketUpdateHealth;
@@ -64,13 +66,15 @@ import net.minecraft.network.play.server.S27PacketExplosion;
 import net.minecraft.network.play.server.S03PacketTimeUpdate;
 import net.minecraft.network.play.server.S32PacketConfirmTransaction;
 import net.minecraft.potion.PotionEffect;
+import net.minecraft.scoreboard.Score;
+import net.minecraft.scoreboard.ScoreObjective;
+import net.minecraft.scoreboard.ScorePlayerTeam;
+import net.minecraft.scoreboard.Scoreboard;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.BlockPos;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.MovementInput;
-import net.minecraft.util.IChatComponent;
 import net.minecraft.world.EnumDifficulty;
-import net.minecraft.world.WorldSettings;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -103,8 +107,10 @@ final class FlagRecorder {
     private final Deque<Placement> placements = new ArrayDeque<>();
     private final Deque<BlockPosition> localBreaks = new ArrayDeque<>();
     private int sequence;
+    private int recordSequence;
     private long lastLagbackAt;
     private double lastLagbackX, lastLagbackY, lastLagbackZ;
+    private long lastKeepAliveOut, lastKeepAliveIn;
     FlagRecorder(Path gameDir) {
         folder = gameDir.resolve("Hanabi").resolve("flag-records").toAbsolutePath().normalize();
         ThreadFactory daemon = runnable -> {
@@ -113,21 +119,14 @@ final class FlagRecorder {
             return thread;
         };
         writer = Executors.newSingleThreadExecutor(daemon);
-        writer.execute(() -> {
-            try {
-                Files.createDirectories(folder);
-                pruneFiles();
-            } catch (IOException ignored) {
-            }
-        });
     }
 
     /** Called once per client tick; keeps a bounded timeline and expires the rolling packet window. */
     void tick(Minecraft mc) {
         EntityPlayerSP player = mc.thePlayer;
-        long now = System.currentTimeMillis();
         if (player == null || mc.theWorld == null)
             return;
+        long now = System.currentTimeMillis();
         synchronized (this) {
             prune(now);
             ticks.addLast(new Tick(now, player, ++sequence));
@@ -143,16 +142,24 @@ final class FlagRecorder {
             placements.clear();
             localBreaks.clear();
             sequence = 0;
+            recordSequence = 0;
             lastLagbackAt = 0L;
+            lastKeepAliveOut = lastKeepAliveIn = 0L;
         }
+    }
+
+    void shutdown() {
+        writer.shutdown();
     }
 
     void packetOut(Packet<?> packet) {
         if (packet == null)
             return;
-        if (packet instanceof C07PacketPlayerDigging)
-            playerDigging((C07PacketPlayerDigging) packet);
         synchronized (this) {
+            if (packet instanceof C07PacketPlayerDigging)
+                playerDigging((C07PacketPlayerDigging) packet);
+            if (packet instanceof C00PacketKeepAlive)
+                lastKeepAliveOut = System.currentTimeMillis();
             packets.addLast(PacketEntry.out(packet, sequence));
             trimPackets();
         }
@@ -162,6 +169,8 @@ final class FlagRecorder {
         if (packet == null)
             return;
         synchronized (this) {
+            if (packet instanceof S00PacketKeepAlive)
+                lastKeepAliveIn = System.currentTimeMillis();
             packets.addLast(PacketEntry.in(packet, sequence));
             trimPackets();
         }
@@ -174,16 +183,14 @@ final class FlagRecorder {
         if (p == null || placed == null)
             return;
         IBlockState placedState = mc.theWorld == null ? null : mc.theWorld.getBlockState(placed);
-        if (material != null && material.getItem() instanceof ItemBlock) {
-            Block expectedBlock = ((ItemBlock) material.getItem()).getBlock();
-            if (placedState == null || placedState.getBlock() != expectedBlock) {
-                LOG.debug("Scaffold placement at " + placed + " did not change the target block; not recording it");
-                return;
-            }
-        }
         synchronized (this) {
-            placements.addLast(new Placement(placed, support, face, placedState, material,
-                p.ticksExisted, p.posX, p.posY, p.posZ, p.rotationYaw, p.rotationPitch));
+            Iterator<Placement> existing = placements.iterator();
+            while (existing.hasNext())
+                if (existing.next().pos.equals(placed))
+                    existing.remove();
+            Placement entry = new Placement(placed, support, face, placedState, material,
+                p.ticksExisted, worldTime(), p.posX, p.posY, p.posZ, p.rotationYaw, p.rotationPitch);
+            placements.addLast(entry);
             while (placements.size() > MAX_PLACEMENTS)
                 placements.removeFirst();
         }
@@ -191,15 +198,42 @@ final class FlagRecorder {
 
     /**
      * Called when the server sends the block state for a scaffold position. A block is considered rejected or
-     * withdrawn when the new state is no longer the expected block (air, liquid, another block, or a different
-     * metadata state).
+     * withdrawn when the new state is no longer the expected block (air, liquid, or another block). The first
+     * non-matching update for an unconfirmed attempt means the server rejected it, so no record is written. A
+     * same-block update confirms the placement and deliberately keeps it alive for a later withdrawal.
      */
-    void blockChange(Minecraft mc, BlockPos pos, IBlockState state) {
+    void blockChange(Minecraft mc, boolean fromServer, BlockPos pos, IBlockState state) {
         if (mc == null || mc.theWorld == null || pos == null || state == null)
             return;
+        PlacementEvent event = placementChange(pos, state, fromServer, System.currentTimeMillis());
+        if (event != null)
+            capture(mc, "scaffold_revert", "scaffold", event.placement, null, state, null);
+    }
+
+    private boolean locallyBroken(BlockPos pos, long now) {
+        while (!localBreaks.isEmpty() && localBreaks.peekFirst().at < now - LOCAL_BREAK_WINDOW_MS)
+            localBreaks.removeFirst();
+        Iterator<BlockPosition> it = localBreaks.iterator();
+        while (it.hasNext()) {
+            BlockPosition entry = it.next();
+            if (entry.pos.equals(pos)) {
+                it.remove();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Pure confirmation/rejection state update shared by the live recorder and its regression test.
+     *
+     * @return the rejected placement when a confirmed one was withdrawn, otherwise {@code null}
+     */
+    PlacementEvent placementChange(BlockPos pos, IBlockState state, boolean fromServer, long now) {
+        if (pos == null || state == null)
+            return null;
         Placement found;
         synchronized (this) {
-            long now = System.currentTimeMillis();
             pruneSlowState(now);
             Placement candidate = null;
             Iterator<Placement> it = placements.descendingIterator();
@@ -208,22 +242,37 @@ final class FlagRecorder {
                 if (!item.pos.equals(pos))
                     continue;
                 if (item.matches(state)) {
-                    it.remove();
-                    return;
+                    if (fromServer)
+                        item.confirmed = true;
+                    return null;
                 }
                 candidate = item;
                 break;
             }
             if (candidate == null)
-                return;
+                return null;
             placements.remove(candidate);
+            if (!candidate.confirmed || !fromServer) {
+                return null;
+            }
             if (locallyBroken(pos, now)) {
-                LOG.debug("Ignoring local break for scaffold placement at " + pos);
-                return;
+                return null;
             }
             found = candidate;
         }
-        capture(mc, "scaffold_revert", "scaffold", found, null, state, null);
+        return new PlacementEvent(found, state, now);
+    }
+
+    static final class PlacementEvent {
+        final Placement placement;
+        final IBlockState actual;
+        final long at;
+
+        PlacementEvent(Placement placement, IBlockState actual, long at) {
+            this.placement = placement;
+            this.actual = actual;
+            this.at = at;
+        }
     }
 
     void lagback(Minecraft mc, S08PacketPlayerPosLook packet) {
@@ -266,21 +315,25 @@ final class FlagRecorder {
         Deque<Tick> tickSnapshot;
         Deque<PacketEntry> packetSnapshot;
         Deque<Placement> placementSnapshot;
+        int recordId;
         synchronized (this) {
             prune(now);
             tickSnapshot = new ArrayDeque<>(ticks);
             packetSnapshot = new ArrayDeque<>(packets);
             placementSnapshot = new ArrayDeque<>(placements);
+            recordId = ++recordSequence;
         }
         JsonObject root = new JsonObject();
-        root.addProperty("format", 2);
+        root.addProperty("format", 3);
         root.addProperty("reason", reason);
         root.addProperty("module", module);
         root.addProperty("recordedAt", Instant.ofEpochMilli(now).toString());
         root.addProperty("windowMs", WINDOW_MS);
+        root.add("activeModules", activeModules(mc));
         root.add("client", client(mc));
-        root.add("modules", modules(mc));
+        root.add("moduleSettings", moduleSettings(mc));
         root.add("player", player(mc, p));
+        root.add("sidebar", sidebar(mc));
         if (correction != null)
             root.add("correction", correction(correction, absoluteCorrection, p));
         if (placement != null) {
@@ -289,6 +342,8 @@ final class FlagRecorder {
                 target.add("actual", state(rejectedState));
             root.add("target", target);
         }
+        if (placement != null && placement.confirmed)
+            root.addProperty("serverConfirmedPlacement", true);
         root.add("blockScan", blockScan(mc, placement != null ? placement.pos : playerSupport(p),
             placement == null ? null : placement.support));
         BlockPos support = playerSupport(p);
@@ -311,9 +366,17 @@ final class FlagRecorder {
             placementList.add(placement(item));
         root.add("placements", placementList);
 
-        String filename = reason + "-" + FILE_TIME.format(Instant.ofEpochMilli(now)) + ".json";
+        String filename = reason + "-" + FILE_TIME.format(Instant.ofEpochMilli(now)) + "-" + recordId + ".json";
         writer.execute(() -> write(filename, root));
         LOG.info("Flag record: " + filename);
+    }
+
+    private JsonArray activeModules(Minecraft mc) {
+        JsonArray out = new JsonArray();
+        if (mc.getHanabi() != null)
+            for (cn.hanabi.module.ClientModule module : mc.getHanabi().modules().all())
+                if (module.isEnabled()) out.add(new JsonPrimitive(module.id));
+        return out;
     }
 
     private JsonObject client(Minecraft mc) {
@@ -325,8 +388,19 @@ final class FlagRecorder {
         out.addProperty("mcVersion", "1.8.9");
         out.addProperty("timerSpeed", mc.getTimer() == null ? 1.0f : mc.getTimer().timerSpeed);
         out.addProperty("integratedServer", mc.isIntegratedServerRunning());
+        out.addProperty("queryPing", server == null ? 0L : server.pingToServer);
+        long keepAliveRoundTrip;
+        synchronized (this) {
+            keepAliveRoundTrip = lastKeepAliveIn < lastKeepAliveOut ? -1L : lastKeepAliveIn - lastKeepAliveOut;
+        }
+        out.addProperty("keepAliveRoundTripMs", keepAliveRoundTrip);
         out.addProperty("totalWorldTime", mc.theWorld == null ? 0L : mc.theWorld.getTotalWorldTime());
         out.addProperty("worldTime", mc.theWorld == null ? 0L : mc.theWorld.getWorldTime());
+        out.addProperty("nearWorldSpawn", mc.theWorld != null && mc.thePlayer != null
+            && mc.theWorld.getSpawnPoint().distanceSq(
+                new BlockPos(mc.thePlayer.posX, mc.thePlayer.posY, mc.thePlayer.posZ)) <= 256);
+        out.addProperty("worldBorder", mc.theWorld == null ? 0d : round(mc.theWorld.getWorldBorder().getTargetSize()));
+        out.addProperty("hardcore", mc.theWorld != null && mc.theWorld.getWorldInfo().isHardcoreModeEnabled());
         out.addProperty("dimension", mc.thePlayer == null ? 0 : mc.thePlayer.dimension);
         out.addProperty("dimensionName", mc.theWorld == null ? "" : mc.theWorld.provider.getDimensionName());
         out.addProperty("worldName", mc.theWorld == null ? "" : mc.theWorld.getWorldInfo().getWorldName());
@@ -340,6 +414,7 @@ final class FlagRecorder {
         out.addProperty("renderDistanceChunks", mc.gameSettings.renderDistanceChunks);
         out.addProperty("fov", mc.gameSettings.fovSetting);
         out.addProperty("fps", Minecraft.getDebugFPS());
+        out.addProperty("latency", ping(mc, mc.thePlayer));
         out.addProperty("displayWidth", mc.displayWidth);
         out.addProperty("displayHeight", mc.displayHeight);
         out.addProperty("currentScreen", mc.currentScreen == null ? "" : mc.currentScreen.getClass().getSimpleName());
@@ -351,8 +426,11 @@ final class FlagRecorder {
     private JsonObject player(Minecraft mc, EntityPlayerSP p) {
         JsonObject out = new JsonObject();
         out.addProperty("tick", p.ticksExisted);
+        out.addProperty("worldTime", mc.theWorld.getTotalWorldTime());
         out.addProperty("entityId", p.getEntityId());
+        out.addProperty("uuid", p.getUniqueID().toString());
         out.addProperty("name", p.getName());
+        out.addProperty("latency", ping(mc, p));
         out.addProperty("team", p.getTeam() == null ? "" : p.getTeam().getRegisteredName());
         out.add("position", vector(p.posX, p.posY, p.posZ));
         out.add("lastTick", vector(p.lastTickPosX, p.lastTickPosY, p.lastTickPosZ));
@@ -420,10 +498,35 @@ final class FlagRecorder {
         return out;
     }
 
+    private static JsonObject sidebar(Minecraft mc) {
+        JsonObject out = new JsonObject();
+        if (mc == null || mc.theWorld == null)
+            return out;
+        Scoreboard scoreboard = mc.theWorld.getScoreboard();
+        ScoreObjective objective = scoreboard == null ? null : scoreboard.getObjectiveInDisplaySlot(1);
+        if (objective == null)
+            return out;
+        out.addProperty("name", objective.getName());
+        out.addProperty("displayName", objective.getDisplayName());
+        JsonArray lines = new JsonArray();
+        for (Score score : scoreboard.getSortedScores(objective)) {
+            if (lines.size() >= 32)
+                break;
+            JsonObject entry = new JsonObject();
+            entry.addProperty("text", ScorePlayerTeam.formatPlayerName(
+                scoreboard.getPlayersTeam(score.getPlayerName()), score.getPlayerName()));
+            entry.addProperty("score", score.getScorePoints());
+            lines.add(entry);
+        }
+        out.add("lines", lines);
+        return out;
+    }
+
     private JsonObject tick(Tick t) {
         JsonObject out = new JsonObject();
         out.addProperty("at", t.at);
         out.addProperty("sequence", t.sequence);
+        out.addProperty("worldTime", t.worldTime);
         out.add("position", vector(t.x, t.y, t.z));
         out.add("motion", vector(t.mx, t.my, t.mz));
         out.addProperty("yaw", t.yaw);
@@ -467,6 +570,7 @@ final class FlagRecorder {
         out.add("expectedBlock", p.expectedBlock == null ? new JsonObject() : state(p.expectedBlock));
         out.add("face", p.face == null ? new JsonObject() : face(p.face));
         out.addProperty("tick", p.tick);
+        out.addProperty("worldTime", p.worldTime);
         out.addProperty("ageMs", System.currentTimeMillis() - p.at);
         out.add("from", vector(p.x, p.y, p.z));
         out.addProperty("yaw", p.yaw);
@@ -474,6 +578,7 @@ final class FlagRecorder {
         out.addProperty("material", p.material);
         out.addProperty("itemId", p.itemId);
         out.addProperty("itemMeta", p.itemMeta);
+        out.addProperty("confirmedByServer", p.confirmed);
         out.addProperty("distanceFromPlayer", round(Math.sqrt(p.pos.distanceSqToCenter(p.x, p.y, p.z))));
         return out;
     }
@@ -490,6 +595,8 @@ final class FlagRecorder {
 
     private JsonArray blockScan(Minecraft mc, BlockPos center, BlockPos support) {
         JsonArray out = new JsonArray();
+        if (center == null)
+            return out;
         int minX = center.getX() - BLOCK_RADIUS, maxX = center.getX() + BLOCK_RADIUS;
         int minY = center.getY() - BLOCK_RADIUS, maxY = center.getY() + BLOCK_RADIUS;
         int minZ = center.getZ() - BLOCK_RADIUS, maxZ = center.getZ() + BLOCK_RADIUS;
@@ -593,6 +700,13 @@ final class FlagRecorder {
         return new BlockPos(p.posX, p.getEntityBoundingBox().minY - .05, p.posZ);
     }
 
+    private static int ping(Minecraft mc, EntityPlayerSP player) {
+        if (mc == null || player == null || mc.getNetHandler() == null)
+            return 0;
+        NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(player.getUniqueID());
+        return info == null ? 0 : info.getResponseTime();
+    }
+
     private static JsonObject item(ItemStack stack) {
         JsonObject out = new JsonObject();
         out.addProperty("name", stack.getDisplayName());
@@ -605,7 +719,8 @@ final class FlagRecorder {
         out.addProperty("maxDamage", stack.getMaxDamage());
         if (stack.getItem() instanceof ItemPotion) {
             JsonArray effects = new JsonArray();
-            for (PotionEffect effect : ((ItemPotion) stack.getItem()).getEffects(stack)) {
+            List<PotionEffect> potionEffects = ((ItemPotion) stack.getItem()).getEffects(stack);
+            if (potionEffects != null) for (PotionEffect effect : potionEffects) {
                 JsonObject entry = new JsonObject();
                 entry.addProperty("id", effect.getPotionID());
                 entry.addProperty("name", effect.getEffectName());
@@ -677,24 +792,18 @@ final class FlagRecorder {
         return out;
     }
 
-    private JsonObject modules(Minecraft mc) {
+    private JsonObject moduleSettings(Minecraft mc) {
         JsonObject out = new JsonObject();
-        JsonArray enabled = new JsonArray();
-        if (mc.getHanabi() != null) {
-            for (cn.hanabi.module.ClientModule module : mc.getHanabi().modules().all())
-                if (module.isEnabled()) enabled.add(new JsonPrimitive(module.id));
-        }
-        out.add("enabled", enabled);
         cn.hanabi.features.Features features = mc.getHanabi() == null ? null : mc.getHanabi().features();
         if (features != null) {
-            out.add("speed", settings(features.rules.speed));
-            out.add("scaffold", settings(features.building.scaffold));
-            out.add("rotation", settings(features.actions.rotation));
+            out.add("speed", moduleSetting(features.rules.speed));
+            out.add("scaffold", moduleSetting(features.building.scaffold));
+            out.add("rotation", moduleSetting(features.actions.rotation));
         }
         return out;
     }
 
-    private static JsonObject settings(cn.hanabi.module.ClientModule module) {
+    private static JsonObject moduleSetting(cn.hanabi.module.ClientModule module) {
         JsonObject out = new JsonObject();
         if (module == null)
             return out;
@@ -806,8 +915,12 @@ final class FlagRecorder {
     }
 
     private void pruneSlowState(long now) {
-        while (!placements.isEmpty() && placements.peekFirst().at < now - PLACEMENT_TIMEOUT_MS)
-            placements.removeFirst();
+        Iterator<Placement> it = placements.iterator();
+        while (it.hasNext()) {
+            Placement placement = it.next();
+            if (!placement.confirmed && now - placement.at >= PLACEMENT_TIMEOUT_MS)
+                it.remove();
+        }
         while (!localBreaks.isEmpty() && localBreaks.peekFirst().at < now - LOCAL_BREAK_WINDOW_MS)
             localBreaks.removeFirst();
     }
@@ -855,27 +968,22 @@ final class FlagRecorder {
     }
 
     private void playerDigging(C07PacketPlayerDigging digging) {
-        if (digging.getStatus() != C07PacketPlayerDigging.Action.STOP_DESTROY_BLOCK || digging.getPosition() == null)
+        if (digging.getPosition() == null)
             return;
-        synchronized (this) {
-            localBreaks.addLast(new BlockPosition(digging.getPosition(), System.currentTimeMillis()));
-            while (localBreaks.size() > MAX_PLACEMENTS)
-                localBreaks.removeFirst();
-        }
+        boolean stop = digging.getStatus() == C07PacketPlayerDigging.Action.STOP_DESTROY_BLOCK;
+        boolean creativeStart = digging.getStatus() == C07PacketPlayerDigging.Action.START_DESTROY_BLOCK
+            && isCreative();
+        if (!stop && !creativeStart)
+            return;
+        localBreaks.addLast(new BlockPosition(digging.getPosition(), System.currentTimeMillis()));
+        while (localBreaks.size() > MAX_PLACEMENTS)
+            localBreaks.removeFirst();
     }
 
-    private boolean locallyBroken(BlockPos pos, long now) {
-        while (!localBreaks.isEmpty() && localBreaks.peekFirst().at < now - LOCAL_BREAK_WINDOW_MS)
-            localBreaks.removeFirst();
-        Iterator<BlockPosition> it = localBreaks.iterator();
-        while (it.hasNext()) {
-            BlockPosition entry = it.next();
-            if (entry.pos.equals(pos)) {
-                it.remove();
-                return true;
-            }
-        }
-        return false;
+    private static boolean isCreative() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc != null && mc.playerController != null
+            && mc.playerController.getCurrentGameType().isCreative();
     }
 
     private static String packetName(Packet<?> packet) {
@@ -900,6 +1008,7 @@ final class FlagRecorder {
     private static final class Tick {
         final long at;
         final int sequence;
+        final long worldTime;
         final double x, y, z, mx, my, mz;
         final float yaw, pitch, lastYaw;
         final boolean onGround, sprinting, sneaking, jump;
@@ -909,6 +1018,7 @@ final class FlagRecorder {
         Tick(long at, EntityPlayerSP p, int sequence) {
             this.at = at;
             this.sequence = sequence;
+            this.worldTime = p.worldObj.getTotalWorldTime();
             this.x = p.posX;
             this.y = p.posY;
             this.z = p.posZ;
@@ -1106,7 +1216,7 @@ final class FlagRecorder {
         }
     }
 
-    private final class Placement {
+    static final class Placement {
         final long at;
         final BlockPos pos;
         final BlockPos support;
@@ -1117,12 +1227,14 @@ final class FlagRecorder {
         final String itemId;
         final int itemMeta;
         final int tick;
+        final long worldTime;
         final double x, y, z;
         final float yaw, pitch;
+        boolean confirmed;
 
         Placement(BlockPos pos, BlockPos support, EnumFacing face, IBlockState placedState,
                   ItemStack material,
-                  int tick, double x, double y, double z, float yaw, float pitch) {
+                  int tick, long worldTime, double x, double y, double z, float yaw, float pitch) {
             this.at = System.currentTimeMillis();
             this.pos = pos;
             this.support = support;
@@ -1134,6 +1246,7 @@ final class FlagRecorder {
             this.itemId = stackId(material);
             this.itemMeta = material == null ? 0 : material.getMetadata();
             this.tick = tick;
+            this.worldTime = worldTime;
             this.x = x;
             this.y = y;
             this.z = z;
@@ -1144,11 +1257,16 @@ final class FlagRecorder {
         boolean matches(IBlockState actual) {
             if (actual == null)
                 return false;
-            IBlockState reference = placedState != null ? placedState : expectedBlock;
-            if (reference == null)
+            if (expectedBlock != null)
+                return actual.getBlock() == expectedBlock.getBlock();
+            if (placedState == null)
                 return !actual.getBlock().getMaterial().isReplaceable();
-            Block block = reference.getBlock();
-            return actual.getBlock() == block;
+            return actual.getBlock() == placedState.getBlock();
         }
+    }
+
+    private static long worldTime() {
+        Minecraft mc = Minecraft.getMinecraft();
+        return mc == null || mc.theWorld == null ? 0L : mc.theWorld.getTotalWorldTime();
     }
 }

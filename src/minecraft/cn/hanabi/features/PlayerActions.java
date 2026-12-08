@@ -109,6 +109,9 @@ public final class PlayerActions extends FeatureGroup {
     }
 
     void reset(Minecraft mc) {
+        if (mc.getHanabi() != null)
+            mc.getHanabi().features().viewRotation.discardPending(
+                ActionRotation.Task.KILLAURA, ActionRotation.Task.AIM);
         clearCombatTarget();
         orbitTarget = null;
         combat.reset();

@@ -22,11 +22,14 @@ public final class ActionRotation {
     private boolean claimed, aiming, facingPlacement, keepFacing;
     private boolean requestedClaim, requestedAim, requestedFacing;
     private Task currentTask;
-    private final Map<Task, Runnable> pending = new LinkedHashMap<>();
+    private final Map<Task, DeferredAction> pending = new LinkedHashMap<>();
+    private final Map<Task, Runnable> immediate = new LinkedHashMap<>();
     private boolean pendingDeferred;
     private Setting.Option syncBeforeAction;
     private final PacketState packets = new PacketState();
+    private EntityPlayerSP packetPlayer;
     private Supplier<Vec3> placementAim;
+    private Task placementTask;
     private float placementTurn;
     private final java.util.EnumMap<Task, cn.hanabi.module.Setting.Mode> curves = new java.util.EnumMap<>(Task.class);
 
@@ -48,6 +51,7 @@ public final class ActionRotation {
     }
 
     void beginTick() {
+        immediate.clear();
         if (!syncActions())
             pending.clear();
         placementAim = null;
@@ -69,8 +73,9 @@ public final class ActionRotation {
         }
     }
     /** A task did not submit work this tick; drop a stale callback left by an earlier synchronization wait. */
-    void discardPending(Task task) {
-        pending.remove(task);
+    void discardPending(Task... tasks) {
+        for (Task task : tasks)
+            pending.remove(task);
         if (pending.isEmpty())
             clearPending();
     }
@@ -111,8 +116,39 @@ public final class ActionRotation {
     }
 
     private void adopt(Task task) {
-        if (currentTask == null || task.ordinal() > currentTask.ordinal())
+        if (currentTask == null || task.ordinal() > currentTask.ordinal()) {
             currentTask = task;
+            discardLowerPriorityPending(task);
+        }
+    }
+
+    private void discardLowerPriorityPending(Task task) {
+        if (pending.isEmpty())
+            return;
+        int priority = task.ordinal();
+        pending.keySet().removeIf(queued -> queued.ordinal() < priority);
+        if (pending.isEmpty())
+            clearPending();
+    }
+
+    /**
+     * A queued interaction that has aligned its view owns the body angle until the next tick can prove that angle was
+     * sent. Unaligned callbacks may still steer, so a moving target can be reached before the one-tick wait starts.
+     */
+    private boolean holdsRotationFor(Task task) {
+        if (!pendingDeferred || pending.isEmpty())
+            return false;
+        for (Map.Entry<Task, DeferredAction> entry : pending.entrySet())
+            if (entry.getValue().deferred && entry.getValue().aligned
+                && entry.getKey().ordinal() >= task.ordinal() && !executable(entry.getValue()))
+                return true;
+        return false;
+    }
+
+    /** The previous walking update already sent this aligned angle, so the action will run before movement. */
+    private boolean executable(DeferredAction queued) {
+        return owner != null && sameRotation(queued.yaw, queued.pitch, owner.rotationYaw, owner.rotationPitch)
+            && packets.rotationReady(owner.ticksExisted, queued.yaw, queued.pitch);
     }
 
     /** Rewrites the stored view without claiming; used by free look to keep the camera and movement in sync. */
@@ -129,7 +165,6 @@ public final class ActionRotation {
             owner = player;
             yaw = player.rotationYaw;
             pitch = player.rotationPitch;
-            packets.reset();
         }
     }
 
@@ -146,7 +181,8 @@ public final class ActionRotation {
         claim(player);
         requestedFacing = true;
         facingPlacement = false;
-        turnTowards(player, point, step);
+        if (!holdsRotationFor(task))
+            turnTowards(player, point, step);
     }
 
     /**
@@ -161,7 +197,8 @@ public final class ActionRotation {
         aiming = true;
         requestedAim = true;
         facingPlacement = false;
-        turnTowards(player, point, step);
+        if (!holdsRotationFor(task))
+            turnTowards(player, point, step);
     }
 
     /** Forces a pitch while a higher-priority action (water bucket) needs it; released with {@link #release()}. */
@@ -172,7 +209,8 @@ public final class ActionRotation {
         attach(player);
         claimed = true;
         requestedClaim = true;
-        turnAngles(player, player.rotationYaw, pitch, 45);
+        if (!holdsRotationFor(task))
+            turnAngles(player, player.rotationYaw, pitch, 45);
     }
 
     private void turnTowards(EntityPlayerSP player, Vec3 point, float step) {
@@ -216,8 +254,29 @@ public final class ActionRotation {
         claim(player);
         requestedFacing = true;
         facingPlacement = true;
+        if (holdsPlacementAim(task))
+            return;
         placementAim = point;
+        placementTask = task;
         placementTurn = step;
+    }
+
+    /**
+     * A placement owner may queue its next look target while its previous aligned action is already executable.
+     * The previous action still runs first; the new supplier is evaluated afterwards, once the block is present.
+     */
+    private boolean holdsPlacementAim(Task task) {
+        if (!pendingDeferred || pending.isEmpty())
+            return false;
+        for (Map.Entry<Task, DeferredAction> entry : pending.entrySet()) {
+            DeferredAction queued = entry.getValue();
+            if (!queued.deferred || !queued.aligned)
+                continue;
+            if (entry.getKey().ordinal() > task.ordinal()
+                || (entry.getKey() == task && !executable(queued)))
+                return true;
+        }
+        return false;
     }
 
     /**
@@ -233,35 +292,112 @@ public final class ActionRotation {
             return;
         }
         Supplier<Vec3> aim = placementAim;
+        Task aimTask = placementTask;
         placementAim = null;
+        placementTask = null;
+        if (aim != null && holdsPlacementAim(aimTask))
+            aim = null;
+        if (!immediate.isEmpty()) {
+            List<Runnable> actions = new ArrayList<>(immediate.values());
+            immediate.clear();
+            if (player.isEntityAlive())
+                for (Runnable action : actions)
+                    action.run();
+        }
+        if (!pending.isEmpty()) {
+            // Once the target is aligned and the previous walking update has sent that angle, execute without
+            // re-aiming. Rewriting the angle here would invalidate the very packet the wait is meant to verify.
+            List<Task> ready = new ArrayList<>();
+            for (Map.Entry<Task, DeferredAction> entry : pending.entrySet()) {
+                DeferredAction queued = entry.getValue();
+                if (queued.deferred && queued.aligned
+                    && sameRotation(queued.yaw, queued.pitch, player.rotationYaw, player.rotationPitch)
+                    && packets.rotationReady(player.ticksExisted, queued.yaw, queued.pitch)) {
+                    ready.add(entry.getKey());
+                }
+            }
+            if (!ready.isEmpty()) {
+                List<Runnable> actions = new ArrayList<>();
+                for (Task task : ready) {
+                    DeferredAction queued = pending.remove(task);
+                    if (queued != null)
+                        actions.add(queued.action);
+                }
+                if (pending.isEmpty())
+                    clearPending();
+                if (player.isEntityAlive())
+                    for (Runnable action : actions)
+                        action.run();
+                // Continue below so the producer can immediately aim at the next target. This is required for
+                // path actions such as Telly bridging, where losing one tick after a placement leaves the player
+                // past the next gap before its rotation can be synchronized.
+            }
+        }
         if (aim != null) {
             Vec3 point = aim.get();
             if (point != null)
                 turnTowards(player, point, placementTurn);
         }
+        bindAligned(player);
         if (!pending.isEmpty()) {
-            boolean ready = !pendingDeferred || rotationReady(player);
-            if (ready) {
-                List<Runnable> actions = new ArrayList<>(pending.values());
-                pending.clear();
+            List<Runnable> actions = new ArrayList<>();
+            pending.entrySet().removeIf(entry -> {
+                DeferredAction queued = entry.getValue();
+                if (queued.deferred)
+                    return false;
+                actions.add(queued.action);
+                return true;
+            });
+            if (pending.isEmpty())
                 clearPending();
-                if (player.isEntityAlive())
-                    for (Runnable action : actions)
-                        action.run();
+            if (player.isEntityAlive())
+                for (Runnable action : actions)
+                    action.run();
+        }
+    }
+
+    private void bindAligned(EntityPlayerSP player) {
+        for (DeferredAction queued : pending.values()) {
+            if (!queued.deferred)
+                continue;
+            if (queued.aligned) {
+                // Keep the angle latched for the packet wait. The aim point moves relative to the player while
+                // walking, so re-testing aimedAt() here would continually reset the wait and delay the action.
+                if (!sameRotation(queued.yaw, queued.pitch, player.rotationYaw, player.rotationPitch))
+                    queued.aligned = false;
+                continue;
+            }
+            if (queued.aimPoint == null || aimedAt(player, queued.aimPoint)) {
+                queued.yaw = player.rotationYaw;
+                queued.pitch = player.rotationPitch;
+                queued.aligned = true;
             }
         }
-        if (!pending.isEmpty() && syncActions() && packets.rotationBlocked())
-            pending.clear();
     }
 
-    /** Records a movement packet only after the outgoing-packet pipeline has accepted it. */
+    /**
+     * Records a movement packet only after the outgoing-packet pipeline has accepted it. Tracking continues while
+     * no rotation module is active, so an already-sent identical angle remains valid when a module starts later.
+     */
     public void onPacketSent(Packet<?> packet) {
-        if (owner != null && packet instanceof C03PacketPlayer)
-            packets.observe((C03PacketPlayer) packet, owner.ticksExisted);
+        if (!(packet instanceof C03PacketPlayer))
+            return;
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getMinecraft();
+        EntityPlayerSP player = mc == null ? null : mc.thePlayer;
+        if (player == null)
+            return;
+        if (packetPlayer != player) {
+            packetPlayer = player;
+            packets.reset();
+        }
+        packets.observe((C03PacketPlayer) packet, player.ticksExisted);
     }
 
+    /** Keeps aiming while the player walks away, without claiming an interaction that would pause movement. */
     void keepPlacementFacing() {
         keepFacing = facingPlacement && owner != null;
+        if (keepFacing)
+            claimed = false;
     }
 
     /**
@@ -270,8 +406,40 @@ public final class ActionRotation {
      * the producer's latest attempt instead of accumulating one runnable per tick.
      */
     void afterMovement(Task task, Runnable interaction) {
-        pending.put(task, interaction);
-        pendingDeferred = syncActions();
+        afterMovement(task, null, 0, interaction);
+    }
+
+    /**
+     * Queues an interaction together with the world point that its rotation is trying to reach. While the next
+     * rotation packet is pending, the same point keeps steering the body so the angle can settle instead of being
+     * rewritten by a target that moved during the wait.
+     */
+    void afterMovement(Task task, Vec3 aimPoint, float aimStep, Runnable interaction) {
+        boolean deferred = syncActions();
+        DeferredAction previous = pending.get(task);
+        if (deferred && previous != null && previous.deferred && previous.aligned
+            && sameRotation(previous.yaw, previous.pitch,
+                owner == null ? 0 : owner.rotationYaw, owner == null ? 0 : owner.rotationPitch)) {
+            previous.action = interaction;
+            return;
+        }
+        DeferredAction queued = new DeferredAction(interaction, aimPoint, aimStep, deferred);
+        if (deferred && aimPoint == null) {
+            queued.yaw = owner == null ? 0 : owner.rotationYaw;
+            queued.pitch = owner == null ? 0 : owner.rotationPitch;
+            queued.aligned = true;
+        }
+        pending.put(task, queued);
+        pendingDeferred = deferred;
+    }
+
+    /**
+     * Queues an action that must precede the movement packet but does not depend on the body angle being acknowledged.
+     * Holding a sword only changes the use state; it must not wait behind a rotation that an attack is waiting for,
+     * otherwise the attack and guard cannot both complete in the same combat window.
+     */
+    void beforeMovement(Task task, Runnable action) {
+        immediate.put(task, action);
     }
 
     private boolean syncActions() {
@@ -282,20 +450,19 @@ public final class ActionRotation {
         return syncActions();
     }
 
-    private boolean rotationReady(EntityPlayerSP player) {
-        return !syncActions() || readyForAction(player);
-    }
-
     /** True when a sent movement packet carried the angle currently used by the local player. */
     boolean readyForAction(EntityPlayerSP player) {
         return !syncActions() || player == owner
             && packets.rotationReady(player.ticksExisted, player.rotationYaw, player.rotationPitch);
     }
 
-    /** A jump additionally needs the previous movement packet to report the current ground state. */
+    /**
+     * A jump planned from {@code afterInput} is authorized by the last completed movement packet. At that point the
+     * current tick has not updated {@code ticksExisted} yet, so the packet necessarily carries the same counter.
+     */
     boolean readyForJump(EntityPlayerSP player) {
         return !syncActions() || readyForAction(player)
-            && packets.jumpReady(player.ticksExisted, player.rotationYaw, player.rotationPitch, player.onGround);
+            && packets.jumpReady(player.ticksExisted, player.rotationYaw, player.rotationPitch, player.onGround, true);
     }
 
     static boolean sameRotation(float sentYaw, float sentPitch, float currentYaw, float currentPitch) {
@@ -303,11 +470,19 @@ public final class ActionRotation {
             && Math.abs(sentPitch - currentPitch) <= 1f;
     }
 
+    private static boolean aimedAt(EntityPlayerSP player, Vec3 point) {
+        Vec3 d = point.subtract(player.getPositionEyes(1));
+        float desiredYaw = (float) Math.toDegrees(Math.atan2(-d.xCoord, d.zCoord));
+        float desiredPitch = (float) -Math.toDegrees(Math.atan2(d.yCoord, Math.hypot(d.xCoord, d.zCoord)));
+        return Math.abs(MathHelper.wrapAngleTo180_float(desiredYaw - player.rotationYaw)) <= 1f
+            && Math.abs(desiredPitch - player.rotationPitch) <= 1f;
+    }
+
     public void release() {
         placementAim = null;
         pending.clear();
+        immediate.clear();
         clearPending();
-        packets.reset();
         if (owner == null)
             return;
         owner.rotationYaw = owner.prevRotationYaw = yaw;
@@ -320,13 +495,28 @@ public final class ActionRotation {
         pendingDeferred = false;
     }
 
+    private static final class DeferredAction {
+        private Runnable action;
+        private final Vec3 aimPoint;
+        private final float aimStep;
+        private final boolean deferred;
+        private float yaw, pitch;
+        private boolean aligned;
+
+        private DeferredAction(Runnable action, Vec3 aimPoint, float aimStep, boolean deferred) {
+            this.action = action;
+            this.aimPoint = aimPoint;
+            this.aimStep = aimStep;
+            this.deferred = deferred;
+        }
+    }
+
     /**
      * Server-visible movement-packet state. A cancelled packet never reaches this object, and a rotation is usable
      * only from the tick after the packet carrying it was actually sent.
      */
     static final class PacketState {
         private boolean hasRotation;
-        private boolean rotationBlocked;
         private float yaw, pitch;
         private int rotationTick = -1;
         private int movementTick = -1;
@@ -347,27 +537,18 @@ public final class ActionRotation {
             return hasRotation && rotationTick < tick && sameRotation(yaw, pitch, currentYaw, currentPitch);
         }
 
-        /** The angle changed locally but no rotation-bearing movement packet could leave this tick. */
-        void block() {
-            rotationBlocked = true;
-        }
-
-        boolean rotationBlocked() {
-            return rotationBlocked;
-        }
-
         int rotationTick() {
             return rotationTick;
         }
 
-        boolean jumpReady(int tick, float currentYaw, float currentPitch, boolean onGround) {
+        boolean jumpReady(
+            int tick, float currentYaw, float currentPitch, boolean onGround, boolean sameTickIsCompleted) {
             return rotationReady(tick, currentYaw, currentPitch)
-                && movementTick == tick - 1 && movementOnGround == onGround;
+                && movementTick == (sameTickIsCompleted ? tick : tick - 1) && movementOnGround == onGround;
         }
 
         void reset() {
             hasRotation = false;
-            rotationBlocked = false;
             yaw = pitch = 0;
             rotationTick = movementTick = -1;
             movementOnGround = false;

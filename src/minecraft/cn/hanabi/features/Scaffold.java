@@ -20,8 +20,11 @@ final class Scaffold {
     private boolean lowTowerStart;
     private int outboundSamples;
     private double peakHorizontalSpeed;
+    private BlockPos queuedCell;
+    private MovingObjectPosition queuedHit;
     private enum JumpPhase { IDLE, ALIGNING, READY, OUTBOUND, BUILDING }
     private JumpPhase jumpPhase = JumpPhase.IDLE;
+    private int readySince = -1;
     private double launchX, launchZ;
     private final Setting.Slider lead, extend, halfWidth, delay, turn, depth;
     private final Setting.Option filter, edgeGuard, keepLevel, tower, moveTower, bridgeSprint;
@@ -44,7 +47,7 @@ final class Scaffold {
         module.itemsWhen("minecraft:stone", filter::get);
         edgeGuard = module.toggle("edge_guard", true);
         bridgeSprint = module.toggle("bridge_sprint", false);
-        flagRecord = module.toggle("flag_record", true);
+        flagRecord = module.toggle("flag_record", false);
         keepLevel = module.optionWhen("keep_level", false, () -> !module.using("telly"));
         tower = module.toggle("tower", true);
         moveTower = module.optionWhen("move_tower", false, tower::get);
@@ -67,6 +70,10 @@ final class Scaffold {
         nextPlace = 0;
         lastPlacement = -100;
         bridgeLevel = lastGroundFloor = Integer.MIN_VALUE;
+        Features features = Features.current();
+        if (features != null)
+            features.viewRotation.discardPending(
+                ActionRotation.Task.SCAFFOLD, ActionRotation.Task.MOVE_TOWER);
     }
 
     private void restoreSlot(Minecraft mc) {
@@ -106,6 +113,7 @@ final class Scaffold {
 
     boolean tick(Minecraft mc, ActionRotation rotation) {
         if (!module.isEnabled()) {
+            rotation.discardPending(ActionRotation.Task.SCAFFOLD, ActionRotation.Task.MOVE_TOWER);
             restoreSlot(mc);
             reset();
             return false;
@@ -128,6 +136,7 @@ final class Scaffold {
         sprintReady = slot >= 0 && !p.isUsingItem() && !p.capabilities.isFlying && !p.isOnLadder()
             && !p.isInWater() && !p.isInLava();
         if (slot < 0) {
+            rotation.discardPending(ActionRotation.Task.SCAFFOLD, ActionRotation.Task.MOVE_TOWER);
             cancelJump();
             return false;
         }
@@ -138,6 +147,7 @@ final class Scaffold {
         cancelJump();
         MovingObjectPosition preview = nextStep(mc, slot, true);
         if (preview == null) {
+            rotation.discardPending(ActionRotation.Task.SCAFFOLD);
             if (p.ticksExisted - lastPlacement <= 12
                 && Math.hypot(p.posX - p.lastTickPosX, p.posZ - p.lastTickPosZ) > .01)
                 rotation.keepPlacementFacing();
@@ -148,10 +158,15 @@ final class Scaffold {
                 return null;
             // The movement just resolved may have exposed a one-click face or removed the gap entirely.
             MovingObjectPosition hit = nextStep(mc, slot, false);
-            if (hit == null)
+            if (hit == null) {
+                rotation.discardPending(ActionRotation.Task.SCAFFOLD);
                 return preview.hitVec;
+            }
             if (p.ticksExisted >= nextPlace)
-                rotation.afterMovement(ActionRotation.Task.SCAFFOLD, () -> place(mc, slot, hit));
+                rotation.afterMovement(ActionRotation.Task.SCAFFOLD, hit.hitVec, turn.get().floatValue(),
+                    () -> place(mc, slot, hit));
+            else
+                rotation.discardPending(ActionRotation.Task.SCAFFOLD);
             return hit.hitVec;
         }, turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
         return true;
@@ -159,11 +174,16 @@ final class Scaffold {
 
     private void cancelJump() {
         towerBase = launchSupport = null;
+        readySince = -1;
         jumpPhase = JumpPhase.IDLE;
+        queuedCell = null;
+        queuedHit = null;
     }
 
     float input(Minecraft mc, MovementInput input, float sprintIntent) {
         EntityPlayerSP p = mc.thePlayer;
+        if (!module.isEnabled())
+            return sprintIntent;
         if (towerBase != null && module.isEnabled() && !moveTower.get() && mc.gameSettings.keyBindJump.isKeyDown()) {
             input.moveForward = input.moveStrafe = 0;
             p.motionX = p.motionZ = 0;
@@ -188,8 +208,11 @@ final class Scaffold {
             input.moveForward = input.moveStrafe = 0;
             return 0;
         }
+        if (readySince == p.ticksExisted)
+            return 0;
         input.jump = true;
         jumpPhase = JumpPhase.OUTBOUND;
+        readySince = -1;
         outboundSamples = 0;
         peakHorizontalSpeed = 0;
         // A sprint jump adds an impulse along the character's facing. A sideways takeoff uses a strafe jump.
@@ -242,12 +265,16 @@ final class Scaffold {
                 return null;
             MovingObjectPosition hit = towerStep(mc, base, slot, movingTower);
             if (hit == null) {
+                rotation.discardPending(ActionRotation.Task.SCAFFOLD, ActionRotation.Task.MOVE_TOWER);
                 Vec3 eyes=p.getPositionEyes(1);
                 return new Vec3(MathHelper.clamp_double(eyes.xCoord,base.getX()+.06,base.getX()+.94),
                     base.getY()+1,MathHelper.clamp_double(eyes.zCoord,base.getZ()+.06,base.getZ()+.94));
             }
             if (p.ticksExisted >= nextPlace)
-                rotation.afterMovement(ActionRotation.Task.SCAFFOLD, () -> place(mc, slot, hit));
+                rotation.afterMovement(ActionRotation.Task.SCAFFOLD, hit.hitVec, turn.get().floatValue(),
+                    () -> place(mc, slot, hit));
+            else
+                rotation.discardPending(ActionRotation.Task.SCAFFOLD);
             return hit.hitVec;
         }, turn.get().floatValue(), movingTower ? ActionRotation.Task.MOVE_TOWER : ActionRotation.Task.SCAFFOLD);
         return true;
@@ -277,12 +304,14 @@ final class Scaffold {
         EntityPlayerSP p = mc.thePlayer;
         if (p.capabilities.isFlying || p.isInWater() || p.isInLava() || p.isOnLadder() || p.isUsingItem()
             || mc.gameSettings.keyBindSneak.isKeyDown()) {
+            rotation.discardPending(ActionRotation.Task.SCAFFOLD);
             cancelJump();
             return false;
         }
         if (!p.onGround) {
             if (launchSupport == null || (jumpPhase != JumpPhase.OUTBOUND && jumpPhase != JumpPhase.BUILDING)
                 || p.getEntityBoundingBox().minY < launchSupport.getY() + .999) {
+                rotation.discardPending(ActionRotation.Task.SCAFFOLD);
                 cancelJump();
                 return false;
             }
@@ -297,16 +326,30 @@ final class Scaffold {
             rotation.aimPlacement(p, () -> {
                 if (!module.isEnabled() || !module.using("telly") || launchSupport == null)
                     return null;
-                MovingObjectPosition hit = tellyStep(mc, slot);
-                if (hit == null)
+                MovingObjectPosition hit = queuedHit != null && currentBridgeTarget(mc, queuedHit)
+                    ? queuedHit : tellyStep(mc, slot);
+                if (hit == null) {
+                    queuedHit = null;
+                    queuedCell = null;
+                    rotation.discardPending(ActionRotation.Task.SCAFFOLD);
                     return new Vec3(launchSupport).addVector(.5, 1, .5);
-                if (p.ticksExisted >= nextPlace)
-                    rotation.afterMovement(ActionRotation.Task.SCAFFOLD, () -> place(mc, slot, hit));
+                }
+                queuedHit = hit;
+                queuedCell = hit.getBlockPos().offset(hit.sideHit);
+                // Submit one tick early so the angle is already in the outgoing rotation packet when the
+                // placement interval expires. Waiting until nextPlace re-aims every tick, which turns the
+                // configured two-tick cadence into three ticks and lets a sprinting player outrun the deck.
+                if (p.ticksExisted >= nextPlace - 1)
+                    rotation.afterMovement(ActionRotation.Task.SCAFFOLD, hit.hitVec, turn.get().floatValue(),
+                        () -> placeSynced(mc, slot, hit));
+                else
+                    rotation.discardPending(ActionRotation.Task.SCAFFOLD);
                 return hit.hitVec;
             }, turn.get().floatValue(), ActionRotation.Task.SCAFFOLD);
             return true;
         }
-        cancelJump();
+        if (jumpPhase != JumpPhase.READY)
+            cancelJump();
         Vec3 heading = movementIntent(mc);
         if (heading.lengthVector() < .01)
             return false;
@@ -334,8 +377,16 @@ final class Scaffold {
         boolean aligned = Math.abs(MathHelper.wrapAngleTo180_float(desired - p.rotationYaw)) < 1;
         boolean synchronizedJump = !rotation.syncEnabled() || rotation.readyForJump(p)
             || !pathActionsSync && rotation.readyForAction(p);
-        jumpPhase = aligned && synchronizedJump && p.ticksExisted >= nextPlace - 1
-            ? JumpPhase.READY : JumpPhase.ALIGNING;
+        boolean ready = aligned && synchronizedJump && p.ticksExisted >= nextPlace - 1;
+        if (!ready) {
+            readySince = -1;
+            jumpPhase = JumpPhase.ALIGNING;
+        } else if (jumpPhase == JumpPhase.READY) {
+            readySince = Math.min(readySince, p.ticksExisted);
+        } else {
+            readySince = p.ticksExisted;
+            jumpPhase = JumpPhase.READY;
+        }
         return true;
     }
 
@@ -367,9 +418,15 @@ final class Scaffold {
         float backward = (float) Math.toDegrees(Math.atan2(dx, -dz));
         float yawChange = Math.abs(MathHelper.wrapAngleTo180_float(backward - launchYaw));
         int turnTicks = (int) Math.ceil(Math.max(yawChange, 90) / turn.get());
-        int firstClick = Math.max(turnTicks, nextPlace - p.ticksExisted);
-        int buildTicks = firstClick + (gaps[0] - 1) * delay.get().intValue();
-        return remaining <= buildTicks + 1;
+        int actionDelay = rotationSyncTicks();
+        int firstClick = Math.max(turnTicks, nextPlace - p.ticksExisted) + actionDelay;
+        int buildTicks = firstClick + (gaps[0] - 1) * (delay.get().intValue() + actionDelay);
+        return remaining <= buildTicks + 2;
+    }
+
+    private int rotationSyncTicks() {
+        Features features = Features.current();
+        return features != null && features.viewRotation.syncEnabled() ? 1 : 0;
     }
 
     static int ticksToDeck(double height, double motionY) {
@@ -413,13 +470,43 @@ final class Scaffold {
         int y = launchSupport.getY();
         if (p.getEntityBoundingBox().minY < y + .999)
             return null;
-        // Trace the runway in travel order. Banked turns use the actual displacement from the launch surface.
-        Vec3 travel = new Vec3(p.posX - launchX, 0, p.posZ - launchZ);
-        BlockPos missing = firstGap(launchX, launchZ, y, travel, pos -> replaceable(mc, pos));
+        // While descending, the next two cells along the actual travel vector must both be solid. Tracing only from
+        // the launch point can return a historical gap after the player has already moved past it.
+        double dirX = p.motionX, dirZ = p.motionZ;
+        double length = Math.hypot(dirX, dirZ);
+        if (length > .001) {
+            dirX /= length;
+            dirZ /= length;
+        } else {
+            Vec3 intent = movementIntent(mc);
+            dirX = intent.xCoord;
+            dirZ = intent.zCoord;
+        }
+        // Fill the cell under the player before looking one cell ahead. Once the player has crossed an
+        // edge, the current cell is already empty even though the next cell may also be a valid target.
+        // Skipping the current cell makes the bridge lose its connection to the player's feet.
+        BlockPos under = new BlockPos(MathHelper.floor_double(p.posX), y, MathHelper.floor_double(p.posZ));
+        BlockPos near = new BlockPos(p.posX + dirX, y, p.posZ + dirZ);
+        BlockPos far = new BlockPos(p.posX + dirX * 2, y, p.posZ + dirZ * 2);
+        BlockPos missing = replaceable(mc, under) ? under : null;
+        if (missing == null) {
+            missing = replaceable(mc, near) ? near : null;
+            if (missing == null && replaceable(mc, far))
+                missing = far;
+        }
+        if (missing == null) {
+            // Trace the runway in travel order. Banked turns use the actual displacement from the launch surface.
+            Vec3 travel = new Vec3(p.posX - launchX, 0, p.posZ - launchZ);
+            missing = firstGap(launchX, launchZ, y, travel, pos -> replaceable(mc, pos));
+        }
         if (missing == null || !usable(p.inventory.getStackInSlot(slot)))
             return null;
         Vec3 eyes = p.getPositionEyes(1);
         return search(mc, missing, slot, eyes, eyes, depth.get().intValue());
+    }
+
+    private static boolean currentBridgeTarget(Minecraft mc, MovingObjectPosition hit) {
+        return replaceable(mc, hit.getBlockPos().offset(hit.sideHit));
     }
 
     private static Vec3 movementIntent(Minecraft mc) {
@@ -442,16 +529,37 @@ final class Scaffold {
             || !canPlace(mc, actual.getBlockPos(), actual.sideHit, slot)
             || ActionRaycast.firstEntity(p, p.getPositionEyes(1), actual.hitVec) != null)
             return;
+        performPlace(mc, slot, actual);
+    }
+
+    /**
+     * The synchronized action runs one tick after the angle was sent. The player may have fallen far enough that
+     * the local camera no longer intersects the face used to build the angle; the server still has the angle and
+     * block position that were sent a tick earlier, so execute that face after validating that it is still legal.
+     */
+    private void placeSynced(Minecraft mc, int slot, MovingObjectPosition target) {
+        EntityPlayerSP p = mc.thePlayer;
+        if (!module.isEnabled() || p.isUsingItem() || !usable(p.inventory.getStackInSlot(slot)) || target == null
+            || !canPlace(mc, target.getBlockPos(), target.sideHit, slot))
+            return;
+        performPlace(mc, slot, target);
+    }
+
+    private void performPlace(Minecraft mc, int slot, MovingObjectPosition actual) {
+        EntityPlayerSP p = mc.thePlayer;
         int original = p.inventory.currentItem;
         if (slot != original && restoreSlot < 0)
             restoreSlot = original;
         materialSlot = slot;
+        ItemStack material = p.inventory.getStackInSlot(slot);
+        if (material != null)
+            material = material.copy();
         if (BuildingActions.useFace(mc, slot, actual, true)) {
             lastPlacement = p.ticksExisted;
             nextPlace = lastPlacement + delay.get().intValue();
             if (flagRecord.get()) {
                 mc.getHanabi().features().recordPlacement(mc, actual.getBlockPos().offset(actual.sideHit),
-                    actual.getBlockPos(), actual.sideHit, p.inventory.getStackInSlot(slot));
+                    actual.getBlockPos(), actual.sideHit, material);
             }
         }
     }

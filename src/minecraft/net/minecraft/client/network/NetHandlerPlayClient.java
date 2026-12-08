@@ -747,7 +747,7 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
         {
             this.clientWorldController.invalidateRegionAndSetBlock(s22packetmultiblockchange$blockupdatedata.getPos(), s22packetmultiblockchange$blockupdatedata.getBlockState());
             if (this.gameController.getHanabi() != null)
-                this.gameController.getHanabi().features().recordBlockChange(this.gameController,
+                this.gameController.getHanabi().features().recordBlockChange(this.gameController, true,
                     s22packetmultiblockchange$blockupdatedata.getPos(),
                     s22packetmultiblockchange$blockupdatedata.getBlockState());
         }
@@ -791,7 +791,7 @@ public class NetHandlerPlayClient implements INetHandlerPlayClient
         this.clientWorldController.invalidateRegionAndSetBlock(packetIn.getBlockPosition(), packetIn.getBlockState());
         if (this.gameController.getHanabi() != null)
             this.gameController.getHanabi().features().recordBlockChange(
-                this.gameController, packetIn.getBlockPosition(), packetIn.getBlockState());
+                this.gameController, true, packetIn.getBlockPosition(), packetIn.getBlockState());
     }
 
     /**

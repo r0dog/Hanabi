@@ -17,7 +17,7 @@ public final class Features {
     public final Disabler disabler = new Disabler();
     public final ClientDisablers clientDisablers = new ClientDisablers();
     private final FlagRecorder flagRecords;
-    private boolean recording;
+    private volatile boolean recording;
     private final FlyController fly = new FlyController(rules.flight, rules.zoomSpeed);
     private final SpeedController speedCtrl =
         new SpeedController(rules);
@@ -54,13 +54,6 @@ public final class Features {
     }
 
     public void tick(Minecraft mc) {
-        boolean recordNow = rules.speed.isEnabled() && rules.flagRecord.get() || building.recordsPlacements();
-        if (recordNow != recording) {
-            recording = recordNow;
-            flagRecords.beginSession();
-        }
-        if (recording)
-            flagRecords.tick(mc);
         if (world != mc.theWorld || player != mc.thePlayer) {
             motionOwner=null;
             lastSpeedMotionTick=-100;
@@ -75,6 +68,13 @@ public final class Features {
             world = mc.theWorld;
             player = mc.thePlayer;
         }
+        boolean recordNow = rules.speed.isEnabled() && rules.flagRecord.get() || building.recordsPlacements();
+        if (recordNow != recording) {
+            recording = recordNow;
+            flagRecords.beginSession();
+        }
+        if (recording)
+            flagRecords.tick(mc);
         viewRotation.beginPlan();
         configurePathActions();
         actions.clearCombatTarget();
@@ -174,28 +174,38 @@ public final class Features {
         boolean speedFlag = rules.speed.isEnabled() && rules.flagRecord.get() && terrainLoaded
             && (module == rules.speed || (module == null && player != null
                 && player.ticksExisted - lastSpeedMotionTick <= 2));
-        if (speedFlag)
+        if (speedFlag) {
+            if (!recording) {
+                recording = true;
+                flagRecords.beginSession();
+            }
             flagRecords.lagback(mc, packet);
+        }
         positionCorrected(mc, x, y, z, terrainLoaded);
     }
 
     public void recordPacketOut(net.minecraft.network.Packet<?> packet) {
-        if (recording) flagRecords.packetOut(packet);
+        Minecraft mc = Minecraft.getMinecraft();
+        if (recording && mc != null && mc.theWorld != null && mc.theWorld == world)
+            flagRecords.packetOut(packet);
     }
 
     public void recordPacketIn(Minecraft mc, net.minecraft.network.Packet<?> packet) {
-        if (recording) flagRecords.packetIn(packet);
+        if (recording && mc.theWorld != null && mc.thePlayer != null && mc.theWorld == world)
+            flagRecords.packetIn(packet);
     }
 
-    public void recordBlockChange(Minecraft mc, net.minecraft.util.BlockPos pos,
+    public void recordBlockChange(Minecraft mc, boolean fromServer, net.minecraft.util.BlockPos pos,
                                   net.minecraft.block.state.IBlockState state) {
-        if (recording) flagRecords.blockChange(mc, pos, state);
+        if (recording && mc.theWorld != null && mc.theWorld == world)
+            flagRecords.blockChange(mc, fromServer, pos, state);
     }
 
     public void recordPlacement(Minecraft mc, net.minecraft.util.BlockPos placed, net.minecraft.util.BlockPos support,
                                 net.minecraft.util.EnumFacing face,
                                 net.minecraft.item.ItemStack material) {
-        flagRecords.placement(mc, placed, support, face, material);
+        if (recording && mc.theWorld != null && mc.theWorld == world)
+            flagRecords.placement(mc, placed, support, face, material);
     }
 
     boolean flatFlight() { return fly.flatFlight(); }
@@ -206,6 +216,10 @@ public final class Features {
 
     public void flightDisabled() {
         fly.disabled(Minecraft.getMinecraft());
+    }
+
+    public void shutdown() {
+        flagRecords.shutdown();
     }
 
     public boolean applySpeedMotion(net.minecraft.client.entity.EntityPlayerSP player) {

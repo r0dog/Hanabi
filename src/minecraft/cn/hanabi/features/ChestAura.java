@@ -40,6 +40,9 @@ final class ChestAura {
     }
 
     void reset() {
+        Features features = Features.current();
+        if (features != null)
+            features.viewRotation.discardPending(ActionRotation.Task.CHEST);
         skipUntil.clear();
         target = null;
         aimed = false;
@@ -81,6 +84,7 @@ final class ChestAura {
     void clicked(Minecraft mc, BlockPos pos) {
         if (!feature.isEnabled()) return;
         TileEntity tile = mc.theWorld.getTileEntity(pos);
+        mc.getHanabi().features().viewRotation.discardPending(ActionRotation.Task.CHEST);
         target = null;
         aimed = false;
         pending = accepts(tile) ? tile : null;
@@ -194,7 +198,7 @@ final class ChestAura {
         mc.getHanabi().features().viewRotation.face(mc.thePlayer, hit.hitVec, turn.get().floatValue(), ActionRotation.Task.CHEST);
         aimed = true;
         mc.getHanabi().features().viewRotation.afterMovement(
-            ActionRotation.Task.CHEST, () -> clickAfterTurning(mc));
+            ActionRotation.Task.CHEST, hit.hitVec, turn.get().floatValue(), () -> clickAfterTurning(mc));
         mc.getHanabi().features().viewRotation.retainPendingClaim();
         return true;
     }
