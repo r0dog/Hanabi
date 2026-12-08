@@ -195,12 +195,17 @@ public class FeatureCatalogTest {
     public void packetCombatAndStepModesExposeTheirOffsets() {
         assertArrayEquals(new double[] {0.0625, 0.0, 1.0E-4, 0.0},
             LocalRules.criticalPacketOffsets(), 0);
-        assertArrayEquals(new double[] {.42, .7532, 1.001336, 1.060836, 1.091236},
+        assertArrayEquals(new double[] {.41999998688698, .7531999805212},
+            LocalRules.stepPacketOffsets(1, 1), 1e-9);
+        assertArrayEquals(new double[] {.41999998688698, .7531999805212, 1.00133597911214, 1.16610926093821},
             LocalRules.stepPacketOffsets(1.25, 1.25), 1e-9);
-        assertArrayEquals(new double[] {.9 * .42, .9 * .75, .9},
+        assertArrayEquals(new double[] {.41999998688698, .7531999805212, 1.00133597911214, 1.16610926093821,
+                1.24918707874468},
+            LocalRules.stepPacketOffsets(1.5, 1.5), 1e-9);
+        assertArrayEquals(new double[] {.41999998688698, .7531999805212},
             LocalRules.stepPacketOffsets(.9, 1), 1e-9);
-        assertArrayEquals(new double[] {1.015 * .42, 1.015 * .75, 1.015},
-            LocalRules.stepPacketOffsets(1.015, 1), 1e-9);
+        assertArrayEquals(new double[] {.41999998688698},
+            LocalRules.stepPacketOffsets(.7, 1), 1e-9);
         assertArrayEquals(new double[] {1.25 * .42, 1.25 * .75, 1.25},
             LocalRules.aacStepOffsets(1.25, 1.25), 1e-9);
     }

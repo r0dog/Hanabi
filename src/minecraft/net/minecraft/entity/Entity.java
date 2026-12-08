@@ -822,7 +822,7 @@ public abstract class Entity implements ICommandSender
             if (stepPacket && this instanceof net.minecraft.client.entity.EntityPlayerSP
                     && this.posY - beforeStepY > .618) {
                 cn.hanabi.features.LocalRules.stepPacket(
-                    (net.minecraft.client.entity.EntityPlayerSP)this, this.posY - beforeStepY, maxStep);
+                    (net.minecraft.client.entity.EntityPlayerSP)this, d0, d2, this.posY - beforeStepY, maxStep);
             }
             this.isCollidedHorizontally = d3 != x || d5 != z;
             this.isCollidedVertically = d4 != y;

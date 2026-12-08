@@ -247,13 +247,19 @@ public final class LocalRules extends FeatureGroup {
             ? rules.stepHeight.get() : normal;
     }
 
-    /** A rising packet ladder for a real vanilla step. The final packet already matches the post-step ground. */
+    /** Heights a vanilla jump reaches on its rising ticks, measured from the takeoff surface. */
+    private static final double[] JUMP_ARC = {
+        0.41999998688698, 0.7531999805212, 1.00133597911214, 1.16610926093821, 1.24918707874468};
+
+    /**
+     * The rising part of a vanilla jump, cut below the real step height. These packets stand where the step began; the
+     * ordinary movement packet that follows carries the stepped position itself, so none of them reports the top.
+     */
     public static double[] stepPacketOffsets(double realHeight, double height) {
-        double top = Math.max(.618, realHeight);
-        if (height <= 1.015) {
-            return new double[] {top * .42, top * .75, top};
-        }
-        return new double[] {.42, .7532, 1.001336, 1.060836, 1.091236};
+        int count = 0;
+        while (count < JUMP_ARC.length && JUMP_ARC[count] < realHeight - 1e-3)
+            count++;
+        return java.util.Arrays.copyOf(JUMP_ARC, count);
     }
 
     /** AAC-style trigger packet plus ordinary step packets; the final airborne packet has no matching ground packet. */
@@ -262,7 +268,11 @@ public final class LocalRules extends FeatureGroup {
         return new double[] {top * .42, top * .75, top};
     }
 
-    public static void stepPacket(EntityPlayerSP player, double realHeight, double height) {
+    /**
+     * Sends the step ladder from the horizontal position before the move. At the stepped position these heights would
+     * put the body inside the block just climbed, which the server rejects and pulls the player back.
+     */
+    public static void stepPacket(EntityPlayerSP player, double startX, double startZ, double realHeight, double height) {
         LocalRules rules = forLocalControl(player);
         if (rules == null || !rules.step.isEnabled() || (!rules.step.using("packet") && !rules.step.using("aac"))
             || player.capabilities.isFlying || player.isRiding() || player.isInWater() || player.isInLava()
@@ -273,7 +283,7 @@ public final class LocalRules extends FeatureGroup {
         for (double offset : offsets) {
             player.sendQueue.sendPacketNoEvent(
                 new net.minecraft.network.play.client.C03PacketPlayer.C04PacketPlayerPosition(
-                    player.posX, player.posY - realHeight + offset, player.posZ, false));
+                    startX, player.posY - realHeight + offset, startZ, false));
         }
     }
 

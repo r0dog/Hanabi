@@ -222,6 +222,11 @@ public final class Features {
         flagRecords.shutdown();
     }
 
+    /** A moving tower owns horizontal motion while it climbs, ahead of Speed. */
+    public boolean applyTowerMotion(net.minecraft.client.entity.EntityPlayerSP player) {
+        return building.towerMove(player);
+    }
+
     public boolean applySpeedMotion(net.minecraft.client.entity.EntityPlayerSP player) {
         return moveTracked(player, rules.speed);
     }

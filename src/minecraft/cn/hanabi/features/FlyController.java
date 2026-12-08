@@ -3,6 +3,7 @@ package cn.hanabi.features;
 import cn.hanabi.module.Setting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.network.play.client.C03PacketPlayer;
 
 final class FlyController {
     private final Feature flight;
@@ -36,6 +37,8 @@ final class FlyController {
         boolean newZoom = playable && flight.using("zoomfly");
         lift = newZoom && !zoom && p.onGround && !p.isInWater() && !p.isInLava();
         zoom = newZoom;
+        if (lift)
+            damage(mc, p);
         flat = zoom || (playable && flight.using("hypixel"));
     }
 
@@ -59,5 +62,21 @@ final class FlyController {
         p.moveEntity(p.motionX, p.onGround && p.motionY == 0 ? -.001 : p.motionY, p.motionZ);
         p.fallDistance = 0;
         return true;
+    }
+
+    /**
+     * The server accumulates fall distance from downward position deltas, then applies fall damage when a packet
+     * reports {@code onGround}. Alternating up/down jumps nets one 0.0625 chunk per pair, so this builds just over
+     * three blocks and lands one heart of damage to launch zoom fly.
+     */
+    private static void damage(Minecraft mc, EntityPlayerSP p) {
+        double offset = .0625;
+        int steps = (int) Math.ceil(3.25 / offset);
+        for (int i = 0; i < steps; i++) {
+            mc.getNetHandler().addToSendQueue(
+                new C03PacketPlayer.C04PacketPlayerPosition(p.posX, p.posY + offset, p.posZ, false));
+            mc.getNetHandler().addToSendQueue(
+                new C03PacketPlayer.C04PacketPlayerPosition(p.posX, p.posY, p.posZ, i == steps - 1));
+        }
     }
 }

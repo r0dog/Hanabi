@@ -1803,6 +1803,7 @@ public abstract class EntityPlayer extends EntityLivingBase
             cn.hanabi.features.Features features = cn.hanabi.features.Features.current();
             if (features != null
                 && (features.applyFlyMotion((net.minecraft.client.entity.EntityPlayerSP)this)
+                    || features.applyTowerMotion((net.minecraft.client.entity.EntityPlayerSP)this)
                     || features.applySpeedMotion((net.minecraft.client.entity.EntityPlayerSP)this)))
                 return;
         }

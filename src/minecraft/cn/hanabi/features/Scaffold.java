@@ -13,7 +13,8 @@ import net.minecraft.util.*;
 
 final class Scaffold {
     private final Feature module;
-    private final Setting.Mode selection, takeoff;
+    private final Setting.Mode selection, takeoff, towerMode;
+    private final Setting.Slider towerMotion, towerStrafe, towerAirSteering;
     private final Setting.Option flagRecord;
     private BlockPos launchSupport, towerBase;
     private float launchYaw;
@@ -33,6 +34,7 @@ final class Scaffold {
     private int bridgeLevel = Integer.MIN_VALUE, lastGroundFloor = Integer.MIN_VALUE;
     private int nextPlace, lastPlacement = -100;
     private int restoreSlot = -1, materialSlot = -1;
+    private int liftPhase = -1;
 
     Scaffold(Feature module) {
         this.module = module;
@@ -50,11 +52,17 @@ final class Scaffold {
         flagRecord = module.toggle("flag_record", false);
         keepLevel = module.optionWhen("keep_level", false, () -> !module.using("telly"));
         tower = module.toggle("tower", true);
+        towerMode = module.choiceWhen("tower_mode", "jump_land", tower::get, "jump_land", "motion_lift");
+        towerMotion = module.fineSliderWhen("tower_motion", .30, .40, .01, .33,
+            () -> tower.get() && towerMode.get().equals("motion_lift"));
         moveTower = module.optionWhen("move_tower", false, tower::get);
+        towerStrafe = module.sliderWhen("tower_strafe_speed", 0, 60, 0, () -> tower.get() && moveTower.get());
+        towerAirSteering = module.sliderWhen("tower_air_steering", 0, 100, 100,
+            () -> tower.get() && moveTower.get() && towerStrafe.get() > 0);
         delay = module.slider("interval_ticks", 1, 12, 2);
         turn = module.slider("turn_rate", 1, 180, 85);
         module.groupSettings("bridging", module.mode, lead, extend, halfWidth, takeoff, depth, keepLevel, edgeGuard, bridgeSprint);
-        module.groupSettings("tower", tower, moveTower);
+        module.groupSettings("tower", tower, towerMode, towerMotion, moveTower, towerStrafe, towerAirSteering);
         module.groupSettings("materials", selection, filter, module.items);
         module.groupSettings("placement", delay, turn, flagRecord);
     }
@@ -191,7 +199,10 @@ final class Scaffold {
         }
         if (towerBase != null && module.isEnabled() && moveTower.get() && (input.moveForward != 0 || input.moveStrafe != 0)) {
             // At a diagonal corner two support faces may be needed. Wait over the last tread while placing them.
-            AxisAlignedBB feet = p.getEntityBoundingBox().offset(p.motionX, 0, p.motionZ);
+            // Predict with the velocity this movement will actually use; a strafe drive can turn at once.
+            double[] drive = towerDrive(p, input.moveForward, input.moveStrafe);
+            AxisAlignedBB feet = drive == null ? p.getEntityBoundingBox().offset(p.motionX, 0, p.motionZ)
+                : p.getEntityBoundingBox().offset(drive[0], 0, drive[1]);
             int y = towerBase.getY();
             AxisAlignedBB support = new AxisAlignedBB(feet.minX + .04, y + .99, feet.minZ + .04,
                 feet.maxX - .04, y + 1.99, feet.maxZ - .04);
@@ -248,18 +259,55 @@ final class Scaffold {
         }
         jumpPhase = JumpPhase.IDLE;
         launchSupport = null;
+        // Motion lift keeps rising instead of landing on each tread. A moving tower places its treads beside the
+        // column, so it keeps the landing cycle.
+        boolean lift = towerMode.get().equals("motion_lift") && !movingTower
+            && mc.gameSettings.keyBindJump.isKeyDown();
+        double feetY = p.getEntityBoundingBox().minY;
+        if (lift && !p.onGround) {
+            // The player never lands here, so a finished tread becomes the base while still in the air.
+            while (!replaceable(mc, towerBase.up()) && feetY >= towerBase.getY() + 2 - .001)
+                towerBase = towerBase.up();
+        }
         BlockPos base = towerBase;
         int level = base.getY() + 1;
         if (p.onGround)
             p.resetJumpCooldown();
-        AxisAlignedBB feet = p.getEntityBoundingBox().offset(p.motionX, 0, p.motionZ);
-        AxisAlignedBB landingSurface = new AxisAlignedBB(feet.minX, level + .99, feet.minZ,
-            feet.maxX, level + 1, feet.maxZ);
-        if (!p.onGround && p.getEntityBoundingBox().minY >= level + 1 && p.motionY > -.25
-            && mc.gameSettings.keyBindJump.isKeyDown()
-            && !mc.theWorld.getCollidingBoundingBoxes(p, landingSurface).isEmpty()) {
-            p.motionY = -.25;
+        if (lift) {
+            // One block per three ticks: the first two ticks of a vanilla jump (0.42, then about 0.33), then a third
+            // step cut to land exactly on the next whole block, where the tread is placed and the next jump starts.
+            if (p.onGround) {
+                liftPhase = 0; // The held jump key supplies the 0.42 takeoff.
+            } else if (liftPhase >= 0) {
+                liftPhase = (liftPhase + 1) % 3;
+                double floor = Math.floor(feetY + 1e-6);
+                if (liftPhase == 1) {
+                    p.motionY = towerMotion.get();
+                } else if (liftPhase == 2 && feetY - floor > .5) {
+                    p.motionY = floor + 1 - feetY;
+                } else if (liftPhase == 0 && feetY - floor < 1e-3
+                    && !replaceable(mc, new BlockPos(p.posX, floor - 2, p.posZ))) {
+                    // Start the next step only while the tread below the one being placed exists, so a stalled
+                    // placement ends the climb instead of lifting the player away from the column.
+                    p.motionY = .42;
+                } else {
+                    liftPhase = -1;
+                }
+            }
+        } else {
+            liftPhase = -1;
+            AxisAlignedBB feet = p.getEntityBoundingBox().offset(p.motionX, 0, p.motionZ);
+            AxisAlignedBB landingSurface = new AxisAlignedBB(feet.minX, level + .99, feet.minZ,
+                feet.maxX, level + 1, feet.maxZ);
+            if (!p.onGround && feetY >= level + 1 && p.motionY > -.25
+                && mc.gameSettings.keyBindJump.isKeyDown()
+                && !mc.theWorld.getCollidingBoundingBoxes(p, landingSurface).isEmpty()) {
+                p.motionY = -.25;
+            }
         }
+        // Queue the click under the same task that aims it. A higher-priority aim discards lower-priority queued
+        // clicks, so a MOVE_TOWER aim would otherwise drop its own SCAFFOLD click before the synchronized tick.
+        ActionRotation.Task task = movingTower ? ActionRotation.Task.MOVE_TOWER : ActionRotation.Task.SCAFFOLD;
         rotation.aimPlacement(p, () -> {
             if (!module.isEnabled() || !tower.get() || !base.equals(towerBase))
                 return null;
@@ -271,13 +319,44 @@ final class Scaffold {
                     base.getY()+1,MathHelper.clamp_double(eyes.zCoord,base.getZ()+.06,base.getZ()+.94));
             }
             if (p.ticksExisted >= nextPlace)
-                rotation.afterMovement(ActionRotation.Task.SCAFFOLD, hit.hitVec, turn.get().floatValue(),
-                    () -> place(mc, slot, hit));
+                rotation.afterMovement(task, hit.hitVec, turn.get().floatValue(), () -> place(mc, slot, hit));
             else
-                rotation.discardPending(ActionRotation.Task.SCAFFOLD);
+                rotation.discardPending(task);
             return hit.hitVec;
-        }, turn.get().floatValue(), movingTower ? ActionRotation.Task.MOVE_TOWER : ActionRotation.Task.SCAFFOLD);
+        }, turn.get().floatValue(), task);
         return true;
+    }
+
+    /**
+     * Horizontal drive for a moving tower, run in place of vanilla heading physics. The input has already been turned
+     * into the body frame by the movement fix. In the air, steering sets how much of the gap to the wanted velocity
+     * closes each tick: 100 changes direction at once, 0 keeps the momentum it took off with.
+     */
+    boolean towerMove(EntityPlayerSP p) {
+        double[] drive = towerDrive(p, p.movementInput.moveForward, p.movementInput.moveStrafe);
+        if (drive == null)
+            return false;
+        p.motionX = drive[0];
+        p.motionZ = drive[1];
+        p.moveEntity(p.motionX, p.motionY, p.motionZ);
+        p.motionY = (p.motionY - .08) * .98;
+        return true;
+    }
+
+    /** The horizontal velocity {@link #towerMove} will apply for this input, or null when vanilla physics moves. */
+    private double[] towerDrive(EntityPlayerSP p, float forward, float strafe) {
+        if (!module.isEnabled() || !tower.get() || !moveTower.get() || towerBase == null || towerStrafe.get() <= 0)
+            return null;
+        if ((forward == 0 && strafe == 0) || p.capabilities.isFlying || p.isInWater() || p.isInLava()
+            || p.isOnLadder() || p.isRiding())
+            return null;
+        double length = Math.max(1, Math.hypot(forward, strafe));
+        double speed = towerStrafe.get() / 100d;
+        double f = forward * speed / length, s = strafe * speed / length;
+        double yaw = Math.toRadians(p.rotationYaw), cos = Math.cos(yaw), sin = Math.sin(yaw);
+        double targetX = s * cos - f * sin, targetZ = f * cos + s * sin;
+        double blend = p.onGround ? 1 : towerAirSteering.get() / 100d;
+        return new double[] {p.motionX + (targetX - p.motionX) * blend, p.motionZ + (targetZ - p.motionZ) * blend};
     }
 
     private MovingObjectPosition towerStep(Minecraft mc, BlockPos base, int slot, boolean steering) {
@@ -522,14 +601,33 @@ final class Scaffold {
 
     private void place(Minecraft mc, int slot, MovingObjectPosition expected) {
         EntityPlayerSP p = mc.thePlayer;
-        MovingObjectPosition actual = p.rayTrace(mc.playerController.getBlockReachDistance(), 1);
-        if (!module.isEnabled() || p.isUsingItem() || !usable(p.inventory.getStackInSlot(slot)) || actual == null
-            || actual.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK
-            || !expected.getBlockPos().equals(actual.getBlockPos()) || actual.sideHit != expected.sideHit
-            || !canPlace(mc, actual.getBlockPos(), actual.sideHit, slot)
-            || ActionRaycast.firstEntity(p, p.getPositionEyes(1), actual.hitVec) != null)
+        if (!module.isEnabled() || p.isUsingItem() || !usable(p.inventory.getStackInSlot(slot)))
+            return;
+        double reach = mc.playerController.getBlockReachDistance();
+        Vec3 eyes = p.getPositionEyes(1);
+        MovingObjectPosition actual = p.rayTrace(reach, 1);
+        if (!sameFace(actual, expected)) {
+            // With rotation sync the click runs one movement after the angle was sent. A walking player has moved
+            // on since then, so the local ray misses a face the server still sees from the sent position.
+            Vec3 sent = mc.getHanabi().features().viewRotation.sentEyes(p);
+            if (sent == null)
+                return;
+            Vec3 look = p.getLook(1);
+            eyes = sent;
+            actual = mc.theWorld.rayTraceBlocks(
+                eyes, eyes.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach), false, false, true);
+            if (!sameFace(actual, expected))
+                return;
+        }
+        if (!canPlace(mc, actual.getBlockPos(), actual.sideHit, slot)
+            || ActionRaycast.firstEntity(p, eyes, actual.hitVec) != null)
             return;
         performPlace(mc, slot, actual);
+    }
+
+    private static boolean sameFace(MovingObjectPosition actual, MovingObjectPosition expected) {
+        return actual != null && actual.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK
+            && expected.getBlockPos().equals(actual.getBlockPos()) && actual.sideHit == expected.sideHit;
     }
 
     /**
@@ -547,6 +645,16 @@ final class Scaffold {
 
     private void performPlace(Minecraft mc, int slot, MovingObjectPosition actual) {
         EntityPlayerSP p = mc.thePlayer;
+        // The server refuses a block that would overlap the player at the position it last received. A rising
+        // tower clears the tread locally one movement before the server sees it, so wait instead of leaving a ghost.
+        Vec3 sent = mc.getHanabi().features().viewRotation.sentPosition(p);
+        if (sent != null) {
+            BlockPos placed = actual.getBlockPos().offset(actual.sideHit);
+            AxisAlignedBB body = p.getEntityBoundingBox().offset(
+                sent.xCoord - p.posX, sent.yCoord - p.getEntityBoundingBox().minY, sent.zCoord - p.posZ);
+            if (body.intersectsWith(new AxisAlignedBB(placed, placed.add(1, 1, 1))))
+                return;
+        }
         int original = p.inventory.currentItem;
         if (slot != original && restoreSlot < 0)
             restoreSlot = original;

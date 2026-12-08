@@ -56,6 +56,11 @@ public final class Feature extends ClientModule {
         return setting("general", new Setting.Slider(name, min, max, initial), visible);
     }
 
+    Setting.Slider fineSliderWhen(String name, double min, double max, double step, double initial,
+                                  java.util.function.BooleanSupplier visible) {
+        return setting("general", new Setting.Slider(name, min, max, step, initial), visible);
+    }
+
     Feature rangeWhen(String name, int min, int max, int initial, String choice) {
         amount = sliderWhen(name, min, max, initial, () -> using(choice));
         return this;

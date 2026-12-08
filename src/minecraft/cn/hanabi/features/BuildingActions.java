@@ -46,6 +46,10 @@ public final class BuildingActions extends FeatureGroup {
         return bridge.tick(mc, rotation);
     }
 
+    boolean towerMove(net.minecraft.client.entity.EntityPlayerSP player) {
+        return bridge.towerMove(player);
+    }
+
     float bridgeInput(Minecraft mc, MovementInput input, float sprintIntent) {
         return bridge.input(mc, input, sprintIntent);
     }
